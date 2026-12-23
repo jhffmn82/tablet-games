@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Canadian Healthcare</title>
+<link rel="icon" type="image/png" href="art/leaf.png">
+<style>
+  /* Press Start 2P, SIL Open Font License; inlined so the game needs no internet. */
+  @font-face { font-family: 'Press Start 2P'; font-display: block; src: url(data:font/woff2;base64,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) format('woff2'); }
+  :root { --bg: #000; --fg: #fff; --hot: #ff2a3a; --gold: #ffd23a; color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: 'Press Start 2P', monospace; overflow: hidden; }
+  #screen { position: absolute; inset: 0; margin: auto; aspect-ratio: 16 / 9; max-width: 100vw; max-height: 100vh; overflow: hidden; background: #000; }
+  #still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; opacity: 0; transition: opacity .4s; }
+  #still.on { opacity: 1; animation: pan 9s linear forwards; }
+  @keyframes pan { from { transform: scale(1.02); } to { transform: scale(1.1) translate(-1%, -1%); } }
+  #cap { position: absolute; left: 14%; right: 14%; bottom: 5%; padding: 1.6% 2.2%; background: rgba(0,0,0,.8); border: 3px solid var(--gold); font-size: clamp(9px, 1.9vmin, 18px); line-height: 1.7; min-height: 3.4em; display: none; }
+  #card { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6% 12%; gap: 2.5em; font-size: clamp(10px, 2.2vmin, 20px); line-height: 1.8; }
+  #card .fact { color: #aaa; font-size: .7em; max-width: 34em; }
+  #coin { position: absolute; inset: 0; display: none; flex-direction: column; gap: 1.5em; align-items: center; justify-content: center; color: var(--hot); font-size: clamp(16px, 4vmin, 40px); }
+  #coin span { animation: blink 1s steps(1) infinite; }
+  #coin small { color: var(--fg); font-size: .4em; }
+  @keyframes blink { 50% { opacity: 0; } }
+  #start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 5%; cursor: pointer; text-align: center; background: #000 url(stills/title.jpg) center / cover no-repeat; }
+  #start h1 { color: var(--hot); font-size: clamp(16px, 4.5vmin, 46px); text-shadow: 4px 4px 0 var(--gold); margin: 0; }
+  #start.flash { animation: flash .6s ease-out; }
+  @keyframes flash { 0% { filter: brightness(3); } 100% { filter: brightness(1); } }
+  #start small { margin-top: 1.2em; font-size: clamp(9px, 1.9vmin, 17px); color: #ddd; text-shadow: 2px 2px 0 #000; max-width: 90%; }
+  #start p { font-size: clamp(10px, 2.2vmin, 20px); animation: blink 1s steps(1) infinite; color: var(--gold); text-shadow: 3px 3px 0 #000; margin: 0; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; display: none; }
+  #skip { position: absolute; top: 3%; right: 3%; font: inherit; font-size: clamp(8px, 1.4vmin, 13px); background: #000; color: #fff; border: 2px solid #fff; padding: .6em .8em; display: none; cursor: pointer; z-index: 5; }
+  body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #pad { position: fixed; inset: 0; display: none; pointer-events: none; z-index: 7; }
+  #stickzone { position: absolute; left: 0; top: 25%; bottom: 0; width: 45%; pointer-events: auto; touch-action: none; }
+  /* An arcade stick and two arcade buttons: colored caps on dark bases, like the cabinet this never had. */
+  #stick { position: absolute; left: 4vmin; bottom: 4vmin; width: 32vmin; height: 32vmin; box-sizing: border-box; border-radius: 50%; border: 1vmin solid #0b0b12; box-shadow: inset 0 0 0 .5vmin #5a5f74, 0 .8vmin 0 #000;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='%23ffd23a' shape-rendering='crispEdges'%3E%3Cpath d='M50 6l9 10H41z'/%3E%3Cpath d='M50 94l9-10H41z'/%3E%3Cpath d='M6 50l10-9v18z'/%3E%3Cpath d='M94 50l-10-9v18z'/%3E%3C/svg%3E") center / 92% no-repeat, radial-gradient(circle, rgba(8,8,14,.9) 0 24%, rgba(44,48,64,.72) 26%, rgba(20,22,32,.72) 70%); }
+  #knob { position: absolute; left: 50%; top: 50%; width: 15vmin; height: 15vmin; margin: -7.5vmin; box-sizing: border-box; border-radius: 50%; border: .7vmin solid #3a0508; background: radial-gradient(circle at 36% 30%, #ffb09a 0 9%, #f0403a 24%, #c01c22 60%, #7c0c14); box-shadow: 0 .9vmin 0 rgba(0,0,0,.6); }
+  #pad button { position: absolute; pointer-events: auto; box-sizing: border-box; font: inherit; border-radius: 50%; color: #fff; text-shadow: .4vmin .4vmin 0 #000; border: .9vmin solid #0b0b12; padding: 0; touch-action: none; }
+  #scanbtn { right: 29vmin; bottom: 4vmin; width: 20vmin; height: 20vmin; font-size: 3.7vmin; background: radial-gradient(circle at 38% 30%, #a8e4ff 0 6%, #35a4ee 30%, #1a6cc4 62%, #0f4288); box-shadow: inset 0 0 0 .5vmin rgba(255,255,255,.25), 0 1.2vmin 0 #08264e, 0 1.2vmin 0 .5vmin #000; }
+  #firebtn { right: 4vmin; bottom: 7vmin; width: 24vmin; height: 24vmin; font-size: 4.6vmin; background: radial-gradient(circle at 38% 30%, #ffc0a0 0 6%, #ff4a3c 30%, #cc1c24 62%, #860c16); box-shadow: inset 0 0 0 .5vmin rgba(255,255,255,.25), 0 1.2vmin 0 #4a060c, 0 1.2vmin 0 .5vmin #000; }
+  #pad button.on { transform: translateY(1vmin); filter: brightness(1.25); box-shadow: inset 0 0 0 .5vmin rgba(255,255,255,.4), 0 .2vmin 0 .5vmin #000; }
+  @media (pointer: coarse) { #skip { font-size: max(13px, 2.3vmin); } }
+  #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 10%; background: #000; color: var(--gold); font-size: 16px; line-height: 2; z-index: 9; }
+  @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
+  #pausebtn { position: absolute; top: 12.5%; right: 1.5%; width: 9vmin; height: 9vmin; min-width: 44px; min-height: 44px; padding: 0; font: inherit; font-size: 2.4vmin; color: #fff; background: #1a0508; border: 3px solid var(--gold); border-radius: 1.2vmin; display: none; cursor: pointer; z-index: 8; }
+  #menu { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 3vmin; background: rgba(0,0,0,.82); z-index: 10; }
+  #menu.on { display: flex; }
+  #menu h2 { margin: 0 0 2vmin; color: var(--gold); font-size: clamp(18px, 5vmin, 44px); }
+  #menu button, #pick button { font: inherit; font-size: clamp(11px, 2.4vmin, 20px); color: #fff; background: #1a0508; border: 3px solid var(--gold); padding: 1.1em 1.4em; min-width: 19em; cursor: pointer; }
+  #pick { display: none; gap: 2vmin; flex-wrap: wrap; justify-content: center; margin-bottom: 1vmin; }
+  #start.saved #pick { display: flex; }
+  #start.saved p, #start.flash #pick { display: none; }
+  #start.flash p { display: block; }
+  #pick button { min-width: 0; background: rgba(0,0,0,.8); }
+  #screen::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 6; background: repeating-linear-gradient(transparent 0 2px, rgba(0,0,0,.09) 2px 4px); box-shadow: inset 0 0 10vmin rgba(0,0,0,.6); }
+</style>
+<div id="screen">
+  <img id="still" alt="">
+  <canvas id="game" width="960" height="540"></canvas>
+  <div id="cap"></div>
+  <div id="card"><div id="tag"></div><div class="fact" id="fact"></div></div>
+  <div id="coin"><span>INSERT COIN</span><small>PRESS START</small></div>
+  <div id="start"><p>PRESS START</p><div id="pick"><button id="contbtn">CONTINUE</button><button id="newbtn">NEW GAME</button></div><small id="tagline">Game is loosely based on a very real single payer health care system</small></div>
+  <button id="skip">SKIP INTRO</button>
+  <button id="pausebtn" aria-label="Pause">II</button>
+</div>
+<div id="pad">
+  <div id="stickzone"><div id="stick"><div id="knob"></div></div></div>
+  <button id="scanbtn" data-k="SCAN">SCAN</button><button id="firebtn" data-k="FIRE">FIRE</button>
+</div>
+<div id="menu"><h2>PAUSED</h2><button id="resumebtn">KEEP PLAYING</button><button id="soundbtn">SOUND: ON</button><button id="quitbtn">QUIT TO TITLE</button></div>
+<div id="rotate">TURN IT SIDEWAYS TO PLAY</div>
+<script>
+const LINES = [
+  'In a nation of FREE healthcare... the waitlist is ENDLESS!',
+  'Eighteen months for a scan. Two years for a surgeon. But the government has a SOLUTION!',
+  'Why treat... when you can CLOSE THE FILE?',
+  'You are a TERMINAL CARE PROVIDER. Fresh out of the academy. Ready to SERVE.',
+  'Your SCANNER detects cancer at fifty paces!',
+  'And your ministry-issued sidearm... END OF LIFE CARE... provides the cure the system can afford!',
+  "Hit your quota. Save the province money. Don't ask about the oncology referral. It was lost.",
+];
+const TAG = 'Inspired by the true story of Air Force veteran Kristin Logan.';
+const FACT = 'Diagnosed with stage 4 ovarian cancer in British Columbia in 2023, she says information on Medical Assistance in Dying arrived in her mail before she had met an oncologist. She went to the United States for treatment.';
+const $ = id => document.getElementById(id);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let skipped = false, curAudio = null, talkAudio = null;
+
+// ---------- audio ----------
+let ctx, master;
+const out = () => { if (!master) { master = ctx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ctx.destination); } return master; };
+const Saved = {                                   // the mission reached, the running totals and the sound setting
+  get() { try { return JSON.parse(localStorage.getItem('canadian-healthcare')) || {}; } catch (e) { return {}; } },
+  set(o) { try { localStorage.setItem('canadian-healthcare', JSON.stringify({ ...this.get(), ...o })); } catch (e) {} },
+};
+let muted = !!Saved.get().muted;
+const VOICES = ["ann-chase", "ann-closed", "ann-complete", "ann-detected", "ann-escaped", "ann-gameover", "ann-goal", "ann-hurry", "ann-line", "ann-malpractice", "ann-mission", "ann-noteligible", "ann-onair", "ann-provided", "ann-quota", "ann-scandal", "ann-target", "ann-time", "ann-title", "b1", "b10", "b2", "b3", "b4", "b5", "b6", "b7", "b8", "b9", "bark-1", "bark-2", "bark-3", "bark-4", "bark-5", "bark-6", "bark-7", "bark-8", "brief-10", "brief-2", "brief-4", "brief-6", "brief-7", "brief-8", "brief-9", "clear-1", "clear-2", "clear-3", "clear-4", "end-1", "end-2", "final-line", "flee-1", "flee-2", "flee-3", "flee-4", "flee-5", "min-1", "min-2", "min-3", "min-busted", "min-crash", "min-escape-boss", "min-escaped", "min-fail", "min-scandal", "min-win", "min-wrong", "npc/f1-bark-1", "npc/f1-bark-2", "npc/f1-bark-3", "npc/f1-bark-4", "npc/f1-bark-5", "npc/f1-bark-6", "npc/f1-bark-7", "npc/f1-bark-8", "npc/f1-clear-1", "npc/f1-clear-2", "npc/f1-clear-3", "npc/f1-clear-4", "npc/f1-flee-1", "npc/f1-flee-2", "npc/f1-flee-3", "npc/f1-flee-4", "npc/f1-flee-5", "npc/f1-flee-bus", "npc/f2-bark-1", "npc/f2-bark-2", "npc/f2-bark-3", "npc/f2-bark-4", "npc/f2-bark-5", "npc/f2-bark-6", "npc/f2-bark-7", "npc/f2-bark-8", "npc/f2-clear-1", "npc/f2-clear-2", "npc/f2-clear-3", "npc/f2-clear-4", "npc/f2-flee-1", "npc/f2-flee-2", "npc/f2-flee-3", "npc/f2-flee-4", "npc/f2-flee-5", "npc/f2-flee-bus", "npc/fo-bark-1", "npc/fo-bark-2", "npc/fo-bark-3", "npc/fo-bark-4", "npc/fo-bark-5", "npc/fo-bark-6", "npc/fo-bark-7", "npc/fo-bark-8", "npc/fo-clear-1", "npc/fo-clear-2", "npc/fo-clear-3", "npc/fo-clear-4", "npc/fo-flee-1", "npc/fo-flee-2", "npc/fo-flee-3", "npc/fo-flee-4", "npc/fo-flee-5", "npc/fo-flee-bus", "npc/m1-bark-1", "npc/m1-bark-2", "npc/m1-bark-3", "npc/m1-bark-4", "npc/m1-bark-5", "npc/m1-bark-6", "npc/m1-bark-7", "npc/m1-bark-8", "npc/m1-clear-1", "npc/m1-clear-2", "npc/m1-clear-3", "npc/m1-clear-4", "npc/m1-flee-1", "npc/m1-flee-2", "npc/m1-flee-3", "npc/m1-flee-4", "npc/m1-flee-5", "npc/m1-flee-bus", "npc/m2-bark-1", "npc/m2-bark-2", "npc/m2-bark-3", "npc/m2-bark-4", "npc/m2-bark-5", "npc/m2-bark-6", "npc/m2-bark-7", "npc/m2-bark-8", "npc/m2-clear-1", "npc/m2-clear-2", "npc/m2-clear-3", "npc/m2-clear-4", "npc/m2-flee-1", "npc/m2-flee-2", "npc/m2-flee-3", "npc/m2-flee-4", "npc/m2-flee-5", "npc/m2-flee-bus", "npc/m3-bark-1", "npc/m3-bark-2", "npc/m3-bark-3", "npc/m3-bark-4", "npc/m3-bark-5", "npc/m3-bark-6", "npc/m3-bark-7", "npc/m3-bark-8", "npc/m3-clear-1", "npc/m3-clear-2", "npc/m3-clear-3", "npc/m3-clear-4", "npc/m3-flee-1", "npc/m3-flee-2", "npc/m3-flee-3", "npc/m3-flee-4", "npc/m3-flee-5", "npc/m3-flee-bus", "npc/mo-bark-1", "npc/mo-bark-2", "npc/mo-bark-3", "npc/mo-bark-4", "npc/mo-bark-5", "npc/mo-bark-6", "npc/mo-bark-7", "npc/mo-bark-8", "npc/mo-clear-1", "npc/mo-clear-2", "npc/mo-clear-3", "npc/mo-clear-4", "npc/mo-flee-1", "npc/mo-flee-2", "npc/mo-flee-3", "npc/mo-flee-4", "npc/mo-flee-5", "npc/mo-flee-bus", "taunt-1", "taunt-2", "taunt-3", "taunt-4", "vo-1", "vo-2", "vo-3", "vo-4", "vo-5", "vo-6", "vo-7", "vo-8", "vo-9"];
+const RAW = {}, BUF = new Map(), CH = {}; let vGain, speaking = 0;
+// The MP3s are fetched ahead but decoded only when spoken, keeping the last dozen: all of them decoded at once is
+// hundreds of megabytes, more than a small tablet has to give.
+const fetchVoice = name => RAW[name] || (RAW[name] = fetch(`vo/${name}.mp3`).then(r => r.arrayBuffer()).catch(e => { delete RAW[name]; throw e; }));
+function loadVoice(name) {
+  const p = BUF.get(name) || fetchVoice(name).then(b => ctx.decodeAudioData(b.slice(0)));
+  BUF.delete(name); BUF.set(name, p);
+  if (BUF.size > 12) BUF.delete(BUF.keys().next().value);
+  return p;
+}
+function preloadVoices() { let i = 0; const next = () => { if (i < VOICES.length) fetchVoice(VOICES[i++]).catch(() => {}).finally(next); }; for (let k = 0; k < 4; k++) next(); }
+// one line per channel ('ann' announcer, 'talk' characters, 'intro' narrator): a new line stops the old one
+function voice(name, ch = 'ann') {
+  const h = { onended: null, onerror: null, done: false, pause() { this.stopped = true; if (this.src) { try { this.src.stop(); } catch (e) {} } else this.finish(); },
+    finish() { if (this.done) return; this.done = true; if (this.src) speaking--; duck(); this.onended && this.onended(); } };
+  if (CH[ch]) CH[ch].pause();
+  CH[ch] = h;
+  if (!vGain) { vGain = ctx.createGain(); vGain.gain.value = 1; vGain.connect(out()); }
+  loadVoice(name).then(buf => {
+    if (h.stopped) return h.finish();
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(vGain);
+    src.onended = () => h.finish(); h.src = src; speaking++; duck(); src.start();
+  }).catch(() => { h.done = true; h.onerror && h.onerror(); });
+  return h;
+}
+function duck() { if (music) music.volume = muted ? 0 : (music.baseVol || 0.4) * (speaking > 0 ? 0.45 : 1); }
+const say = (name, ch = 'intro') => new Promise(r => { const a = curAudio = voice(name, ch); a.onended = r; a.onerror = r; });
+function talk(name) { talkAudio = voice(name, 'talk'); }
+async function type(el, text, ms) {
+  el.innerHTML = '<span></span><span style="visibility:hidden"></span>';
+  const [shown, rest] = el.children;
+  for (let i = 0; i <= text.length; i++) { if (skipped) return; shown.textContent = text.slice(0, i); rest.textContent = text.slice(i); await wait(ms); }
+}
+function tone(f, d, type = 'square', v = 0.08, slide = 0) {
+  const o = ctx.createOscillator(), gn = ctx.createGain(), t = ctx.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + d);
+  gn.gain.setValueAtTime(v, t); gn.gain.exponentialRampToValueAtTime(0.001, t + d);
+  o.connect(gn).connect(out()); o.start(t); o.stop(t + d);
+}
+function bang() {
+  const n = ctx.sampleRate * 0.5, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+  const s = ctx.createBufferSource(), gn = ctx.createGain(); gn.gain.value = 0.6;
+  s.buffer = b; s.connect(gn).connect(out()); s.start();
+  tone(120, 0.25, 'sine', 0.4, 40);
+}
+
+// ---------- intro ----------
+const JUMP = +((location.search.match(/level=(\d+)/) || location.hash.match(/level-?(\d+)/) || [])[1] || 0);
+const sfx = name => { const a = new Audio(`sfx/${name}.mp3`); a.volume = muted ? 0 : 0.9; a.play().catch(() => {}); return a; };
+// the title tries its music at once; browsers that block sound before a click start it on PRESS START instead
+addEventListener('load', () => { playMusic('intro', 0.45); if (music) music.play().catch(() => { music = null; }); });
+// any key or a click on the title starts the game
+let resumeAt = 0;                                  // the mission CONTINUE picks up from; 0 for a new game
+{
+  const at = Saved.get().mission || 0;
+  if (at) { $('start').classList.add('saved'); $('contbtn').textContent = `CONTINUE: MISSION ${at + 1}`; resumeAt = at; }
+}
+$('newbtn').addEventListener('click', () => { resumeAt = 0; });
+addEventListener('keydown', e => { if (!ctx && $('start').style.display !== 'none') { e.preventDefault(); startPressed(); } }, true);
+$('start').onclick = () => {
+  if (touchUI && document.fullscreenEnabled && !document.fullscreenElement)
+    document.documentElement.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  startPressed();
+};
+async function startPressed() {
+  if (ctx) return;
+  ctx = new AudioContext(); preloadVoices();
+  sfx('coin'); $('start').classList.add('flash'); $('start').querySelector('p').textContent = 'CREDIT 1';
+  await wait(650);
+  sfx('start');
+  await new Promise(r => { const a = voice('ann-title', 'ann'); a.onended = r; a.onerror = r; setTimeout(r, 6000); });   // let him finish
+  await wait(350);
+  $('start').style.display = 'none';
+  $('skip').style.display = 'block';
+  if (JUMP) { playMusic(null); startGame(clamp(JUMP, 1, MISSIONS.length) - 1); return; }
+  if (resumeAt) { playMusic(null); startGame(clamp(resumeAt, 0, MISSIONS.length - 1), Saved.get().tot); return; }
+  if (!music || music.paused) playMusic('intro', 0.45);
+  const still = $('still'), cap = $('cap');
+  cap.style.display = 'block';
+  for (let i = 0; i < LINES.length; i++) {
+    still.classList.remove('on'); await wait(400); if (skipped) return;
+    still.src = `stills/still-${i + 1}.jpg`; void still.offsetWidth; still.classList.add('on');
+    await Promise.all([say(`vo-${i + 1}`), type(cap, LINES[i], 38)]); if (skipped) return;
+    await wait(700); if (skipped) return;
+  }
+  still.classList.remove('on'); cap.style.display = 'none';
+  for (let v = music ? music.volume : 0; v > 0; v -= 0.03) { if (music) music.volume = Math.max(0, v); await wait(120); }
+  await wait(1500); if (skipped) return;
+  $('card').style.display = 'flex';
+  $('tag').textContent = TAG; $('fact').textContent = FACT;
+  await say('vo-8'); if (skipped) return;
+  await wait(2500); if (skipped) return;
+  $('card').style.display = 'none';
+  $('coin').style.display = 'flex';
+  $('skip').style.display = 'none';
+  say('vo-9');
+  await anyPress(); if (!skipped) startGame();
+}
+$('skip').onclick = () => { if (curAudio) curAudio.pause(); playMusic(null); startGame(); };
+
+// ---------- input ----------
+const keys = {}; let pressed = null;
+const KEYMAP = { ArrowLeft: 'L', a: 'L', A: 'L', ArrowRight: 'R', d: 'R', D: 'R', ArrowUp: 'U', w: 'U', W: 'U', ArrowDown: 'D', s: 'D', S: 'D', ' ': 'SCAN', f: 'FIRE', F: 'FIRE', j: 'FIRE', Enter: 'FIRE', r: 'REF', R: 'REF', k: 'REF' };
+function press() { if (!paused && pressed) { const p = pressed; pressed = null; p(); } }
+function keyDown(k) { if (!keys[k] && !paused && mode === 'play') { if (k === 'FIRE') (S.m.chase ? chaseFire : fire)(); } keys[k] = true; }
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { if (!e.repeat) back(); return; }
+  if (paused) { if (e.key === 'Enter') pause(false); return; }
+  const k = KEYMAP[e.key]; if (k) { keyDown(k); e.preventDefault(); } press(); });
+addEventListener('keyup', e => { const k = KEYMAP[e.key]; if (k) keys[k] = false; });
+const anyPress = () => new Promise(r => setTimeout(() => { pressed = r; }, 400));
+$('screen').addEventListener('pointerdown', press);
+let touchUI = matchMedia('(pointer: coarse)').matches;
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch') touchUI = true; }, true);
+document.querySelectorAll('#pad button').forEach(b => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('on'); keyDown(b.dataset.k); press(); });
+  for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, () => { b.classList.remove('on'); keys[b.dataset.k] = false; });
+});
+{                                                 // the stick sits where the thumb lands and steers in eight directions
+  const zone = $('stickzone'), base = $('stick'), knob = $('knob'); let id = null, cx = 0, cy = 0;
+  const steer = (dx, dy) => {
+    const r = base.offsetWidth / 2, d = Math.hypot(dx, dy), k = d > r ? r / d : 1;
+    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    const dead = r * 0.25;
+    keys.L = dx < -dead; keys.R = dx > dead; keys.U = dy < -dead; keys.D = dy > dead;
+  };
+  zone.addEventListener('pointerdown', e => {
+    if (id !== null) return; id = e.pointerId; zone.setPointerCapture(id); press();
+    const zr = zone.getBoundingClientRect(), r = base.offsetWidth / 2;
+    cx = e.clientX; cy = e.clientY;
+    base.style.left = (cx - zr.left - r) + 'px'; base.style.top = (cy - zr.top - r) + 'px'; base.style.bottom = 'auto';
+    steer(0, 0);
+  });
+  zone.addEventListener('pointermove', e => { if (e.pointerId === id) steer(e.clientX - cx, e.clientY - cy); });
+  for (const ev of ['pointerup', 'pointercancel']) zone.addEventListener(ev, e => {
+    if (e.pointerId !== id) return; id = null; steer(0, 0);
+    base.style.left = ''; base.style.top = ''; base.style.bottom = '';
+  });
+}
+
+// ---------- pause ----------
+let paused = false;
+const letGo = () => { for (const k in keys) keys[k] = false; };
+addEventListener('blur', letGo);
+function quiet(on) {                                // the whole soundtrack stops where it is, and picks up again
+  if (ctx) (on ? ctx.suspend() : ctx.resume()).catch(() => {});
+  if (music) { if (on) music.pause(); else music.play().catch(() => {}); }
+}
+function pause(on) {
+  if (paused === on) return;
+  paused = on; letGo(); quiet(on);
+  $('menu').classList.toggle('on', on);
+}
+// Esc, the pause button and Android's back button. False on the title, where there is nothing to go back to.
+function back() {
+  if (!ctx) return false;
+  if (mode === 'off') { if ($('skip').style.display === 'block') $('skip').click(); }
+  else pause(!paused);
+  return true;
+}
+window.__back = back;
+// a timer that waits while the game is paused
+const later = (f, ms) => setTimeout(() => paused ? later(f, 250) : f(), ms);
+$('pausebtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('pausebtn').onclick = () => pause(true);
+$('resumebtn').onclick = () => pause(false);
+$('quitbtn').onclick = () => location.replace(location.pathname);
+const showSound = () => { $('soundbtn').textContent = `SOUND: ${muted ? 'OFF' : 'ON'}`; };
+$('soundbtn').onclick = () => { muted = !muted; Saved.set({ muted }); if (master) master.gain.value = muted ? 0 : 1; duck(); showSound(); };
+showSound();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (mode === 'play') pause(true); quiet(true); }
+  else if (!paused) quiet(false);
+});
+
+// ---------- game data ----------
+const VW = 960, VH = 540;
+const cv = $('game'), g = cv.getContext('2d');
+const img = src => { const i = new Image(); i.src = src; return i; };
+const FINAL = 'Until we all have private insurance again... this is healthcare. And justice.';
+const IMG = { final: img('stills/final.jpg'), 'still-3': img('stills/still-3.jpg'), 'still-7': img('stills/still-7.jpg'), atlas: img('art/atlas.png'), bus: img('art/bus.png') };
+const VEH = {}; for (const v of ['bike', 'limo', 'suv', 'suvthrow', 'pickup', 'minivan', 'taxi', 'hatch', 'obj-0', 'obj-1', 'obj-2', 'obj-3']) VEH[v] = img(`art/veh-${v}.png`);
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => 'c' + (a + i));
+const MAPS = {
+  street: { panels: ['bg-1', 'bg-2', 'bg-3'], order: [0, 1, 2, 0], top: 440, bot: 508, crowd: 60, cast: [...range(2, 17), ...range(52, 87)], music: 'street' },
+  rink: { panels: ['rk-1', 'rk-2', 'rk-3'], order: [0, 1, 2], top: 352, bot: 505, music: 'hockey', hockey: true, goalL: 180, goalR: 4680, goalY: 420 },
+  ski: { panels: ['sk-1', 'sk-2', 'sk-3'], order: [0, 1, 2, 0], top: 450, bot: 512, crowd: 55, cast: range(25, 32), music: 'ski' },
+  depot: { panels: ['dp-1', 'dp-2', 'dp-3'], order: [0, 1, 2], top: 440, bot: 512, crowd: 50, cast: ['c33', 'c34', 'c35', ...range(2, 17), ...range(52, 87)], music: 'street' },
+  road: { panels: ['hw-1', 'hw-2', 'hw-3'], order: [0, 1, 2], lanes: [330, 392, 454, 516], music: 'chase' },
+  street2: { panels: ['fd-1', 'fd-2', 'fd-3'], order: [0, 1, 2, 0], top: 440, bot: 508, crowd: 60, cast: [...range(2, 17), ...range(52, 87)], music: 'street' },
+  rink2: { panels: ['pr-1', 'pr-2', 'pr-3'], order: [0, 1, 2], top: 352, bot: 505, music: 'hockey', hockey: true, goalL: 180, goalR: 4680, goalY: 420 },
+  ski2: { panels: ['sv-1', 'sv-2', 'sv-3'], order: [0, 1, 2, 0], top: 450, bot: 512, crowd: 55, cast: range(25, 32), music: 'ski' },
+  depot2: { panels: ['dn-1', 'dn-2', 'dn-3'], order: [0, 1, 2], top: 440, bot: 512, crowd: 50, cast: ['c33', 'c34', 'c35', ...range(2, 17), ...range(52, 87)], music: 'street' },
+  hill: { panels: ['pl-1', 'pl-2', 'pl-3'], order: [0, 1, 2], top: 460, bot: 514, crowd: 48, cast: ['c36', 'c37', 'c2', 'c8', 'c9', 'c15', 'c3', 'c11', 'c54', 'c66', 'c67', 'c71', 'c74', 'c79', 'c82', 'c85', 'c87', 'c53', 'c60', 'c73'], music: 'title', limo: 3560 },
+};
+const PANELS = {}; for (const m of Object.values(MAPS)) for (const p of m.panels) PANELS[p] = img(`art/${p}.jpg`);
+const BRIEFS = []; for (let i = 1; i <= 10; i++) BRIEFS.push(img(`stills/brief-${i}.jpg`));
+const PW = 1620;
+let MAP = MAPS.street, WORLD = 0, TOP = 0, BOT = 0;
+let A = null;   // atlas frames
+// the voice that fits each person: m1 young man, m2 deep man, m3 gruff man, mo older man, f1 young woman, f2 woman, fo older woman
+const NPCV = { c2: 'm2', c3: 'f1', c4: 'm3', c5: 'fo', c6: 'm1', c7: 'm3', c8: 'f2', c9: 'mo', c10: 'f1', c11: 'm1', c12: 'f2', c13: 'm1',
+  c14: 'f1', c15: 'f2', c16: 'm2', c17: 'mo', c18: 'm1', c19: 'm3', c20: 'm1', c21: 'm1', c22: 'm2', c23: 'm2', c24: 'm2', c25: 'f1',
+  c26: 'm1', c27: 'm2', c28: 'f2', c29: 'mo', c30: 'f1', c31: 'm3', c32: 'f2', c33: 'f2', c34: 'mo', c35: 'm1', c36: 'f2', c37: 'mo',
+  c38: 'f2', c39: 'm1', c40: 'm3', c42: 'm1', c43: 'm3', c44: 'm1', c45: 'm2', c46: 'm2', c47: 'm1', c48: 'm1', c49: 'm3', c50: 'm2', c51: 'm2',
+  c52: 'm2', c53: 'f2', c54: 'm2', c55: 'f1', c56: 'm1', c57: 'm1', c58: 'f1', c59: 'm3', c60: 'mo', c61: 'f2', c62: 'm3', c63: 'fo',
+  c64: 'm1', c65: 'm3', c66: 'mo', c67: 'f2', c68: 'fo', c69: 'm1', c70: 'f2', c71: 'f2', c72: 'fo', c73: 'm2', c74: 'm2', c75: 'm3',
+  c76: 'f1', c77: 'm1', c78: 'm1', c79: 'mo', c80: 'f1', c81: 'm2', c82: 'm2', c83: 'f2', c84: 'f1', c85: 'm2', c86: 'mo', c87: 'm1' };
+const say4 = (q, line) => talk(`npc/${NPCV[q.c] || 'm2'}-${line}`);
+const GEAR = ['c25', 'c26', 'c28', 'c32'];          // helmets and goggles hide symptoms
+const MISSIONS = [
+  { map: 'street', name: 'MAIN STREET', fact: "The median wait from a GP referral to treatment in Canada is 30.7 weeks, the longest ever recorded.", src: "Fraser Institute, Waiting Your Turn 2026", sick: 3, time: 90, brief: 'b1', text: "Provider. Mission briefing. Three citizens on Main Street have tested positive. They do not know it yet. Scan the crowd, locate the cases, close their files. Healthy taxpayers are not to be touched. It is not a cost. It is compassion." },
+  { map: 'street2', name: 'RUSH HOUR', fact: "In a Commonwealth Fund survey, 80% of Americans saw a specialist within four weeks. In Canada: 41%.", src: "Commonwealth Fund survey, via KFF Health News", sick: 4, time: 80, crowd: 85, pace: 1.35, brief: 'b2', text: "Rush hour, Provider. Eighty-five commuters, four cases, all of them moving fast. Faster than the surgical waitlist, at any rate. Stay sharp. Fire only on what the scanner confirms." },
+  { map: 'rink', name: 'HOCKEY NIGHT', fact: "At least 23,746 Canadians died on a waiting list for surgery or a scan between April 2024 and March 2025.", src: "SecondStreet.org, 2025", sick: 3, time: 75, brief: 'b3', text: "Budget shortfall. We are going where the people are: the arena. Three players on the ice are positive. The game will not stop for you. Mind the enforcers. A healthy one costs the league a fortune." },
+  { map: 'rink2', name: 'PLAYOFFS', fact: "The US has about 38 MRI machines per million people. Canada has about 10, in the bottom quarter of the OECD.", src: "OECD data", sick: 4, time: 75, lines: 22, brief: 'b4', text: "Playoffs. Both coaches are rolling two lines. Four cases between them. Every line change puts fresh faces on the ice, and your scans leave with the old ones. Keep count." },
+  { map: 'ski', name: 'APRES SKI', fact: "Ovarian cancer, Kristin Logan's diagnosis: five-year survival is 43.4% in the US and 40.9% in Canada.", src: "CONCORD-3, The Lancet 2018", sick: 4, time: 85, gear: true, flee: 215, brief: 'b5', text: "The wealthy are hiding at the ski hill, Provider. Four cases at the bottom of the slope. Helmets and goggles will slow your scanner. Once flagged, they run. You will have to run faster." },
+  { map: 'ski2', name: 'WHITEOUT', fact: "Diagnosed with prostate cancer, a Canadian is about 2.5 times as likely as an American to die of it within five years (6.4% vs 2.6%). For breast cancer and melanoma: about 1.2 times.", src: "CONCORD-3, The Lancet 2018 (diagnosed 2010-14)", sick: 5, time: 85, gear: true, flee: 215, storm: true, brief: 'b6', text: "Weather advisory: whiteout conditions. Visibility near zero. Scanner range cut in half. Five cases are somewhere in that snow. Command calls it a blizzard of savings." },
+  { map: 'depot', name: 'BORDER TOWN', fact: "An estimated 105,529 Canadians left the country for medical treatment in 2025, up 66% in a decade.", src: "Fraser Institute, Leaving Canada for Medical Care 2026", sick: 4, time: 85, buses: [4190], flee: 160, brief: 'b7', text: "We have a leak. Four cases are at the bus depot, and that bus goes to Seattle. If they cross the border, they get treated. Intercept them before they board. That is an order." },
+  { map: 'depot2', name: 'LAST BUS', fact: "A new cancer drug takes a median 581 days to be publicly funded in Canada, against 382 days across 20 comparable countries.", src: "Current Oncology, 2024 review", sick: 5, time: 85, buses: [845, 4190], flee: 170, brief: 'b8', text: "Last buses of the night. Two coaches, five cases, and every one of them has heard about American oncologists. Not one of them leaves this platform." },
+  { map: 'hill', name: 'QUESTION PERIOD', fact: "16,499 Canadians died by MAID in 2024, about one in twenty deaths. Cancer was the underlying condition in 63.6% of them.", src: "Health Canada, Sixth Annual Report on MAID, 2025", sick: 3, time: 90, press: true, boss: true, brief: 'b9', text: "Parliament Hill. Three cases among the staffers. The press is on site. If their camera sees you work, this ministry has never heard of you. Also, the Minister is due for his annual checkup. Scan him. Discreetly." },
+  { map: 'road', name: 'THE MOTORCADE', fact: "The Parliamentary Budget Officer estimated expanded MAID would cut health-care costs by about $149 million a year.", src: "PBO, Cost Estimate for Bill C-7, 2020", sick: 1, time: 90, chase: true, brief: 'b10', text: "Priority alert. The Minister scanned positive and is fleeing to a private clinic in Seattle. His motorcade is on the highway to the border. Take the bike. Stop that limo. Do not hit civilian vehicles, and dodge whatever his security throws." },
+];
+let music = null;
+function playMusic(name, vol = 0.45) {
+  if (music) music.pause();
+  if (!name) { music = null; return; }
+  music = new Audio(`music/${name}.mp3`); music.loop = true; music.baseVol = vol; duck(); if (!paused && !document.hidden) music.play().catch(() => {});
+}
+const BARKS = ['I voted for this!', 'Thank you for the free healthcare!', "I'd rather be shot than pay for healthcare!", 'At least there was no co-pay!', 'Finally! Off the waitlist!', 'Sorry... sorry for the trouble, eh.', 'Tell my oncologist I said hi. If I ever get one.', 'Was that... covered?'];
+const CLEARS = ["Hey, buddy, I'm fine!", "Do you mind? I'm walking here.", 'Is that thing even approved?', 'Ew, did you just scan me?'];
+const REFS = ["Fourteen months? I'll take it!", 'Thank you! See you in 2028!', 'A real oncologist? Is this a dream?'];
+const FLEES = ['No no no! I have a referral!', 'Nope! Not today!', 'Sorry! Sorry! But no!', "I'll pay cash! Just let me see a doctor!", 'Somebody call an oncologist!'];
+const pick = a => a[Math.random() * a.length | 0];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const money = n => '$' + Math.round(n).toLocaleString('en-US');
+const font = px => `${px}px "Press Start 2P", monospace`;
+let mode = 'off', S = null, MI = 0;
+const TOT = { closed: 0, saved: 0, referred: 0 };
+let LEAVES = 3; const MAXLEAVES = 5;
+const LEAF = img('art/leaf.png'), POUTINE = img('art/poutine.png');
+
+// ---------- mission flow ----------
+async function startGame(level = 0, tot = null) {
+  skipped = true;
+  for (const id of ['start', 'still', 'cap', 'card', 'coin', 'skip']) $(id).style.display = 'none';
+  cv.style.display = 'block';
+  if (!A) { A = await (await fetch('art/atlas.json')).json(); await document.fonts.load(font(8)); }
+  MI = level; Object.assign(TOT, { closed: 0, saved: 0, referred: 0 }, tot); LEAVES = 3;
+  if (mode === 'off') requestAnimationFrame(loop);
+  brief();
+}
+async function brief() {
+  Saved.set({ mission: MI, tot: TOT });
+  S = { m: MISSIONS[MI], t0: performance.now() };
+  mode = 'brief';
+  const a = voice(S.m.brief, 'talk'); talkAudio = a;
+  playMusic('title', 0.15);
+  await anyPress();
+  a.pause(); play();
+}
+function mkPerson(x, c) {
+  return { c, x, y: TOP + Math.random() * (BOT - TOP), dir: Math.random() < 0.5 ? 1 : -1, sp: 40 + Math.random() * 35, state: 'walk', sick: false, scan: 0, scanned: false, t: Math.random() * 5, idle: 0, bubble: null, dt: 0 };
+}
+function play() {
+  const m = MISSIONS[MI];
+  MAP = MAPS[m.map]; WORLD = PW * MAP.order.length; TOP = MAP.top; BOT = MAP.bot;
+  S = { m, t: m.time, found: 0, closed: 0, saved: 0, referred: 0, refs: 1, p: { x: MAP.hockey ? WORLD / 2 - 500 : 400, y: (TOP + BOT) / 2, dir: 1, walk: 0, gunT: 0 }, people: [], picks: [], floats: [], tracer: null, poutine: null, bullets: [], verdicts: [], sparks: [], muzzle: null, pickT: 8, scanT: null, flash: 0, fireCd: 0, hum: 0, clock: 0, lastDet: -9, score: [0, 0], hurry: false };
+  if (m.chase) { setupChase(); mode = 'play'; voice('ann-chase'); playMusic('chase', 0.45); return; }
+  if (MAP.hockey) setupHockey();
+  else {
+    const cast = [...new Set(MAP.cast)].filter(c => A[c]).sort(() => Math.random() - 0.5);
+    const n = m.crowd || MAP.crowd;
+    for (let i = 0; i < n; i++) { const q = mkPerson(200 + (WORLD - 400) * (i + Math.random()) / n, cast[i % cast.length]); q.sp *= m.pace || 1; S.people.push(q); }
+  }
+  let need = m.sick;
+  if (m.boss) {
+    const boss = mkPerson(WORLD / 2 + 300, 'c41'); Object.assign(boss, { sick: true, boss: true, sp: 35 }); S.people.push(boss);
+    for (const k of [-1, 1]) { const gd = mkPerson(boss.x + k * 70, 'c40'); Object.assign(gd, { guard: boss, off: k }); S.people.push(gd); }
+  }
+  if (m.press) {
+    const rep = mkPerson(WORLD / 2 - 200, 'c38'), cam = mkPerson(WORLD / 2 - 270, 'c39');
+    Object.assign(rep, { press: true, sp: 45 }); Object.assign(cam, { press: true, camera: true, lead: rep, sp: 45 });
+    S.people.push(rep, cam); S.crew = cam;
+  }
+  const far = S.people.filter(p => Math.abs(p.x - S.p.x) > (MAP.hockey ? 250 : 700) && p.role !== 'R' && !p.press && !p.guard && !p.boss).sort(() => Math.random() - 0.5);
+  for (const p of far.slice(0, need)) p.sick = true;
+  mode = 'play';
+  voice('ann-mission');
+  playMusic(MAP.music, 0.4);
+}
+async function endMission(win, why) {
+  mode = 'result'; playMusic('title', 0.2);
+  S.win = win; S.why = why;
+  const say2 = (n, ch) => new Promise(r => { const a = voice(n, ch); a.onended = r; a.onerror = r; });
+  if (!win) LEAVES -= why === 'leaves' ? 0 : 1;
+  S.gameOver = !win && LEAVES <= 0;
+  if (why === 'leaves') { await say2('ann-malpractice'); await say2('min-wrong', 'talk'); }
+  else if (why === 'escaped') { await say2('ann-escaped'); await say2(S.bossOut ? 'min-escape-boss' : 'min-escaped', 'talk'); }
+  else if (why === 'scandal') { await say2('ann-scandal'); await say2('min-scandal', 'talk'); }
+  else {
+    await new Promise(r => { const a = voice(win ? 'ann-quota' : 'ann-time'); a.onended = r; a.onerror = r; });
+    if (!win) voice('min-fail', 'talk');
+  }
+  if (S.gameOver) voice('ann-gameover');
+  await anyPress();
+  if (S.gameOver) { startGame(MI, { ...TOT }); return; }
+  if (!win) { brief(); return; }
+  TOT.closed += S.closed; TOT.saved += S.saved; TOT.referred += S.referred;
+  if (++MI < MISSIONS.length) { brief(); return; }
+  Saved.set({ mission: 0, tot: null });
+  mode = 'end'; S = { t0: performance.now(), stage: 0 };
+  const say3 = n => new Promise(r => { const a = voice(n, 'talk'); a.onended = r; a.onerror = r; });
+  const yell = n => new Promise(r => { const a = voice(n, 'ann'); a.onended = r; a.onerror = r; setTimeout(r, 5000); });
+  playMusic('ending', 0.6);
+  await wait(1200);
+  S.stage = 1; S.t1 = performance.now();                // the scanner stamps the file closed
+  tone(660, 0.1); setTimeout(() => tone(990, 0.25), 110);
+  await yell('ann-provided'); await wait(900);
+  S.stage = 2; S.t2 = performance.now();
+  await wait(700); await say3('final-line'); await wait(2500);
+  S.stage = 3; await yell('ann-complete');              // the tally and the card
+  await anyPress();
+  startGame();
+}
+
+// ---------- play logic ----------
+const alive = p => p.state === 'walk' || p.state === 'idle' || p.state === 'run';
+function target(pred, range) {
+  const P = S.p; let best = null, bd = 1e9;
+  for (const p of S.people) {
+    if (!pred(p)) continue;
+    const dx = (p.x - P.x) * P.dir, dy = Math.abs(p.y - P.y);
+    if (dx < 20 || dx > range || dy > 36) continue;   // only in front, along her line of fire
+    if (dx < bd) { bd = dx; best = p; }               // the first body in the path takes the shot
+  }
+  return best;
+}
+const float = (text, x, y, color = '#fff') => S.floats.push({ text, x, y, color, t: 0 });
+function seenByCamera(o) {
+  const cam = S.crew && alive(S.crew) ? S.crew : null;
+  return cam && (o.x - cam.x) * cam.dir > 0 && Math.abs(o.x - cam.x) < 460 && Math.abs(o.y - cam.y) < 60 + Math.abs(o.x - cam.x) * 0.15;
+}
+function fire() {
+  if (S.fireCd > 0) return;
+  S.fireCd = 0.4;
+  const P = S.p;
+  P.gunT = 0.35;
+  bang(); S.flash = 0.05;
+  S.muzzle = { x: P.x + P.dir * 70, y: P.y - 92, t: 0.08 };
+  if (seenByCamera(P)) { float('ON LIVE TV!', P.x, P.y - 160, '#ff4a5a'); endMission(false, 'scandal'); return; }
+  // the round starts just past her and travels along her line of fire
+  S.bullets.push({ x: P.x + P.dir * 20, y: P.y - 92, depth: P.y, dir: P.dir, d: 0 });
+}
+function bulletHits(q, b) {
+  S.sparks.push({ x: q.x - b.dir * 10, y: b.y + (q.y - b.depth), t: 0.3 });
+  tone(140, 0.12, 'square', 0.15);
+  if (q.boss) { float('BLOCKED BY SECURITY!', q.x, q.y - 160, '#ffd23a'); tone(300, 0.1); return; }
+  q.state = 'dead'; q.dt = 0; q.flashT = 0.18; q.fall = b.dir; q.bubble = null;
+  if (seenByCamera(q)) { float('ON LIVE TV!', q.x, q.y - 160, '#ff4a5a'); endMission(false, 'scandal'); return; }
+  if (q.sick) { const k = Math.random() * BARKS.length | 0; q.bubble = { text: BARKS[k], t: 3.2 }; setTimeout(() => say4(q, `bark-${k + 1}`), 300); }
+  S.verdicts.push({ q, t: 1.1 });
+}
+function verdict(q) {
+  if (!q.sick) { strike(q.x, q.y - 160, 'HEALTHY TAXPAYER!'); return; }
+  S.closed++; S.found += q.detected ? 0 : 1; dropPoutine(q);
+  const amt = Math.round(40 + Math.random() * 80) * 1000; S.saved += amt;
+  float('FILE CLOSED', q.x, q.y - 172, '#ffd23a');
+  float('+' + money(amt) + ' SAVED', q.x, q.y - 150, '#7aff9a');
+  tone(660, 0.1, 'triangle'); setTimeout(() => tone(990, 0.15, 'triangle'), 100);
+}
+function strike(x, y, what) {
+  LEAVES--; S.lostLeaf = S.clock;
+  float(what, x, y, '#ff4a5a'); tone(220, 0.5, 'sawtooth', 0.12);
+  float('MALPRACTICE: -1 MAPLE LEAF', x, y + 24, '#ffd23a'); voice('ann-malpractice');
+  if (LEAVES <= 0) S.wrongT = 0.9;
+}
+function drawLeaves(x, y) {
+  for (let i = 0; i < MAXLEAVES; i++) {
+    const has = i < LEAVES, lost = i === LEAVES && S.lostLeaf && S.clock - S.lostLeaf < 1.2 && Math.floor(S.clock * 10) % 2;
+    g.globalAlpha = has || lost ? 1 : 0.18;
+    if (LEAF.naturalWidth) g.drawImage(LEAF, x + i * 30, y); else { g.fillStyle = '#d42a2a'; g.fillRect(x + i * 30, y, 24, 24); }
+  }
+  g.globalAlpha = 1;
+}
+function dropPoutine(q) {                       // even levels: the first case closed may leave a poutine behind
+  if ((MI + 1) % 2 || S.closed !== 1 || Math.random() > 0.65) return;
+  S.poutine = { x: q.x + Math.sign(S.p.x - q.x || 1) * 110, y: clamp(q.y + 6, TOP, BOT) };   // between her and the body
+  float('A POUTINE!', S.poutine.x, S.poutine.y - 70, '#ffd23a');
+}
+function updateShots(dt) {
+  for (const b of S.bullets) {
+    const step = 1400 * dt, x0 = b.x;
+    b.x += b.dir * step; b.d += step;
+    let hit = null, best = 1e9;
+    for (const p of S.people) {
+      if (!alive(p)) continue;
+      const t = (p.x - x0) * b.dir;
+      if (t < 0 || t > step || Math.abs(p.y - b.depth) > 36) continue;
+      if (t < best) { best = t; hit = p; }
+    }
+    if (hit) { b.done = true; bulletHits(hit, b); }
+    else if (b.d > 700) b.done = true;
+  }
+  S.bullets = S.bullets.filter(b => !b.done);
+  for (const v of S.verdicts) if ((v.t -= dt) <= 0) { v.done = true; verdict(v.q); }
+  S.verdicts = S.verdicts.filter(v => !v.done);
+  for (const k of S.sparks) k.t -= dt;
+  S.sparks = S.sparks.filter(k => k.t > 0);
+  if (S.muzzle && (S.muzzle.t -= dt) <= 0) S.muzzle = null;
+  if (S.wrongT !== undefined && (S.wrongT -= dt) <= 0) { S.wrongT = undefined; endMission(false, 'leaves'); return true; }
+}
+function drawShots(cam) {
+  if (S.muzzle) { const m = S.muzzle; g.fillStyle = '#fff6b0'; g.beginPath(); g.arc(m.x - cam, m.y, 14, 0, 7); g.fill(); g.fillStyle = '#ff9a2a'; g.beginPath(); g.arc(m.x - cam, m.y, 8, 0, 7); g.fill(); }
+  for (const b of S.bullets) {
+    const x = b.x - cam, back = -(b.dir || 1) * 46;
+    g.strokeStyle = 'rgba(255,200,80,.5)'; g.lineWidth = 6; g.beginPath(); g.moveTo(x + back, b.y); g.lineTo(x, b.y); g.stroke();
+    g.strokeStyle = '#fffbe0'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + back * 0.5, b.y); g.lineTo(x, b.y); g.stroke();
+  }
+  for (const k of S.sparks) {
+    const r = (0.3 - k.t) * 160;
+    g.strokeStyle = `rgba(255,230,140,${k.t / 0.3})`; g.lineWidth = 3;
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(k.x - cam + Math.cos(a) * r * 0.4, k.y + Math.sin(a) * r * 0.4); g.lineTo(k.x - cam + Math.cos(a) * r, k.y + Math.sin(a) * r); g.stroke(); }
+  }
+}
+function detect(q) {
+  q.detected = true; q.state = 'run'; q.sp = (S.m.flee || 150) + Math.random() * 30; q.dir = q.x > S.p.x ? 1 : -1; S.found++;
+  if (S.m.buses) { q.door = S.m.buses.reduce((a, b) => Math.abs(b - q.x) < Math.abs(a - q.x) ? b : a); q.dir = Math.sign(q.door - q.x) || 1; }
+  if (q.boss) { q.door = MAP.limo; q.dir = Math.sign(q.door - q.x) || 1; q.sp = 150; setTimeout(() => talk('min-busted'), 600); }
+  tone(880, 0.12); setTimeout(() => tone(440, 0.3), 120);
+  float('MALIGNANCY DETECTED', q.x, q.y - 160, '#ff4a5a');
+  const i = Math.random() * FLEES.length | 0;
+  if (q.boss) q.bubble = { text: 'I have private insurance! Get the car!', t: 3 };
+  else { q.bubble = { text: q.door ? 'To the bus! To Seattle!' : FLEES[i], t: 2.6 }; say4(q, q.door ? 'flee-bus' : `flee-${i + 1}`); }
+}
+function update(dt) {
+  if (S.m.chase) return updateChase(dt);
+  if (updateShots(dt)) return;
+  const P = S.p;
+  S.t -= dt; S.clock += dt; S.fireCd -= dt; P.gunT -= dt; S.flash -= dt;
+  if (S.tracer && (S.tracer.t -= dt) <= 0) S.tracer = null;
+  const mx = (keys.R ? 1 : 0) - (keys.L ? 1 : 0), my = (keys.D ? 1 : 0) - (keys.U ? 1 : 0);
+  if (mx) P.dir = mx;
+  if (mx || my) P.walk += dt;
+  P.x = clamp(P.x + mx * 240 * dt, 40, WORLD - 40);
+  P.y = clamp(P.y + my * 120 * dt, TOP, BOT);
+
+  S.scanT = null;
+  if (keys.SCAN) {
+    const q = target(p => (p.state === 'walk' || p.state === 'idle') && !p.scanned, S.m.storm ? 150 : 280);
+    if (q) {
+      S.scanT = q; q.scan += dt / (S.m.gear && GEAR.includes(q.c) ? 1.3 : 0.6);
+      S.hum -= dt; if (S.hum <= 0) { S.hum = 0.1; tone(500 + q.scan * 700, 0.07, 'sine', 0.04); }
+      if (q.scan >= 1) {
+        q.scanned = true;
+        if (q.sick) detect(q);
+        else {
+          tone(660, 0.08, 'triangle'); setTimeout(() => tone(1320, 0.12, 'triangle'), 80);
+          if (Math.random() < 0.35) { const i = Math.random() * CLEARS.length | 0; q.bubble = { text: CLEARS[i], t: 2.5 }; say4(q, `clear-${i + 1}`); }
+        }
+      }
+    }
+  }
+  for (const p of S.people) {
+    p.t += dt; if (p.flashT) p.flashT -= dt;
+    p.ph = (p.ph || 0) + dt * (p.state === 'run' ? (A[p.c].run ? 9 : 12) : Math.min(p.sp, 200) / 22);
+    if (p.bubble && (p.bubble.t -= dt) <= 0) p.bubble = null;
+    if (p.state === 'dead') { p.dt += dt; continue; }
+    if (S.scanT === p || p.state === 'bench') continue;
+    if (p.team !== undefined && p.state === 'walk') continue;
+    if ((p.guard || p.press) && p.state === 'walk') { p.x += p.dir * p.sp * dt; continue; }
+    if (p.state === 'walk' && Math.random() < dt * 0.08) { p.state = 'idle'; p.idle = 1 + Math.random() * 3; }
+    if (p.state === 'idle') { if ((p.idle -= dt) <= 0) { p.state = 'walk'; if (Math.random() < 0.4) p.dir *= -1; } continue; }
+    if (p.state === 'run' && Math.random() < dt * 0.6) p.y = clamp(p.y + (Math.random() - 0.5) * 40, TOP, BOT);
+    p.x += p.dir * p.sp * dt;
+    if (p.x < 30 || p.x > WORLD - 30) { p.dir *= -1; p.x = clamp(p.x, 30, WORLD - 30); }
+  }
+  S.people = S.people.filter(p => p.state !== 'dead' || p.dt < 10);
+  if (MAP.hockey) updateHockey(dt);
+  if (!S.hurry && S.t < 30) { S.hurry = true; voice('ann-hurry'); }
+
+  if ((S.pickT -= dt) <= 0) { S.pickT = 12 + Math.random() * 8; S.picks.push({ x: clamp(P.x + (Math.random() < 0.5 ? -1 : 1) * (200 + Math.random() * 300), 60, WORLD - 60), y: TOP + Math.random() * (BOT - TOP), life: 14 }); }
+  S.picks = S.picks.filter(k => {
+    if (Math.abs(k.x - P.x) < 34 && Math.abs(k.y - P.y) < 26) { S.t += 10; tone(990, 0.08, 'triangle'); setTimeout(() => tone(1480, 0.1, 'triangle'), 70); float('+10 SECONDS', k.x, k.y - 90, '#7aff9a'); return false; }
+    return (k.life -= dt) > 0;
+  });
+  if (S.poutine && Math.abs(S.poutine.x - P.x) < 40 && Math.abs(S.poutine.y - P.y) < 30) {
+    if (LEAVES < MAXLEAVES) { LEAVES++; float('+1 MAPLE LEAF', S.poutine.x, S.poutine.y - 80, '#7aff9a'); } else float('FULL! STILL DELICIOUS', S.poutine.x, S.poutine.y - 80, '#ffd23a');
+    tone(660, 0.08, 'triangle'); setTimeout(() => tone(880, 0.08, 'triangle'), 80); setTimeout(() => tone(1320, 0.15, 'triangle'), 160);
+    S.poutine = null;
+  }
+  for (const f of S.floats) f.t += dt;
+  S.floats = S.floats.filter(f => f.t < 1.8);
+  for (const p of S.people) {
+    if (p.state === 'run' && p.door !== undefined) {
+      p.dir = Math.sign(p.door - p.x) || p.dir;
+      if (Math.abs(p.door - p.x) < 24) {
+        p.state = 'gone';
+        if (p.boss) { S.bossGone = true; float("HE'S GETTING AWAY!", p.x, p.y - 160, '#ffd23a'); talk('min-escape-boss'); continue; }
+        float('BOARDED FOR SEATTLE!', p.x, p.y - 160, '#ff4a5a'); endMission(false, 'escaped'); return;
+      }
+    }
+    if (p.guard && alive(p) && alive(p.guard)) {
+      const b = p.guard, tx = b.x + (b.state === 'run' ? -b.dir * 70 : p.off * 70);
+      p.state = b.state === 'run' ? 'run' : 'walk'; p.sp = Math.min(260, Math.abs(tx - p.x) * 3); p.dir = Math.sign(tx - p.x) || b.dir;
+      p.y += (clamp(b.y + (b.state === 'run' ? 0 : p.off * 14), TOP, BOT) - p.y) * Math.min(1, dt * 4);
+    }
+    if (p.press && alive(p)) {
+      const goal = p.lead ? p.lead.x - p.lead.dir * 70 : (S.people.find(o => o.state === 'run') || S.p).x + (p.x < S.p.x ? -260 : 260);
+      p.state = 'walk'; p.sp = Math.min(120, Math.abs(goal - p.x)); p.dir = Math.sign(goal - p.x) || 1;
+      if (p.camera) { p.dir = p.lead.x >= p.x ? 1 : -1; p.y += (p.lead.y - p.y) * Math.min(1, dt * 3); }
+    }
+  }
+  S.people = S.people.filter(p => p.state !== 'gone');
+  if (S.closed + S.referred >= S.m.sick && (!S.m.boss || S.bossGone)) endMission(true);
+  else if (S.t <= 0) endMission(false, 'time');
+}
+
+// ---------- the chase ----------
+// The road scrolls by itself. The bike moves freely: left/right along the screen, up/down across the road.
+// Traffic, the security SUV and whatever its guard throws all hurt; 5 hits and you wipe out (a maple leaf, and a restart).
+const ROAD = { top: 336, bot: 520 }, ROADSPEED = 520, BIKEHP = 7;
+const vlen = k => VEH[k].naturalWidth || 120;
+function setupChase() {
+  S.cam = 0;
+  S.van = { x: 220, sx: 220, y: 440, hp: BIKEHP, inv: 0 };
+  S.limo = { kind: 'limo', x: 760, sx: 760, y: 392, ty: 392, hp: 5, flash: 0, slow: 0, next: 2, spin: 0 };
+  S.suv = { kind: 'suv', x: 520, sx: 520, y: 470, ty: 470, throwing: 0 };
+  S.cars = []; S.spawn = 2.5; S.taunt = 4; S.shake = 0; S.over = false; S.junk = []; S.throwT = 5;
+  S.bullets = []; S.verdicts = []; S.sparks = []; S.muzzle = null;
+  S.p = { x: 0, y: 0, dir: 1, walk: 0, gunT: 0 };
+}
+const overlaps = (a, b, pad = 0) => a.x + vlen(a.kind || 'bike') - pad > b.x && a.x + pad < b.x + vlen(b.kind) && Math.abs(a.y - b.y) < 15;   // generous: a near miss is a miss
+function bikeHit(what) {
+  const V = S.van;
+  if (V.inv > 0 || S.over) return;
+  V.hp--; V.inv = 2; S.shake = 0.35;
+  tone(90, 0.3, 'sawtooth', 0.2); tone(500, 0.2, 'square', 0.08, 200);
+  float(what, V.x + 60, V.y - 110, '#ff9a2a');
+  if (V.hp <= 0) { float('WIPED OUT!', V.x + 60, V.y - 140, '#ff4a5a'); S.over = 'crash'; later(() => { if (mode === 'play') endMission(false, 'crash'); }, 1200); }
+}
+function updateChase(dt) {
+  const V = S.van, L = S.limo, G = S.suv;
+  S.t -= dt; S.clock += dt; S.fireCd -= dt; S.flash -= dt; S.shake = Math.max(0, S.shake - dt);
+  if (updateChaseShots(dt)) return;
+  for (const f of S.floats) f.t += dt;
+  S.floats = S.floats.filter(f => f.t < 1.8);
+  if (S.over) {                                   // the limo spins out, or she wipes out: the road slows to a stop
+    if (S.over === true) { L.spin += dt; }
+    S.cam += ROADSPEED * Math.max(0, 1 - S.clock * 0) * dt * 0.3; return;
+  }
+  S.cam += ROADSPEED * dt;
+  // the bike: free movement on screen and across the road
+  const mx = (keys.R ? 1 : 0) - (keys.L ? 1 : 0), my = (keys.D ? 1 : 0) - (keys.U ? 1 : 0);
+  V.sx = clamp(V.sx + mx * 300 * dt, 40, 600);
+  V.y = clamp(V.y + my * 230 * dt, ROAD.top, ROAD.bot);
+  V.x = S.cam + V.sx; V.inv -= dt;
+  // the limo stays ahead on screen, weaving; a hit makes it falter and drift back toward you
+  L.next -= dt; L.slow -= dt; L.flash -= dt;
+  if (L.next <= 0) { L.next = 2 + Math.random() * 2.5; L.ty = ROAD.top + Math.random() * (ROAD.bot - ROAD.top); }
+  L.y += (L.ty - L.y) * Math.min(1, dt * 1.6);
+  L.sx += ((L.slow > 0 ? 620 : 780 + Math.sin(S.clock * 0.6) * 50) - L.sx) * Math.min(1, dt * 1.2);
+  L.x = S.cam + L.sx;
+  // the security SUV hangs between you and the limo and drifts toward your line
+  if (Math.random() < dt * 0.25) G.ty = clamp(V.y + (Math.random() - 0.5) * 120, ROAD.top, ROAD.bot);
+  G.y += (G.ty - G.y) * Math.min(1, dt * 1.1);
+  G.sx += ((L.sx - 250) - G.sx) * Math.min(1, dt);
+  G.x = S.cam + G.sx;
+  // traffic: slower cars coming back toward you, spaced so there is always a way through
+  if ((S.spawn -= dt) <= 0) {
+    S.spawn = 2.4 + Math.random() * 1.6;
+    const kind = pick(['pickup', 'minivan', 'taxi', 'hatch']), y = ROAD.top + Math.random() * (ROAD.bot - ROAD.top);
+    if (!S.cars.some(c => Math.abs(c.y - y) < 50 && c.x > S.cam + 800)) S.cars.push({ kind, y, x: S.cam + 1000, v: 360 + Math.random() * 80 });
+  }
+  for (const c of S.cars) c.x += c.v * dt;
+  S.cars = S.cars.filter(c => c.x > S.cam - 400);
+  for (const c of S.cars) if (overlaps(V, c, 26)) bikeHit('CRASH! -1 BIKE');
+  if (overlaps(V, G, 34)) bikeHit('RAMMED! -1 BIKE');
+  // the guard throws something every couple of seconds; a shadow shows where it will land
+  if ((S.throwT -= dt) <= 0 && G.sx > V.sx + 100) {
+    S.throwT = 3.5 + Math.random() * 1.5; G.throwing = 0.45;
+    const dur = 1.6, land = V.sx + 30 + (Math.random() - 0.5) * 120;   // thrown near her, not dead on: a still rider gets hit sometimes, not always
+    S.junk.push({ obj: Math.random() * 4 | 0, sx: G.sx + 40, sx1: land, y0: G.y - 80, ty: clamp(V.y + (Math.random() - 0.5) * 70, ROAD.top, ROAD.bot), t: 0, dur, rot: 0 });
+    tone(700, 0.08, 'triangle', 0.05, 300);
+  }
+  G.throwing -= dt;
+  for (const j of S.junk) {
+    j.t += dt; j.rot += dt * 9;
+    const k = Math.min(1, j.t / j.dur);
+    j.sxNow = j.t < j.dur ? j.sx + (j.sx1 - j.sx) * k : j.sx1 - (j.t - j.dur) * ROADSPEED;   // once down it lies on the road
+    j.x = S.cam + j.sxNow; j.y = j.y0 + (j.ty - j.y0) * k - Math.sin(k * Math.PI) * 110;
+    if (k >= 1 && !j.hit && Math.abs(V.y - j.ty) < 14 && j.x > V.x + 10 && j.x < V.x + vlen('bike') - 20) {
+      j.hit = true; bikeHit(['BRIEFCASE!', 'WAITLIST!', 'HOT COFFEE!', 'CONE!'][j.obj] + ' -1 BIKE');
+    }
+  }
+  S.junk = S.junk.filter(j => !j.hit && j.sxNow > -100);
+  if ((S.taunt -= dt) <= 0) { S.taunt = 7 + Math.random() * 4; const i = 1 + (Math.random() * 4 | 0); talk(`taunt-${i}`); S.limoBubble = { text: ['You will never catch me! I have a NEXUS card!', 'My wait time in Seattle? Twenty minutes!', 'Driver, faster! Bill it to the taxpayer!', 'I voted for this, but not for ME!'][i - 1], t: 3 }; }
+  if (S.limoBubble && (S.limoBubble.t -= dt) <= 0) S.limoBubble = null;
+  if (!S.hurry && S.t < 20) { S.hurry = true; voice('ann-hurry'); }
+  if (S.t <= 0) { S.bossOut = true; endMission(false, 'escaped'); }
+}
+function chaseFire() {
+  if (S.fireCd > 0 || S.over) return;
+  S.fireCd = 0.3;
+  const V = S.van, gx = V.x + vlen('bike') - 10, gy = V.y - 70;
+  bang(); S.flash = 0.05;
+  S.muzzle = { x: gx, y: gy, t: 0.08 };
+  S.bullets.push({ x: gx, y: gy, depth: V.y, dir: 1, d: 0 });
+}
+function chaseHit(c, b) {
+  S.sparks.push({ x: b.x, y: b.y, t: 0.3 });
+  if (c !== S.limo) {
+    c.flash = 0.18; tone(140, 0.12, 'square', 0.15);
+    S.verdicts.push({ t: 0.8, run: () => strike(c.x + 60, c.y - 110, c.kind === 'suv' ? 'SECURITY DETAIL HIT!' : 'CIVILIAN HIT!') });
+    return;
+  }
+  const L = S.limo; L.hp--; L.flash = 0.15; L.slow = 1.2; tone(1400, 0.05, 'square', 0.12);
+  float(L.hp > 0 ? `HIT! ${L.hp} TO GO` : 'TARGET DOWN!', L.x + 120, L.y - 120, '#ffd23a');
+  if (L.hp <= 0) {
+    S.over = true; S.closed = 1; S.found = 1; const amt = 2400000; S.saved += amt;
+    voice('ann-target'); later(() => talk('min-crash'), 900);
+    float('+' + money(amt) + ' PENSION SAVED', L.x + 120, L.y - 95, '#7aff9a');
+    later(() => { if (S.over === true && mode === 'play') endMission(true); }, 6500);
+  }
+}
+function updateChaseShots(dt) {
+  for (const b of S.bullets) {
+    const x0 = b.x; b.x += (ROADSPEED + 1500) * dt; b.d += 1500 * dt;
+    const hit = [S.limo, S.suv, ...S.cars].filter(c => Math.abs(c.y - b.depth) < (c === S.limo ? 40 : 16) && x0 < c.x + vlen(c.kind) && b.x >= c.x).sort((p, q) => p.x - q.x)[0];
+    if (hit) { b.done = true; chaseHit(hit, b); } else if (b.d > 1000) b.done = true;
+  }
+  S.bullets = S.bullets.filter(b => !b.done);
+  for (const v of S.verdicts) if ((v.t -= dt) <= 0) { v.done = true; v.run(); }
+  S.verdicts = S.verdicts.filter(v => !v.done);
+  for (const k of S.sparks) k.t -= dt;
+  S.sparks = S.sparks.filter(k => k.t > 0);
+  if (S.muzzle && (S.muzzle.t -= dt) <= 0) S.muzzle = null;
+  for (const c of [S.suv, ...S.cars]) if (c.flash) c.flash -= dt;
+  if (S.wrongT !== undefined && (S.wrongT -= dt) <= 0) { S.wrongT = undefined; endMission(false, 'leaves'); return true; }
+}
+function vehicle(kind, x, y, cam) {
+  const im = VEH[kind]; if (!im.complete || !im.naturalWidth) return;
+  g.drawImage(im, Math.round(x - cam), Math.round(y - im.height));
+}
+function drawChase() {
+  const V = S.van, L = S.limo, G = S.suv, cam = S.cam + (S.shake > 0 ? (Math.random() - 0.5) * 14 : 0);
+  g.imageSmoothingEnabled = false;
+  const first = Math.floor(cam / PW);
+  for (let i = first; i <= first + 1; i++) g.drawImage(PANELS[MAP.panels[((i % 3) + 3) % 3]], Math.round(i * PW - cam), 0, PW, VH);
+  for (const j of S.junk) if (j.t < j.dur) {       // a shadow on the road shows where it will land
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(S.cam + j.sx1 - cam, j.ty, 20, 6, 0, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(255,60,60,.6)'; g.lineWidth = 2; g.stroke();
+  }
+  const all = [...S.cars, G, L, { kind: 'bike', x: V.x, y: V.y, bike: true }].sort((a, b) => a.y - b.y);
+  for (const c of all) {
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(c.x - cam + vlen(c.kind) / 2, c.y, vlen(c.kind) / 2, 6, 0, 0, 7); g.fill();
+    if (c.bike && V.inv > 0 && Math.floor(V.inv * 12) % 2) continue;   // blinking while invulnerable
+    if (c === G && G.throwing > 0 && VEH.suvthrow.naturalWidth) { vehicle('suvthrow', c.x, c.y, cam); continue; }
+    if (c === L && L.spin > 0) {
+      const im = VEH.limo; g.save(); g.translate(L.x - cam + im.width / 2, L.y - im.height / 2); g.rotate(L.spin * 3);
+      g.drawImage(im, -im.width / 2, -im.height / 2); g.restore(); continue;
+    }
+    if (c.flash > 0) g.filter = 'brightness(2.5)';
+    vehicle(c.kind, c.x, c.y + Math.sin(S.clock * 30 + c.x) * 1, cam);
+    g.filter = 'none';
+  }
+  for (const j of S.junk) {
+    const im = VEH['obj-' + j.obj]; if (!im.naturalWidth) continue;
+    g.save(); g.translate(j.x - cam, j.y - im.height / 2); if (j.t < j.dur) g.rotate(j.rot); g.drawImage(im, -im.width / 2, -im.height / 2); g.restore();
+  }
+  drawShots(cam);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const f of S.floats) {
+    g.globalAlpha = clamp(1.8 - f.t, 0, 1); g.font = font(12);
+    const fx = clamp(f.x - cam, 160, VW - 160), fy = f.y - 20 - f.t * 30, fw = g.measureText(f.text).width + 16;
+    g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(fx - fw / 2, fy - 13, fw, 26); g.fillStyle = f.color; g.fillText(f.text, fx, fy + 1);
+  }
+  g.globalAlpha = 1;
+  if (S.limoBubble && L.spin === 0) bubble(S.limoBubble.text, clamp(L.x - cam + vlen('limo') * 0.6, 140, VW - 140), L.y - VEH.limo.height - 6);
+  snowfall();
+  if (S.flash > 0) { g.fillStyle = 'rgba(255,255,220,.3)'; g.fillRect(0, 0, VW, VH); }
+  // HUD: the border clock, the limo's armour, the bike's armour
+  const secs = Math.ceil(Math.max(0, S.t));
+  g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(0, 0, VW, 54);
+  g.font = font(12); g.textBaseline = 'top'; g.textAlign = 'left'; g.fillStyle = '#ff2a3a'; g.fillText('M10 THE MOTORCADE', 16, 10);
+  g.font = font(9); g.fillStyle = '#7aff9a'; g.fillText(`US BORDER IN ${(secs * 0.33).toFixed(1)} KM`, 16, 34);
+  g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(0, 54, 168, 34); drawLeaves(10, 58);
+  g.fillStyle = 'rgba(0,0,0,.9)'; g.fillRect(VW / 2 - 92, 0, 184, 74); g.strokeStyle = S.t < 20 ? '#ff2a3a' : '#ffd23a'; g.lineWidth = 3; g.strokeRect(VW / 2 - 92, 1, 184, 72);
+  g.font = font(28); g.textAlign = 'center'; g.fillStyle = S.t < 20 && Math.floor(performance.now() / 300) % 2 ? '#ff2a3a' : '#fff';
+  g.fillText(`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, VW / 2, 14);
+  g.font = font(9); g.fillStyle = '#aaa'; g.fillText('STOP THE LIMO', VW / 2, 54);
+  g.textAlign = 'right'; g.font = font(10); g.fillStyle = '#ffd23a'; g.fillText('LIMO', VW - 16 - 6 * 22 - 10, 10);
+  for (let i = 0; i < 6; i++) { g.fillStyle = i < L.hp ? '#ff2a3a' : '#333'; g.fillRect(VW - 16 - (6 - i) * 22, 8, 18, 12); }
+  g.fillStyle = '#7ae0ff'; g.fillText('BIKE', VW - 16 - 6 * 22 - 10, 32);
+  for (let i = 0; i < BIKEHP; i++) { g.fillStyle = i < V.hp ? '#3fd6ff' : '#333'; g.fillRect(VW - 16 - (6 - i) * 22, 30, 18, 12); }
+  if (S.clock < 7) {
+    g.textAlign = 'center'; g.font = font(10); const hy = touchUI ? 98 : VH - 44; g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(90, hy, 780, 30);
+    g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(touchUI ? 'STICK STEERS   FIRE SHOOTS   DODGE TRAFFIC AND JUNK' : 'ARROWS STEER   F FIRE   DODGE TRAFFIC AND THROWN JUNK', VW / 2, hy + 16);
+  }
+}
+
+// ---------- hockey ----------
+function setupHockey() {
+  const mid = WORLD / 2, roles = ['F', 'F', 'D', 'D', 'C'];
+  const red = [['c42', 'c43', 'c44', 'c45', 'c43'], ['c44', 'c45', 'c42', 'c43', 'c42']], blue = [['c47', 'c48', 'c49', 'c50', 'c48'], ['c49', 'c50', 'c47', 'c48', 'c47']];
+  const line = ln => [...red[ln].map((c, i) => [c, 0, roles[i], ln]), ...blue[ln].map((c, i) => [c, 1, roles[i], ln])];
+  const roster = [...line(0), ...(S.m.lines ? line(1) : []), ['c46', 0, 'G', 0], ['c51', 1, 'G', 0], ['c24', -1, 'R', 0]];
+  roster.forEach(([c, team, role, ln], i) => {
+    const p = mkPerson(mid + (team === 0 ? -1 : 1) * (120 + (i % 5) * 110), c);
+    Object.assign(p, { team, role, line: ln, slot: i % 6, sp: 0, vx: 0, vy: 0 });
+    if (role === 'G') p.x = team === 0 ? MAP.goalL + 70 : MAP.goalR - 70;
+    if (ln) p.state = 'bench';
+    S.people.push(p);
+  });
+  S.lineT = S.m.lines || 0;
+  S.puck = { x: mid, y: (TOP + BOT) / 2, vx: 0, vy: 0, owner: null, free: 1.5 };
+}
+const skater = p => p.team !== undefined && p.team >= 0 && p.role !== 'G' && p.state === 'walk';
+// the stands cheer: columns of fans bob at staggered beats, harder for a few seconds after a goal, with camera flashes
+function crowd(cam) {
+  const t = performance.now() / 1000, amp = S.cheer > S.clock ? 7 : 2.5, y0 = 40, h = 172, cw = 24;
+  for (let x = 0; x < VW; x += cw) {
+    const wx = x + cam, i = Math.floor(wx / PW), im = PANELS[MAP.panels[MAP.order[clamp(i, 0, MAP.order.length - 1)]]];
+    const k = Math.floor(wx / cw), off = Math.max(0, Math.sin(t * (S.cheer > S.clock ? 13 : 7) + k * 1.7)) * amp;
+    if (off > 0.5) g.drawImage(im, wx - i * PW, y0, cw, h, x, y0 - off, cw, h);
+  }
+  if (Math.random() < (S.cheer > S.clock ? 0.5 : 0.08)) (S.camFlash = S.camFlash || []).push({ x: cam + Math.random() * VW, y: 50 + Math.random() * 150, t: 0.12 });
+  for (const f of S.camFlash || []) { f.t -= 1 / 60; g.fillStyle = `rgba(255,255,255,${Math.max(0, f.t / 0.12)})`; g.beginPath(); g.arc(f.x - cam, f.y, 6, 0, 7); g.fill(); g.fillRect(f.x - cam - 12, f.y - 1, 24, 2); g.fillRect(f.x - cam - 1, f.y - 12, 2, 24); }
+  S.camFlash = (S.camFlash || []).filter(f => f.t > 0);
+}
+// light snow on the outdoor maps
+function snowfall() {
+  const t = performance.now() / 1000;
+  g.fillStyle = 'rgba(255,255,255,.75)';
+  for (let i = 0; i < 70; i++) {
+    const x = (i * 137.1 + t * (25 + i % 5 * 9) + Math.sin(t + i) * 12) % VW, y = (i * 71.3 + t * (55 + i % 7 * 12)) % VH, r = 1 + i % 3;
+    g.fillRect((x + VW) % VW, y, r, r);
+  }
+}
+function goal(team) {
+  S.cheer = S.clock + 3.5;
+  const pk = S.puck;
+  S.score[team]++;
+  voice('ann-goal'); tone(233, 1.4, 'sawtooth', 0.12); tone(294, 1.4, 'sawtooth', 0.1);
+  float(`GOAL! ${team === 0 ? 'RED' : 'BLUE'} SCORES`, pk.x, (TOP + BOT) / 2 - 80, team === 0 ? '#ff5a5a' : '#6ab0ff');
+  Object.assign(pk, { x: WORLD / 2, y: (TOP + BOT) / 2, vx: 0, vy: 0, owner: null, free: S.clock + 2 });
+}
+function shoot(p, tx) {
+  const pk = S.puck, ty = MAP.goalY + (Math.random() - 0.5) * 70, d = Math.hypot(tx - pk.x, ty - pk.y) || 1;
+  pk.owner = null; pk.vx = (tx - pk.x) / d * 700; pk.vy = (ty - pk.y) / d * 700; pk.free = S.clock + 0.35;
+  tone(160, 0.07, 'square', 0.2);
+}
+function lineChange() {
+  for (const p of S.people) {
+    if (p.line === undefined || p.role === 'G' || p.role === 'R') continue;
+    if (p.state === 'walk') { p.state = 'bench'; if (S.puck.owner === p) S.puck.owner = null; }
+    else if (p.state === 'bench') { p.state = 'walk'; p.x = clamp(S.puck.x + (Math.random() - 0.5) * 500, 300, WORLD - 300); p.y = TOP + 4; p.vx = p.vy = 0; p.scanned = false; p.scan = 0; }
+  }
+  float('LINE CHANGE!', S.puck.x, TOP - 40, '#ffd23a'); voice('ann-line'); tone(1800, 0.5, 'square', 0.06);
+}
+function updateHockey(dt) {
+  const M = MAP, pk = S.puck;
+  if (S.lineT && (S.lineT -= dt) <= 0) { S.lineT = S.m.lines; lineChange(); }
+  if (pk.owner && pk.owner.state !== 'walk') pk.owner = null;
+  if (pk.owner) { pk.x = pk.owner.x + pk.owner.dir * 34; pk.y = pk.owner.y - 2; }
+  else {
+    pk.x += pk.vx * dt; pk.y += pk.vy * dt;
+    const f = Math.pow(0.45, dt); pk.vx *= f; pk.vy *= f;
+    if (pk.y < TOP) { pk.y = TOP; pk.vy = Math.abs(pk.vy); }
+    if (pk.y > BOT) { pk.y = BOT; pk.vy = -Math.abs(pk.vy); }
+    const inMouth = Math.abs(pk.y - M.goalY) < 36;
+    if (pk.x < M.goalL && inMouth) goal(1);
+    else if (pk.x > M.goalR && inMouth) goal(0);
+    else if (pk.x < M.goalL - 90 || pk.x > M.goalR + 90) { pk.vx = -pk.vx * 0.6; pk.x = clamp(pk.x, M.goalL - 90, M.goalR + 90); }
+  }
+  const chaser = [0, 1].map(t => S.people.filter(p => skater(p) && p.team === t).sort((a, b) => Math.hypot(a.x - pk.x, a.y - pk.y) - Math.hypot(b.x - pk.x, b.y - pk.y))[0]);
+  for (const p of S.people) {
+    if (p.team === undefined || p.state !== 'walk') continue;
+    if (S.scanT === p) { p.vx = p.vy = p.sp = 0; continue; }
+    const att = p.team === 0 ? 1 : -1;
+    let tx, ty, speed;
+    if (p.role === 'G') { tx = p.team === 0 ? M.goalL + 70 : M.goalR - 70; ty = clamp(pk.y, M.goalY - 45, M.goalY + 45); speed = 90; }
+    else if (p.role === 'R') { tx = pk.x - 280; ty = TOP + 6; speed = 150; }
+    else if (pk.owner === p) {
+      tx = p.team === 0 ? M.goalR : M.goalL; ty = M.goalY + Math.sin(S.clock * 2 + p.slot) * 50; speed = 150;
+      if (Math.abs(p.x - tx) < 560 && Math.random() < dt * 1.3) shoot(p, tx);
+    }
+    else if (chaser[p.team] === p) { tx = pk.x; ty = pk.y; speed = 180; }
+    else { tx = pk.x + att * { F: 160, C: 40, D: -240 }[p.role] + (p.slot % 2 ? 70 : -70); ty = TOP + (BOT - TOP) * (0.12 + 0.76 * ((p.slot * 0.37 + p.team * 0.21) % 1)); speed = 130; }
+    for (const o of S.people) {                 // keep skaters from piling into one scrum
+      if (o === p || o.team === undefined || o.state !== 'walk' || pk.owner === p) continue;
+      const ox = p.x - o.x, oy = (p.y - o.y) * 2, od = Math.hypot(ox, oy);
+      if (od < 90 && od > 0) { tx += ox / od * (90 - od) * 2; ty += oy / od * (90 - od); }
+    }
+    const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy) || 1, want = Math.min(speed, d * 2), k = Math.min(1, dt * 3);
+    p.vx += (dx / d * want - p.vx) * k; p.vy += (dy / d * want - p.vy) * k;
+    p.x = clamp(p.x + p.vx * dt, 40, WORLD - 40); p.y = clamp(p.y + p.vy * dt, TOP, BOT);
+    p.sp = Math.hypot(p.vx, p.vy);
+    if (Math.abs(p.vx) > 45 && Math.sign(p.vx) !== p.dir && S.clock > (p.turnAt || 0)) { p.dir = Math.sign(p.vx); p.turnAt = S.clock + 0.35; }
+    if (!skater(p)) {
+      if (p.role === 'G' && !pk.owner && Math.hypot(pk.x - p.x, pk.y - p.y) < 46 && Math.abs(pk.vx) > 120 && Math.random() < 0.7) { pk.vx = -pk.vx * 0.4; pk.vy = (Math.random() - 0.5) * 320; tone(320, 0.05); }
+      continue;
+    }
+    if (!pk.owner && S.clock > pk.free && Math.hypot(pk.x - (p.x + p.dir * 30), pk.y - p.y) < 30) pk.owner = p;
+    else if (pk.owner && pk.owner.team !== p.team && Math.hypot(pk.owner.x - p.x, pk.owner.y - p.y) < 34 && Math.random() < dt * 1.6) pk.owner = p;
+  }
+}
+
+// ---------- drawing ----------
+const vlenBody = e => (A[e.c] && A[e.c].dead ? A[e.c].dead[0][2] * 0.45 : 60);
+const depth = y => (BOT > TOP ? 0.9 + 0.1 * clamp((y - TOP) / (BOT - TOP), 0, 1) : 1);
+function spr(fr, x, y, flip, k = 1) {
+  const [sx, sy, w, h, ax, ay] = fr;
+  g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(flip ? -k : k, k);
+  g.drawImage(IMG.atlas, sx, sy, w, h, -ax, -ay, w, h); g.restore();
+}
+function personFrame(p) {
+  const a = A[p.c];
+  if (p.state === 'dead') return a.dead[0];
+  if (p.state === 'idle' || S.scanT === p) return a.walk[0];
+  if (p.state === 'run') { const r = a.run || a.walk; return r[Math.floor(p.ph || 0) % r.length]; }
+  return a.walk[Math.floor(p.ph || 0) % 4];
+}
+function playerFrame() {
+  const a = A.c1, P = S.p;
+  if (P.gunT > 0) return a.aim[0];
+  if (keys.SCAN) return (keys.L || keys.R || keys.U || keys.D) && a.scanwalk ? a.scanwalk[Math.floor(P.walk * 9) % 4] : a.scan[0];
+  if (keys.L || keys.R || keys.U || keys.D) return a.walk[Math.floor(P.walk * 9) % 4];
+  return a.idle[0];
+}
+function wrapLines(text, maxW) {
+  const lines = []; let line = '';
+  for (const w of text.split(' ')) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  return lines;
+}
+function bubble(text, sx, sy) {
+  g.font = font(11); g.textAlign = 'left'; g.textBaseline = 'top';
+  const lines = wrapLines(text, 270);
+  const bw = Math.max(...lines.map(l => g.measureText(l).width)) + 24, bh = lines.length * 18 + 16;
+  const bx = clamp(sx - bw / 2, 6, VW - 6 - bw), by = sy - bh - 12;
+  g.fillStyle = '#000'; g.fillRect(bx - 3, by - 3, bw + 6, bh + 6);
+  g.fillStyle = '#fff'; g.fillRect(bx, by, bw, bh); g.fillRect(sx - 5, by + bh, 10, 9);
+  g.fillStyle = '#000'; lines.forEach((l, i) => g.fillText(l, bx + 12, by + 10 + i * 18));
+}
+function drawPlay() {
+  if (S.m.chase) return drawChase();
+  const P = S.p, cam = clamp(P.x - VW * 0.45, 0, WORLD - VW);
+  g.imageSmoothingEnabled = false;
+  const first = Math.floor(cam / PW);
+  for (let i = first; i <= first + 1 && i < MAP.order.length; i++) g.drawImage(PANELS[MAP.panels[MAP.order[i]]], Math.round(i * PW - cam), 0, PW, VH);
+  if (MAP.hockey) crowd(cam);
+  g.save(); g.translate(-Math.round(cam), 0);
+  if (S.poutine && POUTINE.naturalWidth) {
+    const pu = S.poutine, b = Math.sin(S.clock * 5) * 3;
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(pu.x, pu.y, 26, 6, 0, 0, 7); g.fill();
+    g.drawImage(POUTINE, pu.x - POUTINE.width / 2, pu.y - POUTINE.height - 4 + b);
+  }
+  for (const k of S.picks) {                    // an alarm clock: +10 seconds; it blinks before it's gone
+    if (k.life < 3 && Math.floor(k.life * 6) % 2) continue;
+    const x = k.x, y = k.y - 20 + Math.sin(S.clock * 4 + k.x) * 3;
+    g.fillStyle = '#000'; g.beginPath(); g.arc(x - 11, y - 14, 8, 0, 7); g.arc(x + 11, y - 14, 8, 0, 7); g.fill();
+    g.fillStyle = '#d42a2a'; g.beginPath(); g.arc(x - 11, y - 14, 6, 0, 7); g.arc(x + 11, y - 14, 6, 0, 7); g.fill();
+    g.fillStyle = '#000'; g.fillRect(x - 13, y + 8, 6, 8); g.fillRect(x + 7, y + 8, 6, 8);
+    g.beginPath(); g.arc(x, y, 17, 0, 7); g.fill();
+    g.fillStyle = '#d42a2a'; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill();
+    g.fillStyle = '#fff6e0'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill();
+    g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 8); g.moveTo(x, y); g.lineTo(x + 6, y + 2); g.stroke();
+    g.font = font(8); g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = '#7aff9a'; g.fillText('+10', x, y + 20);
+  }
+  for (const d of S.m.buses || []) g.drawImage(IMG.bus, d - IMG.bus.width * 0.82, TOP - IMG.bus.height - 6);
+  const crew = S.crew && alive(S.crew) ? S.crew : null;
+  if (crew) {
+    const x0 = crew.x + crew.dir * 40, x1 = crew.x + crew.dir * 460, y = crew.y - 70;
+    g.fillStyle = 'rgba(255,40,60,.16)'; g.beginPath(); g.moveTo(x0, y - 10); g.lineTo(x1, y - 80); g.lineTo(x1, y + 140); g.lineTo(x0, y + 30); g.fill();
+    if (Math.floor(performance.now() / 400) % 2) { g.fillStyle = '#ff2a3a'; g.beginPath(); g.arc(crew.x, crew.y - 150, 7, 0, 7); g.fill(); }
+    g.font = font(9); g.textAlign = 'center'; g.fillStyle = '#ff2a3a'; g.fillText('ON AIR', crew.x, crew.y - 170);
+  }
+  const ents = [...S.people.filter(p => p.state !== 'bench' && p.x > cam - 200 && p.x < cam + VW + 200), P, ...(S.puck ? [S.puck] : [])].sort((a, b) => a.y - b.y);
+  const blink = Math.floor(performance.now() / 250) % 2;
+  for (const e of ents) {
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(e.x, e.y, 30, 7, 0, 0, 7); g.fill();
+    if (e === P) { spr(playerFrame(), P.x, P.y, P.dir < 0, depth(P.y)); continue; }
+    if (e === S.puck) { g.fillStyle = '#111'; g.beginPath(); g.ellipse(e.x, e.y, 9, 4, 0, 0, 7); g.fill(); continue; }
+    if (e.state === 'dead') {
+      g.globalAlpha = clamp(10 - e.dt, 0, 1);
+      if (e.dt > 0.25) {
+        const grow = Math.min(1, (e.dt - 0.25) / 1.4), len = vlenBody(e) * (0.45 + 0.4 * grow), dep = depth(e.y);
+        g.globalAlpha = clamp(10 - e.dt, 0, 1) * 0.9;
+        g.fillStyle = '#5a0008'; g.beginPath(); g.ellipse(e.x, e.y + 2, len * dep, (8 + 9 * grow) * dep, 0, 0, 7); g.fill();
+        g.fillStyle = '#8a0012'; g.beginPath(); g.ellipse(e.x - 6, e.y, len * 0.75 * dep, (5 + 6 * grow) * dep, 0, 0, 7); g.fill();
+        g.fillStyle = 'rgba(255,120,120,.35)'; g.fillRect(e.x - len * 0.4 * dep, e.y - 3, 10, 2);
+        g.globalAlpha = clamp(10 - e.dt, 0, 1);
+      }
+      if (e.flashT > 0) g.filter = 'brightness(3)';
+      if (e.dt < 0.25) { g.save(); g.translate(e.x, e.y); g.rotate((e.fall || 1) * e.dt * 6); spr(A[e.c].walk[0], 0, 0, e.dir < 0, depth(e.y)); g.restore(); }
+      else spr(A[e.c].dead[0], e.x, e.y, e.dir < 0, depth(e.y));
+      g.filter = 'none';
+      g.globalAlpha = 1; continue;
+    }
+    if (e.state === 'run' && e.detected) { g.fillStyle = blink ? 'rgba(255,40,60,.55)' : 'rgba(255,40,60,.25)'; g.beginPath(); g.ellipse(e.x, e.y, 36, 9, 0, 0, 7); g.fill(); }
+    spr(personFrame(e), e.x, e.y, e.dir < 0, depth(e.y));
+    const top = e.y - 150;
+    if (e.state === 'run' && e.detected && blink) { g.fillStyle = '#ff2a3a'; g.fillRect(e.x - 4, top - 24, 8, 18); g.fillRect(e.x - 4, top - 2, 8, 6); }
+    if (e.scanned && !e.sick) { g.strokeStyle = '#3f6'; g.lineWidth = 4; g.beginPath(); g.moveTo(e.x - 8, top - 6); g.lineTo(e.x - 2, top); g.lineTo(e.x + 9, top - 14); g.stroke(); }
+    if (e.state === 'referred') { g.fillStyle = '#000'; g.fillRect(e.x - 34, top - 26, 68, 22); g.fillStyle = '#fff'; g.fillRect(e.x - 32, top - 24, 64, 18); g.fillStyle = '#000'; g.font = font(9); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('14 MO', e.x, top - 14); }
+  }
+  const q = S.scanT;
+  if (q) {
+    const hx = P.x + P.dir * 52, hy = P.y - 92, red = q.sick && q.scan > 0.6;
+    g.fillStyle = red ? 'rgba(255,60,60,.25)' : 'rgba(80,255,140,.22)';
+    g.beginPath(); g.moveTo(hx, hy); g.lineTo(q.x, q.y - 140); g.lineTo(q.x, q.y); g.fill();
+    g.fillStyle = '#000'; g.fillRect(q.x - 30, q.y - 166, 60, 10);
+    g.fillStyle = red ? '#f33' : '#3f6'; g.fillRect(q.x - 28, q.y - 164, 56 * Math.min(1, q.scan), 6);
+  }
+  drawShots(0);
+  g.restore();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const f of S.floats) {
+    g.globalAlpha = clamp(1.8 - f.t, 0, 1); g.font = font(12);
+    const fx = clamp(f.x - cam, 160, VW - 160), fy = f.y - 80 - f.t * 30, fw = g.measureText(f.text).width + 16;
+    g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(fx - fw / 2, fy - 13, fw, 26);
+    g.fillStyle = f.color; g.fillText(f.text, fx, fy + 1);
+  }
+  g.globalAlpha = 1;
+  for (const p of S.people) if (p.bubble && p.x > cam - 100 && p.x < cam + VW + 100) bubble(p.bubble.text, p.x - cam, p.y - 160);
+  if (!MAP.hockey && !S.m.storm) snowfall();
+  if (S.m.storm) {
+    const px = P.x - cam, py = P.y - 70, fog = g.createRadialGradient(px, py, 90, px, py, 360);
+    fog.addColorStop(0, 'rgba(235,240,250,0)'); fog.addColorStop(1, 'rgba(235,240,250,.93)');
+    g.fillStyle = fog; g.fillRect(0, 0, VW, VH);
+    g.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < 160; i++) { const sx = (i * 97.3 + S.clock * (60 + i % 7 * 25)) % VW, sy = (i * 53.7 + S.clock * (140 + i % 5 * 30)) % VH; g.fillRect(sx, sy, 2 + i % 3, 2 + i % 3); }
+  }
+  if (S.flash > 0) { g.fillStyle = 'rgba(255,255,220,.35)'; g.fillRect(0, 0, VW, VH); }
+  // HUD
+  g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(0, 0, VW, 54);
+  g.font = font(12); g.textBaseline = 'top';
+  g.fillStyle = '#ff2a3a'; g.textAlign = 'left'; g.fillText(`M${MI + 1} ${S.m.name}`, 16, 10);
+  g.fillStyle = '#ffd23a'; g.textAlign = 'right'; g.fillText(`FILES ${S.closed + S.referred}/${S.m.sick}`, VW - 16, 10);
+  const secs = Math.ceil(Math.max(0, S.t));
+  g.fillStyle = 'rgba(0,0,0,.9)'; g.fillRect(VW / 2 - 92, 0, 184, 74); g.strokeStyle = S.t < 30 ? '#ff2a3a' : '#ffd23a'; g.lineWidth = 3; g.strokeRect(VW / 2 - 92, 1, 184, 72);
+  g.font = font(28); g.textAlign = 'center'; g.fillStyle = S.t < 30 && Math.floor(performance.now() / 300) % 2 ? '#ff2a3a' : '#fff';
+  g.fillText(`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, VW / 2, 14);
+  g.font = font(9); g.fillStyle = '#aaa'; g.fillText(MAP.hockey ? `RED ${S.score[0]}  -  ${S.score[1]} BLUE` : `SCANNED ${S.people.filter(p => p.scanned).length}/${S.people.length}`, VW / 2, 54);
+  g.textAlign = 'left'; g.fillStyle = '#7aff9a'; g.fillText(`PROVINCE SAVED ${money(S.saved)}`, 16, 34);
+  g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(0, 54, 168, 34); drawLeaves(10, 58);
+
+  // radar
+  const ry = VH - 14;
+  g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(0, ry - 4, VW, 18);
+  g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(cam / WORLD * VW, ry - 2, VW / WORLD * VW, 14);
+  for (const p of S.people) {
+    if (p.state === 'run' && p.detected) { if (blink) { g.fillStyle = '#ff2a3a'; g.fillRect(p.x / WORLD * VW - 3, ry - 1, 6, 12); } }
+    else if (p.state !== 'dead' && p.state !== 'bench') { g.fillStyle = p.scanned ? '#3f6' : '#888'; g.fillRect(p.x / WORLD * VW - 1, ry + 3, 2, 4); }
+  }
+  g.fillStyle = '#1abc9c'; g.fillRect(P.x / WORLD * VW - 3, ry - 3, 6, 16);
+  if (MI === 0 && S.clock < 12) {
+    g.textAlign = 'center'; g.font = font(10); const hy = touchUI ? 98 : VH - 60; g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(150, hy, 660, 30);
+    g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(touchUI ? 'STICK MOVES  HOLD SCAN  FIRE  CLOCK +10s  POUTINE +1 LEAF' : 'ARROWS MOVE  SPACE SCAN  F FIRE  CLOCK +10s  POUTINE +1 LEAF', VW / 2, hy + 16);
+  }
+}
+function cover(im, alpha = 1) {
+  g.fillStyle = '#000'; g.fillRect(0, 0, VW, VH);
+  if (im.complete && im.naturalWidth) { g.globalAlpha = alpha; g.drawImage(im, (VW - 720) / 2, 0, 720, 540); g.globalAlpha = 1; }
+}
+function box(y, h) {
+  g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(100, y, VW - 200, h);
+  g.strokeStyle = '#ffd23a'; g.lineWidth = 3; g.strokeRect(100, y, VW - 200, h);
+}
+const GO = () => touchUI ? 'TAP TO GO ON' : 'PRESS START';
+const blinkSlow = () => Math.floor(performance.now() / 500) % 2;
+function drawBrief() {
+  cover(BRIEFS[MI] && BRIEFS[MI].naturalWidth ? BRIEFS[MI] : IMG['still-3']);
+  const m = S.m, n = Math.floor((performance.now() - S.t0) / 45);
+  g.textAlign = 'left'; g.textBaseline = 'top';
+  g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(0, 0, VW, 52);
+  g.font = font(14); g.fillStyle = '#ff2a3a'; g.fillText(`MISSION ${MI + 1}: ${m.name}`, 24, 10); g.textAlign = 'right'; g.fillStyle = '#aaa'; g.font = font(9); g.fillText('MINISTRY BRIEFING OFFICER', VW - 24, 14); g.textAlign = 'left';
+  g.font = font(10); g.fillStyle = '#ffd23a'; g.fillText(`CASES HIDING HERE: ${m.sick}   TIME: ${m.time}s   SHOOT ONLY THE SICK`, 24, 33);
+  g.fillStyle = 'rgba(0,0,0,.88)'; g.fillRect(16, 410, 520, 124); g.strokeStyle = '#ffd23a'; g.lineWidth = 3; g.strokeRect(16, 410, 520, 124);
+  if (m.fact) {                                  // a real fact, sourced, in a bubble beside the briefing
+    const bx = 548, by = 392, bw = 398, bh = 142;
+    g.fillStyle = '#fff6d8'; g.strokeStyle = '#000'; g.lineWidth = 3;
+    g.beginPath(); g.roundRect(bx, by, bw, bh, 10); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(bx + 40, by); g.lineTo(bx + 60, by - 18); g.lineTo(bx + 76, by); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#fff6d8'; g.fillRect(bx + 42, by - 1, 32, 5);
+    g.font = font(10); g.textAlign = 'left'; g.textBaseline = 'top'; g.fillStyle = '#c0101e'; g.fillText('FACT', bx + 14, by + 10);
+    g.font = font(10); g.fillStyle = '#000'; wrapLines(m.fact, bw - 28).slice(0, 7).forEach((l, i) => g.fillText(l, bx + 14, by + 28 + i * 15));
+    g.font = font(7); g.fillStyle = '#444'; wrapLines('SOURCE: ' + m.src.toUpperCase(), bw - 28).slice(0, 2).forEach((l, i) => g.fillText(l, bx + 14, by + bh - 22 + i * 10));
+  }
+  g.font = font(10); g.fillStyle = '#fff';
+  let left = n;
+  wrapLines(m.text, 490).forEach((l, i) => { if (left > 0) g.fillText(l.slice(0, left), 30, 424 + i * 17); left -= l.length + 1; });
+  if (blinkSlow()) { g.fillStyle = '#ff2a3a'; g.font = font(10); g.textAlign = 'right'; g.fillText(GO(), 528, 518); }
+}
+function drawResult() {
+  cover(IMG['still-7'], 0.35);
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  const wrong = S.why === 'wrong';
+  const head = S.gameOver ? 'GAME OVER' : { leaves: 'MALPRACTICE!', escaped: 'ESCAPED!', scandal: 'SCANDAL!', time: 'TIME UP!', crash: 'WIPED OUT!' }[S.why];
+  g.font = font(26); g.fillStyle = S.win ? '#ffd23a' : '#ff2a3a'; g.fillText(S.win ? 'ALL FILES CLOSED!' : head, VW / 2, 80);
+  g.font = font(12); g.fillStyle = '#fff';
+  const why = { leaves: ['TOO MANY HEALTHY TAXPAYERS.', 'THE PROVINCE LOSES THEIR TAX REVENUE.'], escaped: [S.bossOut ? 'THE MINISTER CROSSED THE BORDER.' : 'A PATIENT BOARDED THE BUS TO SEATTLE.', S.bossOut ? 'HE WILL BE TREATED IN A PRIVATE US CLINIC.' : 'THEY WILL BE TREATED IN THE UNITED STATES.'], scandal: ['THE CAMERA CAUGHT YOU ON LIVE TV.', 'THE MINISTER HAS NEVER MET YOU.'], crash: ['YOUR BIKE TOOK ONE HIT TOO MANY.', 'THE MINISTER WAVES FROM HIS LIMO.'] }[S.why];
+  if (!S.win && why) { g.fillText(why[0], VW / 2, 160); g.fillStyle = '#aaa'; g.fillText(why[1], VW / 2, 190); }
+  g.fillStyle = '#fff'; g.fillText(`CASES FOUND: ${S.found}/${S.m.sick}`, VW / 2, 240);
+  g.fillStyle = '#7aff9a'; g.fillText(`PROVINCE SAVED: ${money(S.saved)}`, VW / 2, 272);
+  g.font = font(10); g.fillStyle = '#aaa';
+  g.fillText(S.win ? (MI + 1 < MISSIONS.length ? 'THE MINISTER IS PLEASED.' : 'FINAL SHIFT COMPLETE.') : S.gameOver ? 'OUT OF MAPLE LEAVES. TRY THIS MISSION AGAIN.' : 'RESTARTING THE MISSION COST 1 MAPLE LEAF.', VW / 2, 360);
+  for (let i = 0; i < MAXLEAVES; i++) { g.globalAlpha = i < LEAVES ? 1 : 0.18; if (LEAF.naturalWidth) g.drawImage(LEAF, VW / 2 - 75 + i * 30, 388); }
+  g.globalAlpha = 1;
+  if (blinkSlow()) { g.fillStyle = '#ff2a3a'; g.fillText(GO(), VW / 2, 440); }
+}
+function drawEnd() {
+  if (S.stage < 3) {
+    g.fillStyle = '#000'; g.fillRect(0, 0, VW, VH);
+    const k = Math.min(1, (performance.now() - S.t0) / 1500), z = 1;
+    if (IMG.final.naturalWidth) { g.globalAlpha = k; g.drawImage(IMG.final, VW / 2 - 360 * z, 270 - 270 * z, 720 * z, 540 * z); g.globalAlpha = 1; }
+    if (S.stage >= 1) {
+      const fl = Math.max(0, 1 - (performance.now() - S.t1) / 400), on = S.stage > 1 || Math.floor(performance.now() / 250) % 2;
+      if (fl) { g.fillStyle = `rgba(255,255,255,${fl * 0.7})`; g.fillRect(0, 0, VW, VH); }
+      g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(VW - 330, 250, 300, 92); g.strokeStyle = '#7aff9a'; g.lineWidth = 2; g.strokeRect(VW - 330, 250, 300, 92);
+      g.textAlign = 'left'; g.textBaseline = 'top'; g.font = font(10);
+      g.fillStyle = '#7aff9a'; if (on) g.fillText('HEALTHCARE PROVIDED', VW - 318, 262);
+      g.fillStyle = '#fff'; g.fillText('PATIENT: THE MINISTER', VW - 318, 286);
+      g.fillStyle = '#ffd23a'; g.fillText('WAIT TIME: 0 DAYS', VW - 318, 310);
+    }
+    if (S.stage === 2) {
+      const n = Math.floor((performance.now() - S.t2 - 700) / 55);
+      if (n > 0) {
+        g.fillStyle = 'rgba(0,0,0,.85)'; g.fillRect(20, 110, 330, 132); g.strokeStyle = '#ffd23a'; g.lineWidth = 3; g.strokeRect(20, 110, 330, 132);
+        g.font = font(12); g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'top';
+        let left = n; wrapLines(FINAL, 290).forEach((l, i) => { if (left > 0) g.fillText(l.slice(0, left), 38, 126 + i * 22); left -= l.length + 1; });
+      }
+    }
+    return;
+  }
+  g.fillStyle = '#000'; g.fillRect(0, 0, VW, VH);
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  g.font = font(22); g.fillStyle = '#ffd23a'; g.fillText('MISSION COMPLETE!', VW / 2, 40);
+  g.font = font(11);
+  g.fillStyle = '#fff'; g.fillText(`FILES CLOSED: ${TOT.closed}`, VW / 2, 96);
+  g.fillStyle = '#7aff9a'; g.fillText(`PROVINCE SAVED: ${money(TOT.saved)}`, VW / 2, 122);
+  g.fillStyle = '#ff2a3a'; g.fillText('PATIENTS REFERRED FOR TREATMENT: 0', VW / 2, 148);
+  g.font = font(11); g.fillStyle = '#fff'; wrapLines(TAG, 700).forEach((l, i) => g.fillText(l, VW / 2, 240 + i * 22));
+  g.font = font(9); g.fillStyle = '#aaa'; wrapLines(FACT, 720).forEach((l, i) => g.fillText(l, VW / 2, 300 + i * 18));
+  if (blinkSlow()) { g.font = font(11); g.fillStyle = '#ff2a3a'; g.fillText('THANKS FOR PLAYING - ' + GO(), VW / 2, 460); }
+}
+let last = 0;
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000 || 0); last = t;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  const pad = touchUI && mode === 'play' && !paused ? 'block' : 'none';
+  const pb = mode === 'play' && !paused ? 'block' : 'none';
+  if ($('pausebtn').style.display !== pb) $('pausebtn').style.display = pb;
+  if ($('pad').style.display !== pad) { $('pad').style.display = pad; for (const k of ['L', 'R', 'U', 'D', 'SCAN', 'FIRE']) keys[k] = false; }
+  if (pad === 'block') $('scanbtn').style.display = S.m.chase ? 'none' : '';
+  if (mode === 'play' && !paused) update(dt);
+  if (mode === 'brief') drawBrief();
+  else if (mode === 'play') drawPlay();
+  else if (mode === 'result') drawResult();
+  else if (mode === 'end') drawEnd();
+  requestAnimationFrame(loop);
+}
+</script>

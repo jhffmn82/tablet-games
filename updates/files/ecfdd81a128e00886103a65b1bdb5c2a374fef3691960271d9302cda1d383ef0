@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Shoulda Listened to Your Math Teacher</title>
+<meta name="description" content="A 1990s arcade game: walk home, and answer the SAT math question when the car pulls up.">
+<link rel="icon" href="data:,">
+<style>
+  html, body { overscroll-behavior: none; margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: monospace; color: #777; user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  #screen { position: relative; background: #000; }
+  #screen canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+  /* A CRT: one dark scanline per arcade line, and darker corners. */
+  #crt {
+    position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, transparent 0, transparent var(--half, 2px), rgba(0, 0, 0, .25) var(--half, 2px), rgba(0, 0, 0, .25) var(--line, 3px));
+    box-shadow: inset 0 0 80px rgba(0, 0, 0, .55);
+  }
+  #crt.off { background: none; }
+  /* Touch controls: the arrows and KICK while walking, READ while a question is up. Everything else is a tap on
+     the screen. main.js draws the buttons and sets --p, the size of one of their pixels. Sideways they lie over
+     the bottom corners of the picture; upright they have their own strip under it. */
+  #pad { display: none; --p: 3px; }
+  body.touch #pad { display: flex; justify-content: space-between; align-items: flex-end; width: 100%; box-sizing: border-box; padding: 22px 18px 10px; position: relative; }
+  body.touch.land #pad { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); pointer-events: none; }
+  #pad .grp { display: flex; gap: calc(var(--p) * 5); align-items: flex-end; }
+  #pad button {
+    width: calc(var(--p) * var(--w)); height: calc(var(--p) * var(--h)); padding: 0; border: 0; background: var(--up) 0 0 / 100% 100% no-repeat;
+    image-rendering: pixelated; touch-action: none; -webkit-tap-highlight-color: transparent; visibility: hidden; opacity: 0;
+  }
+  #pad button.show { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity .15s; }
+  body.land #pad button.show { opacity: .88; }
+  #pad button.on { background-image: var(--down); }
+  #pad .read { position: absolute; }
+  #turn { display: none; font-size: 13px; color: #8a8aa8; padding: 6px 0; text-align: center; }
+  body.touch:not(.land) #turn { display: block; }
+</style>
+</head>
+<body>
+<div id="screen"><canvas id="game" width="384" height="224"></canvas><div id="crt"></div></div>
+<div id="pad">
+  <div class="grp"><button class="read" data-act="read" aria-label="Read it aloud"></button><button data-act="left" aria-label="Walk left"></button><button data-act="right" aria-label="Walk right"></button></div>
+  <div class="grp"><button data-act="fire" aria-label="Kick"></button></div>
+</div>
+<div id="turn">Turn it sideways for a bigger screen.</div>
+<script src="js/core.js?v=283282bb"></script>
+<script src="js/font.js?v=0aadbf03"></script>
+<script src="js/data/sprites.js?v=eb53c94f"></script>
+<script src="js/data/voices.js?v=3e4ad7b3"></script>
+<script src="js/art.js?v=e3410602"></script>
+<script src="js/figures.js?v=dda31cd4"></script>
+<script src="js/questions.js?v=09a79cc7"></script>
+<script src="js/grades/k2.js?v=f15338e7"></script>
+<script src="js/grades/g35.js?v=3fbd8505"></script>
+<script src="js/grades/g68.js?v=553c3722"></script>
+<script src="js/grades/hs.js?v=70867e58"></script>
+<script src="js/grades/sat.js?v=6f7dd7b1"></script>
+<script src="js/quiz.js?v=3352c9bb"></script>
+<script src="js/sound.js?v=6a6f2727"></script>
+<script src="js/world.js?v=03f75b64"></script>
+<script src="js/game.js?v=0c45ad1d"></script>
+<script src="js/main.js?v=82f7b6af"></script>
+</body>
+</html>

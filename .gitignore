@@ -1,0 +1,8 @@
+# Built from the games' own repos by tools/build.py
+dist/
+android/app/src/*/assets/www/
+android/app/src/*/res/mipmap*/
+android/app/src/*/res/drawable*/
+android/.gradle/
+build/
+__pycache__/

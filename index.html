@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tablet games</title>
+<link rel="icon" type="image/png" href="icons/pelts.png">
+<style>
+  :root { color-scheme: dark; --bg: #14161f; --card: #20242f; --line: #343a4a; --text: #f2f3f7; --soft: #b4bac8; --go: #3ddc84; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 980px; padding: 28px 20px 60px; background: var(--bg); color: var(--text); font: 18px/1.5 system-ui, Roboto, sans-serif; }
+  h1 { margin: 0 0 4px; font-size: 34px; line-height: 1.15; }
+  h2 { margin: 40px 0 10px; font-size: 24px; }
+  p { margin: 0 0 12px; color: var(--soft); }
+  .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-top: 22px; }
+  .game { display: grid; grid-template-columns: 84px 1fr; gap: 6px 16px; align-items: center; padding: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+  .pic { width: 84px; height: 84px; border-radius: 20px; overflow: hidden; }
+  .pic img { display: block; width: 126px; height: 126px; margin: -21px; }
+  .game h3 { margin: 0; font-size: 21px; line-height: 1.2; }
+  .game p { margin: 2px 0 0; font-size: 16px; line-height: 1.35; }
+  .get { grid-column: 1 / -1; margin-top: 10px; padding: 14px; border-radius: 12px; background: var(--go); color: #06210f; font-weight: 700; font-size: 19px; text-align: center; text-decoration: none; }
+  .get:active { filter: brightness(.85); }
+  .get:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .get small { font-weight: 500; }
+  ol { margin: 0; padding-left: 26px; } li { margin: 0 0 12px; } li::marker { color: var(--go); font-weight: 700; }
+  b { color: #fff; }
+  .note { padding: 14px 18px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-top: 12px; }
+  .note p:last-child { margin: 0; }
+</style>
+</head>
+<body>
+<h1>Tablet games</h1>
+<p>Open this page on the tablet and tap Install. Once installed, the games need no internet.</p>
+
+<div class="games">
+  <div class="game"><div class="pic"><img src="icons/hangman.png" alt=""></div><div><h3>Mortal Hangman</h3><p>Guess the word, win the fight. Word levels from K-2 to SAT. Two tablets can fight each other.</p></div>
+    <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/mortal-hangman.apk">Install <small>20 MB</small></a></div>
+  <div class="game"><div class="pic"><img src="icons/math.png" alt=""></div><div><h3>Shoulda Listened</h3><p>To your math teacher. Kindergarten to SAT prep.</p></div>
+    <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/shoulda-listened.apk">Install <small>2 MB</small></a></div>
+  <div class="game"><div class="pic"><img src="icons/pelts.png" alt=""></div><div><h3>Cozy Pelts</h3><p>A wholesome family business on the ice.</p></div>
+    <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/cozy-pelts.apk">Install <small>3 MB</small></a></div>
+  <div class="game"><div class="pic"><img src="icons/canada.png" alt=""></div><div><h3>Canadian Healthcare</h3><p>A 90s arcade satire. Dark humor, for grown-ups to judge.</p></div>
+    <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/canadian-healthcare.apk">Install <small>66 MB</small></a></div>
+</div>
+
+<h2>The first time on each tablet</h2>
+<ol>
+  <li>Tap <b>Install</b> above. If the browser warns about the file, choose <b>Download anyway</b>, then <b>Open</b>.</li>
+  <li>Android asks about installing from this browser. Tap <b>Settings</b>, turn on <b>Allow from this source</b>, and go back.</li>
+  <li>Tap <b>Install</b>. If Play Protect asks, choose to install anyway.</li>
+</ol>
+<div class="note">
+  <p><b>Samsung says it's blocked?</b> That's Auto Blocker. Open Settings, then Security and privacy, then Auto Blocker, and turn it off. It may turn itself back on after about half an hour, so install all the games in one go, then turn it back on. The games keep working.</p>
+</div>
+<div class="note">
+  <p><b>Child's account with Family Link?</b> On the parent's phone, open Family Link, pick the child, then Signed-in devices, then the tablet, and allow apps from unknown sources. Menu names can differ a little.</p>
+</div>
+<h2>Playing together on two tablets</h2>
+<ol>
+  <li>Turn on <b>Bluetooth</b> on both. On a plane, turn it back on after airplane mode.</li>
+  <li>In Mortal Hangman, tap <b>2 players, 2 tablets</b> on both, and tap <b>Allow</b> when Android asks about nearby devices.</li>
+  <li>One taps <b>Start a fight</b>. The other taps <b>Join a fight</b>, then the first one's name. The first one taps <b>Yes</b>.</li>
+</ol>
+<h2>Updates</h2>
+<p>The games update themselves. Each time one opens with Wi-Fi on, it gets the newest version first. With no internet it plays the version it has, so open them all once at home before a trip.</p>
+<p>Now and then the app itself needs replacing. It says so when it opens: come back here and tap Install again. Saved games and scores stay.</p>
+</body>
+</html>

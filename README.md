@@ -1,0 +1,50 @@
+# Tablet games
+
+Four web games packed as Android apps, and the page that installs them: https://jhffmn82.github.io/tablet-games/
+
+| App | Game's repo |
+|---|---|
+| Mortal Hangman | [mortal-hangman](https://github.com/jhffmn82/mortal-hangman) |
+| Shoulda Listened | [shoulda-listened](https://github.com/jhffmn82/shoulda-listened) |
+| Cozy Pelts | [cozy-pelts](https://github.com/jhffmn82/cozy-pelts) |
+| Canadian Healthcare | [canadian-healthcare](https://github.com/jhffmn82/canadian-healthcare) |
+
+Each app is a full-screen WebView with the whole game inside, so it plays with no internet and keeps its own saves. `android/` is one
+project with a flavor per game. The games themselves live in their own repos.
+
+## How the wrapper and a game talk
+
+- `window.__back()`: a game defines it to handle Android's back button, and returns false when there's nowhere to go back to. Then a second press leaves the app.
+- `visibilitychange`: when the app goes to the background the page is hidden. The games pause, go quiet and save.
+- `AndroidLink`: only in Mortal Hangman, whose flavor has its own `Link.java` and permissions. It connects two tablets with Nearby Connections; the other games get the empty one in `src/alone`.
+- `speechSynthesis`: Android's WebView has none, so `assets/speech.js` provides one that uses the tablet's voice.
+
+## Updates
+
+Each app looks for a newer version of its game whenever it opens, or comes back after half an hour away. It reads `updates/<game>.txt` from the
+install site (the game's files with their SHA-256), downloads only what changed, checks it, and starts the new version. With no connection, a
+slow one or a bad file it starts the version it has. This is in `Updates.java`, apart from the games' own code, so a patch that breaks a game
+can be fixed with another patch.
+
+To send out a change to a game:
+
+    python tools/publish.py hangman
+
+To send out a change to the apps themselves (`android/`), raise `versionCode` in `android/app/build.gradle`, then:
+
+    python tools/publish.py --apps
+
+Android won't let an app replace itself quietly, so the old ones show a message that leads to the install page.
+
+Two linked tablets must run the same fight. `publish.py` stops if Mortal Hangman's fight code changed and `LINK_VERSION` in `js/link.js` didn't.
+
+## Building
+
+    python tools/build.py              # all four, into dist/
+    python tools/build.py hangman      # just one
+    python tools/test_updates.py       # the updater, against a site that misbehaves
+
+It needs Pillow, the games' repos cloned beside this one, and the Android tools in `~/android-build`.
+
+The apps are signed with `~/.android/debug.keystore` from the PC that built them. Keep a copy: an app signed with another key won't install over
+these, and uninstalling loses its saves.

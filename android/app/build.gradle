@@ -1,0 +1,49 @@
+plugins { id 'com.android.application' }
+
+// One wrapper, four games. Each flavor is its own app, with its game in src/<flavor>/assets/www
+// (tools/build.py copies them there from the games' own repos).
+android {
+    namespace 'com.hoffman.arcade'
+    compileSdk 34
+
+    defaultConfig {
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        resValue 'string', 'site', 'https://jhffmn82.github.io/tablet-games/'     // where updates come from
+    }
+    signingConfigs {
+        // The same key as Forge, from this PC. An update installs over the old one only if the key matches.
+        home {
+            storeFile file("${System.getProperty('user.home')}/.android/debug.keystore")
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.home } }
+
+    flavorDimensions 'game'
+    productFlavors {
+        hangman { applicationId 'com.hoffman.mortalhangman';     manifestPlaceholders = [label: 'Mortal Hangman', turn: 'fullUser']; resValue 'string', 'game', 'hangman' }
+        pelts   { applicationId 'com.hoffman.cozypelts';         manifestPlaceholders = [label: 'Cozy Pelts', turn: 'fullUser']; resValue 'string', 'game', 'pelts' }
+        canada  { applicationId 'com.hoffman.canadianhealthcare'; manifestPlaceholders = [label: 'Canadian Healthcare', turn: 'sensorLandscape']; resValue 'string', 'game', 'canada' }
+        math    { applicationId 'com.hoffman.shouldalistened';   manifestPlaceholders = [label: 'Shoulda Listened', turn: 'fullUser']; resValue 'string', 'game', 'math' }
+    }
+    // Hangman links two tablets (src/hangman); the other games play alone.
+    sourceSets {
+        pelts.java.srcDir 'src/alone/java'
+        canada.java.srcDir 'src/alone/java'
+        math.java.srcDir 'src/alone/java'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false }
+}
+
+dependencies {
+    hangmanImplementation 'com.google.android.gms:play-services-nearby:19.3.0'
+}

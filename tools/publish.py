@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Sends the games, as they are in their repos now, to every tablet that has the apps.
+
+    python tools/publish.py hangman         # patch one game: the apps pick it up the next time they open online
+    python tools/publish.py                 # all of them (the ones that didn't change are left alone)
+    python tools/publish.py --apps          # also new apps, after a change in android/: raise versionCode first
+    python tools/publish.py --dry ...       # get everything ready and push nothing
+
+GitHub takes a minute or two to put a push online. This doesn't push the games' own repos, which the web versions
+come from.
+"""
+import re, shutil, subprocess, sys
+import build
+from games import GAMES, HERE, REPOS, UPDATES, app_version, files, listing, published
+
+FIGHT = ['js/fight.js', 'js/fighter.js', 'js/hangman.js', 'js/link.js']     # what two linked tablets must agree on
+
+
+def link_version(text):
+    return re.search(r'LINK_VERSION = (\d+)', text)[1]
+
+
+def check_link(old, new):
+    """Two tablets that run different fights would drift apart, so they compare LINK_VERSION when they meet."""
+    if not old or all(old[2].get(p) == new[p] for p in FIGHT):
+        return
+    before = link_version((UPDATES / 'files' / old[2]['js/link.js']).read_text(encoding='utf-8'))
+    now = link_version((REPOS / 'mortal-hangman/js/link.js').read_text(encoding='utf-8'))
+    if before == now and '--same-link' not in sys.argv:
+        raise SystemExit('The fight code changed. Raise LINK_VERSION in js/link.js, so a tablet with the old one says so\n'
+                         "instead of drifting apart. If this change can't affect a linked fight, add --same-link.")
+
+
+def run(*cmd):
+    subprocess.run(cmd, cwd=HERE, check=True)
+
+
+def main():
+    flags = {a for a in sys.argv[1:] if a.startswith('--')}
+    names = [a for a in sys.argv[1:] if not a.startswith('--')] or list(GAMES)
+    apps = '--apps' in flags
+    if apps:
+        names = list(GAMES)
+    (UPDATES / 'files').mkdir(parents=True, exist_ok=True)
+    changed = []
+    for g in names:
+        old = published(g)
+        shas, text = listing(g, app_version() if apps else None)
+        if g == 'hangman':
+            check_link(old, shas)
+        if old and old[3] == text:
+            print(f'{g}: no change')
+            continue
+        for path, f in files(g).items():
+            to = UPDATES / 'files' / shas[path]
+            if not to.exists():
+                shutil.copy(f, to)
+        (UPDATES / f'{g}.txt').write_text(text, encoding='utf-8', newline='\n')
+        changed.append(g)
+        n = len(shas) if not old else sum(old[2].get(p) != s for p, s in shas.items())
+        print(f'{g}: {text.split()[1]}, {n} files new or changed')
+    used = {s for g in GAMES if published(g) for s in published(g)[2].values()}
+    for f in (UPDATES / 'files').iterdir():
+        if f.name not in used:
+            f.unlink()
+
+    made = []
+    if apps:
+        made = build.main(list(GAMES))
+        page = HERE / 'index.html'
+        html = page.read_text(encoding='utf-8')
+        for apk in made:
+            html, n = re.subn(rf'({re.escape(apk.name)}">Install <small>)\d+ MB', rf'\g<1>{max(1, round(apk.stat().st_size / 1e6))} MB', html)
+            assert n == 1, apk.name
+        page.write_text(html, encoding='utf-8', newline='\n')
+    if '--dry' in flags:
+        return
+    if subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--', 'updates', 'index.html'], cwd=HERE).returncode or subprocess.run(
+            ['git', 'ls-files', '--others', '--exclude-standard', 'updates'], cwd=HERE, capture_output=True, text=True).stdout.strip():
+        run('git', 'add', 'updates', 'index.html')
+        run('git', 'commit', '-q', '-m', 'Publish ' + ', '.join(changed or ['the page']))
+    if made:     # the apps first: the lists tell tablets that a newer app is there
+        run('gh', 'release', 'create', f'v{app_version()}', *map(str, made), '--title', f'Apps v{app_version()}', '--notes', 'Install from https://jhffmn82.github.io/tablet-games/')
+    run('git', 'push', '-q')
+
+
+if __name__ == '__main__':
+    main()
