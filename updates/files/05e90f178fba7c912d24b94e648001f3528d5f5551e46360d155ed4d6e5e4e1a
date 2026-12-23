@@ -309,7 +309,7 @@ body.apoc { background: radial-gradient(120% 90% at 20% 0%, #24401f, #0f1a0c 70%
     <div id="intro">
       <div class="card-in">
         <h2>Cozy Pelts</h2>
-        <p>PATCH TEST. A wholesome family business on the ice. Seals haul out to lounge; tap one and your hunter runs over and bonks it.</p>
+        <p>A wholesome family business on the ice. Seals haul out to lounge; tap one and your hunter runs over and bonks it.</p>
         <ul>
           <li>Knocked-out seals go on the sled as pelts. Send the sled up to the hut and the trader pays in coins.</li>
           <li>Hurt seals scoot for the water. Napping seals take sneak bonks: double damage, double pelts.</li>
