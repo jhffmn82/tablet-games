@@ -12,11 +12,13 @@ import android.location.LocationManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
 import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.GoogleApiAvailability;
+import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.nearby.Nearby;
 import com.google.android.gms.nearby.connection.AdvertisingOptions;
 import com.google.android.gms.nearby.connection.ConnectionInfo;
@@ -161,7 +163,7 @@ final class Link {
         hosting = true;
         int mine = round;
         nearby.startAdvertising(name, SERVICE, lifecycle(mine), new AdvertisingOptions.Builder().setStrategy(STRATEGY)
-                .setConnectionType(ConnectionType.NON_DISRUPTIVE).build()).addOnFailureListener(e -> failed(mine));
+                .setConnectionType(ConnectionType.NON_DISRUPTIVE).build()).addOnFailureListener(e -> failed(mine, e));
     }
 
     private void discover() {
@@ -174,20 +176,20 @@ final class Link {
             @Override public void onEndpointLost(String id) {
                 if (mine == round) tell("gone", "id", id);
             }
-        }, new DiscoveryOptions.Builder().setStrategy(STRATEGY).build()).addOnFailureListener(e -> failed(mine));
+        }, new DiscoveryOptions.Builder().setStrategy(STRATEGY).build()).addOnFailureListener(e -> failed(mine, e));
     }
 
     private void request(String id, String name) {
         if (shut) return;
         int mine = round;
         nearby.requestConnection(name, id, lifecycle(mine), new ConnectionOptions.Builder()
-                .setConnectionType(ConnectionType.NON_DISRUPTIVE).build()).addOnFailureListener(e -> failed(mine));
+                .setConnectionType(ConnectionType.NON_DISRUPTIVE).build()).addOnFailureListener(e -> failed(mine, e));
     }
 
     private void accept0(String id) {
         if (shut) return;
         int mine = round;
-        nearby.acceptConnection(id, payloads).addOnFailureListener(e -> failed(mine));
+        nearby.acceptConnection(id, payloads).addOnFailureListener(e -> failed(mine, e));
     }
 
     private ConnectionLifecycleCallback lifecycle(int mine) {
@@ -230,8 +232,10 @@ final class Link {
         if (peer != null && !shut) nearby.sendPayload(peer, Payload.fromBytes(text.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private void failed(int mine) {
-        if (mine == round) trouble("other");
+    private void failed(int mine, Exception e) {
+        if (mine != round) return;
+        Log.w("Link", e);
+        tell("error", "why", "other", "code", e instanceof ApiException ? String.valueOf(((ApiException) e).getStatusCode()) : e.getClass().getSimpleName());
     }
 
     private void trouble(String why) {

@@ -102,7 +102,7 @@ const Link = {
       this.receive(JSON.parse(e.d));
     } else if (e.e === 'refused' || e.e === 'error') {
       if (this.down) { clearTimeout(this.again); this.again = setTimeout(() => { if (this.down) this.search(); }, 1500); }
-      else if (scene.failed) scene.failed(e.why || 'refused');
+      else if (scene.failed) scene.failed(e.why || 'refused', e.code);
     }
   },
 
@@ -290,10 +290,10 @@ class SearchScreen extends LinkScene {
     this.pending = null;
     Link.begin(this.role);
   }
-  failed(why) {
+  failed(why, code) {
     this.pending = null;
     if (why === 'refused' && this.role === 'host') return;
-    this.trouble = LINK_TROUBLE[why] || LINK_TROUBLE.other;
+    this.trouble = [...(LINK_TROUBLE[why] || LINK_TROUBLE.other), ...(code ? [`(${code})`.toUpperCase()] : [])];
     Sound.play('buzz');
   }
   back() {
@@ -329,9 +329,9 @@ class HostScreen extends SearchScreen {
     this.guest = who;
     Sound.play('reveal');
   }
-  failed(why) {
+  failed(why, code) {
     this.guest = null;
-    super.failed(why);
+    super.failed(why, code);
   }
   lostSight(id) {
     if (this.guest && this.guest.id === id) this.guest = this.pending = null;

@@ -6,13 +6,14 @@
     python tools/publish.py --apps          # also new apps, after a change in android/: raise versionCode first
     python tools/publish.py --dry ...       # get everything ready and push nothing
 
-GitHub takes a minute or two to put a push online. This doesn't push the games' own repos, which the web versions
+It says when the new version is live, usually after a minute or two. This doesn't push the games' own repos, which the web versions
 come from.
 """
-import re, shutil, subprocess, sys
+import re, shutil, subprocess, sys, time, urllib.request
 import build
 from games import GAMES, HERE, REPOS, UPDATES, app_version, files, listing, published
 
+SITE = 'https://jhffmn82.github.io/tablet-games/'
 FIGHT = ['js/fight.js', 'js/fighter.js', 'js/hangman.js', 'js/link.js']     # what two linked tablets must agree on
 
 
@@ -81,7 +82,32 @@ def main():
         run('git', 'commit', '-q', '-m', 'Publish ' + ', '.join(changed or ['the page']))
     if made:     # the apps first: the lists tell tablets that a newer app is there
         run('gh', 'release', 'create', f'v{app_version()}', *map(str, made), '--title', f'Apps v{app_version()}', '--notes', 'Install from https://jhffmn82.github.io/tablet-games/')
-    run('git', 'push', '-q')
+    for n in range(4):
+        if subprocess.run(['git', 'push', '-q'], cwd=HERE).returncode == 0:
+            break
+        print('The connection to GitHub dropped. Trying again.')
+        time.sleep(5)
+    else:
+        raise SystemExit('Not published: could not reach GitHub. Run this again later.')
+    wait([g for g in names if published(g)])
+
+
+def wait(games):
+    """Until the site hands out the new lists."""
+    end = time.time() + 300
+    while games and time.time() < end:
+        g = games[0]
+        try:
+            with urllib.request.urlopen(f'{SITE}updates/{g}.txt?t={time.time()}', timeout=10) as r:
+                if r.read().decode() == published(g)[3]:
+                    games.pop(0)
+                    print(f'{g}: live')
+                    continue
+        except OSError:
+            pass
+        time.sleep(4)
+    if games:
+        print('Pushed, but GitHub has not put it online yet:', ', '.join(games))
 
 
 if __name__ == '__main__':
