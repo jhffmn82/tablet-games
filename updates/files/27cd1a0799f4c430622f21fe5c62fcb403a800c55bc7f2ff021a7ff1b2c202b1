@@ -28,6 +28,7 @@ const SURFACE = { // how fast, how grippy, how draggy
   road: { top: 1, grip: 1 }, off: { top: .74, grip: .85 }, snow: { top: .74, grip: .7 }, mud: { top: .62, grip: .7 }, ice: { top: 1, grip: .3 }, water: { top: .55, grip: .8 }, lava: { top: .6, grip: .9 }, boost: { top: 1, grip: 1 },
 };
 
+const NO_HABIT = {};
 class Truck {
   // who: { key, name, truck, own (gear, chip, paint, parts), plus, human, color }
   constructor(k, who, track) {
@@ -51,6 +52,11 @@ class Truck {
   get scale() { return this.fx.mega ? GEAR.mega.scale : this.fx.tiny ? GEAR.shrink.scale : 1; }
   get out() { return this.fx.wreck > 0; }
   get radius() { return 1.75 * this.scale; }
+  get habit() { return TRUCKS[this.kind].habit || NO_HABIT; }
+  // Is there somebody just in front to chase?
+  sniff() { const q = this.habit; return !!q.hunt && !!this.others && this.others.find(o => { if (o === this || o.out || o.done || ally(o, this)) return false; const dx = o.x - this.x, dy = o.y - this.y, d = hypot(dx, dy); return d < q.sees && dx * Math.cos(this.h) + dy * Math.sin(this.h) > d * .8; }); }
+  get helpless() { const f = this.fx; return !!(f.freeze || f.stall || f.halt || f.spin || f.stuck || f.tiny); } // easy to hit hard
+  gain(k) { this.charge = Math.min(1, this.charge + k); }
 
   // One small step in time. input: { steer, gas, brake }. notes: list to add things worth a noise or a puff to.
   step(input, dt, notes) {
@@ -65,13 +71,15 @@ class Truck {
     if (fx.spin || fx.freeze) steer = 0;
     this.steer += (steer - this.steer) * ease(14, dt);
 
-    const surf = this.air ? 'road' : (this.on = T.surface(this.x, this.y)), glue = fx.claws ? GEAR.claws.grip : fx.hover ? GEAR.hover.grip : 0, base = SURFACE[surf] || SURFACE.road;
+    const surf = this.air ? 'road' : (this.on = T.surface(this.x, this.y)), glue = fx.claws ? GEAR.claws.grip : fx.hover ? GEAR.hover.grip : 0, own = this.habit, base = own.wild && surf !== 'lava' && surf !== 'water' ? SURFACE.road : SURFACE[surf] || SURFACE.road;
     const soften = S.chip === 'mudder' ? .5 : 0;
     let grip = S.grip * (glue || lerp(base.grip, 1, soften)), top = S.top * (glue ? 1 : lerp(base.top, 1, soften)) * (this.boost || 1) * (this.near ? 1.03 : 1), pull = S.accel;
     if (surf === 'boost' && !this.air && !(fx.pad > .5)) { fx.pad = .9; notes.push({ n: 'boost', k: this.k }); }
     if (surf === 'lava' && !this.air && !fx.hover) this.take('burn', { by: -1 }, notes);
     const push = (fx.nitro ? GEAR.nitro.boost : 0) + (fx.jet ? GEAR.jet.boost : 0) + (fx.pad ? .28 : 0) + (fx.wind ? SPECIALS.wind.boost : 0) + (fx.mini ? .16 : 0);
     if (push) { top *= 1 + Math.min(push, RULES.most); pull *= RULES.pull; }
+    if (own.rage) { const k = 1 - this.hull / S.hull; top *= 1 + own.rage * k; pull *= 1 + own.rage * 2 * k; }
+    if (own.hunt && this.sniff()) { top *= 1 + own.hunt; pull *= 1 + own.hunt * 3; }
     const vfNow = this.speed;
     if (fx.mega) { top *= 1 + GEAR.mega.boost; grip *= GEAR.mega.grip; }
     if (fx.ride) { top *= 1 + CRATES.ride.boost; pull *= CRATES.ride.pull; grip *= CRATES.ride.grip; }
@@ -88,7 +96,8 @@ class Truck {
     const fast = clamp(Math.abs(vf) / S.top, 0, 1.2);
     // Power slide: brake and steer at speed.
     const slide = !this.air && brake && Math.abs(steer) > .4 && vf > 11;
-    if (slide) { this.slid += dt; grip *= .5; } else if (this.slid) { if (this.slid > .7 && !brake && !this.air) { fx.mini = Math.min(1.3, this.slid * .7); notes.push({ n: 'mini', k: this.k }); } this.slid = 0; }
+    // Half a second earns a burst, and it keeps for a moment while you're still pulling back: it comes when you let go or push on.
+    if (slide) { this.slid += dt; this.keep = 1; grip *= .5; } else if (this.slid) { if (!brake && !this.air) { if (this.slid > .42) { fx.mini = clamp(this.slid * .9, .6, 1.3); notes.push({ n: 'mini', k: this.k }); } this.slid = 0; } else if ((this.keep -= dt) <= 0) this.slid = 0; }
 
     const turn = S.turn * (slide ? 1.3 : 1) * clamp(vf / 7, -1, 1) * (1 - .3 * fast * fast) * (fx.claws ? GEAR.claws.turn : 1);
     if (fx.spin || fx.pop) this.w = this.spinRate * this.spinWay; else if (this.air) this.w += (this.steer * .9 - this.w) * ease(2, dt); else this.w += (this.steer * turn - this.w) * ease(11, dt);
@@ -157,6 +166,7 @@ class Truck {
     this.vz -= G * dt; let z = this.z + this.vz * dt;
     if (z <= g) {
       const hit = rise - this.vz; // how hard the wheels meet the ground
+      if (this.habit.land && this.air && this.airTime > .35 && !this.fx.pop && !this.fx.spin) { this.fx.nitro = Math.max(this.fx.nitro || 0, Math.min(1.5, this.habit.land + this.airTime * this.habit.air)); this.gain(this.habit.gain); notes.push({ n: 'habit', k: this.k }); }
       if (this.air && this.airTime > .25) { notes.push({ n: 'land', k: this.k, v: hit }); this.suspV -= hit * .55 * (1 - S.soft * .4); if (hit > 9) { const lose = 1 - clamp((hit - 9) * .012, 0, .16) * (1 - S.soft); this.vx *= lose; this.vy *= lose; } }
       else this.suspV -= clamp(hit - G * dt, 0, 8) * .25;
       this.air = false; this.airTime = 0; z = g;
@@ -206,16 +216,19 @@ class Truck {
   take(kind, from, notes) {
     const H = HITS[kind], fx = this.fx, S = this.stats, pow = from.pow || 1;
     if (this.out || this.done) return null;
-    const hazard = from.by < 0;
-    if (fx.dome || fx.mirror && !hazard && !HARD[H.stun]) { notes.push({ n: 'block', k: this.k }); return 'block'; }
+    const hazard = from.by < 0, own = this.habit, foe = !hazard && this.others ? this.others[from.by] : null, soak = () => { if (own.soak && foe) { this.energy = Math.min(S.energy, this.energy + own.soak); this.gain(own.gain); notes.push({ n: 'habit', k: this.k }); } };
+    if (fx.dome || fx.mirror && !hazard && !HARD[H.stun]) { soak(); notes.push({ n: 'block', k: this.k }); return 'block'; }
     if (fx.bubble && !(this.immune > 0 && HARD[H.stun])) { delete fx.bubble; this.immune = Math.max(this.immune, GEAR.bubble.safe); notes.push({ n: 'pop', k: this.k }); return 'pop'; }
     if (hazard && this.immune > 0) return null;
-    const tough = (fx.ride ? CRATES.ride.tough : fx.iron ? GEAR.iron.tough : fx.mega ? GEAR.mega.tough : 1) * (this.immune > 0 ? .5 : 1), hurt = (from.hurt === undefined ? H.hurt : from.hurt) * pow * tough;
+    const setup = !!foe && this.helpless && this.heldBy !== kind; // a combo takes two different things: three rockets of one volley are not one
+    const tough = (fx.ride ? CRATES.ride.tough : fx.iron ? GEAR.iron.tough : fx.mega ? GEAR.mega.tough : 1) * (setup ? RULES.combo : this.immune > 0 ? .5 : 1), combo = this.comboed = setup, hurt = (from.hurt === undefined ? H.hurt : from.hurt) * pow * tough;
     this.hull -= hurt;
     if (from.by >= 0) this.lastBy = from.by, this.lastAt = 0;
+    soak(); if (own.fuse && foe) this.gain(own.fuse);
     const hard = HARD[H.stun], steady = fx.iron || fx.mega || fx.ride;
     if (this.hull <= 0) { this.wreckBy = from.by; this.wreck(notes); return 'wreck'; }
-    if (!(hard && (this.immune > 0 || steady)) && !(steady && H.stun !== 'shove')) {
+    if (foe && foe.habit.cold && GEAR[kind] && !steady && !own.wild) fx.chill = Math.max(fx.chill || 0, foe.habit.cold);
+    if (!(hard && (this.immune > 0 && !from.sure || steady)) && !(steady && H.stun !== 'shove') && !(own.wild && (H.stun === 'chill' || H.stun === 'freeze'))) {
       const secs = (from.secs || H.secs) * (1 - .06 * (S.ratings.hull - 6)), push = (H.push || 0) / (.55 + .45 * S.mass) / (fx.iron ? GEAR.iron.mass : 1);
       if (H.stun === 'pop' || H.stun === 'hop') { this.vz = Math.max(this.vz, push * .85); this.z += .15; this.air = true; if (H.stun === 'pop') { this.spinWay = Math.sin(this.x * 9) > 0 ? 1 : -1; this.spinRate = TAU / secs; this.vx *= .55; this.vy *= .55; } else { this.vx *= .8; this.vy *= .8; } }
       else if (H.push) { this.vx += (from.dx || 0) * push; this.vy += (from.dy || 0) * push; }
@@ -225,17 +238,17 @@ class Truck {
       if (H.stun === 'stall') { this.vx *= .55; this.vy *= .55; }
       if (H.stun === 'freeze') { this.vx *= .75; this.vy *= .75; }
       if (H.stun === 'squash') { this.vx *= .4; this.vy *= .4; }
-      if (H.stun !== 'shove') fx[H.stun] = Math.max(fx[H.stun] || 0, secs);
+      if (H.stun !== 'shove') { fx[H.stun] = Math.max(fx[H.stun] || 0, secs); if (hard || H.stun === 'stuck' || H.stun === 'tiny') this.heldBy = kind; }
       if (hard) { this.immune = secs + RULES.safe; delete fx.nitro; delete fx.jet; delete fx.pad; }
     }
-    notes.push({ n: 'hit', k: this.k, kind, by: from.by, hurt });
+    notes.push({ n: 'hit', k: this.k, kind, by: from.by, hurt, combo });
     return 'hurt';
   }
 
   // The track throws it: a cannon, a trampoline, a geyser to ride. No harm done.
   fling(q, notes) { this.vx = q.vx === undefined ? this.vx : q.vx; this.vy = q.vy === undefined ? this.vy : q.vy; this.vz = q.up || 12; this.z += .2; this.air = true; this.flung = .6; if (this.speed > 3) this.h = Math.atan2(this.vy, this.vx); notes.push({ n: 'boing', k: this.k, up: this.vz }); }
   wreck(notes) {
-    this.fx = { wreck: 2 }; this.hull = 0; this.vx = this.vy = this.w = 0; this.air = false; this.crate = null;
+    this.fx = { wreck: this.habit.back || 2 }; this.hull = 0; this.vx = this.vy = this.w = 0; this.air = false; this.crate = null;
     notes.push({ n: 'wreck', k: this.k, by: this.wreckBy });
   }
   rebuilt(notes) {
@@ -259,7 +272,8 @@ class Truck {
     if (id === 'wash') { for (const f of ['slow', 'chill', 'flat', 'stuck', 'tiny', 'stall', 'halt', 'spin', 'squash', 'ablaze']) delete fx[f]; this.immune = Math.max(this.immune, q.safe * pow); mend(q.heal * pow); }
     if (id === 'spring' || id === 'hop') { if (!this.air) { this.vz = q.up * lerp(1, pow, .4) * lerp(1, this.stats.jump, .5); this.z += .15; this.air = true; if (id === 'hop') this.immune = Math.max(this.immune, q.safe); else { nitro(q.tow); const k = Math.min(q.kick, Math.max(0, this.stats.top * 1.25 - this.speed)); this.vx += Math.cos(this.h) * k; this.vy += Math.sin(this.h) * k; } } }
     if (id === 'nitro' || id === 'jet') { delete fx.slow; }
-    if (id === 'wind') { fx.wind = q.lasts; mend(this.stats.hull * q.heal); for (const f of ['slow', 'chill']) delete fx[f]; }
+    if (id === 'wind') { fx.wind = q.lasts; mend(this.stats.hull * q.heal); for (const f of ['slow', 'chill', 'flat', 'stuck', 'tiny', 'stall', 'halt', 'spin', 'ablaze']) delete fx[f]; }
+    if (q.free) fx.charge = Math.max(fx.charge || 0, q.free);
     if (id === 'stomp') { this.vz = Math.max(this.vz, q.up); this.z += .1; this.air = true; }
     if (id === 'fort') { fx.dome = Math.max(fx.dome || 0, q.lasts); fx.fort = q.lasts; mend(this.stats.hull * q.heal); }
     if (id === 'boom') { nitro(q.tow); this.vz = Math.max(this.vz, q.up); this.z += .1; this.air = true; }
@@ -276,6 +290,12 @@ class Truck {
     notes.push({ n: 'poof', k: this.k, x: this.x, y: this.y, z: this.z, tx: x, ty: y });
     this.x = this.px = x; this.y = this.py = y; this.h = h; this.z = T.height(x, y) + .3; this.gz = undefined; this.vz = 0; this.vx = Math.cos(h) * v; this.vy = Math.sin(h) * v; this.immune = Math.max(this.immune, SPECIALS.poof.safe);
     if (T.line) { const j = T.near(x, y, this.idx); let d = j - this.idx; if (d < 0) d += T.line.n; if (d < T.line.n / 2) { this.idx = j; this.dist += d * T.line.step; } }
+  }
+
+  // Changed places with somebody: gap is how much further along the lap that is.
+  swapTo(x, y, h, gap) {
+    const T = this.track, v = Math.max(this.speed, 14); this.x = this.px = x; this.y = this.py = y; this.h = h; this.z = T.height(x, y) + .3; this.gz = undefined; this.vz = 0; this.vx = Math.cos(h) * v; this.vy = Math.sin(h) * v; this.immune = Math.max(this.immune, SPECIALS.poof.safe); this.far = this.stuck = 0; delete this.fx.lift;
+    if (T.line) { this.idx = T.near(x, y, -1); this.dist += gap; }
   }
 
   // ---- Trucks that belong to someone else: glide along the last report until the next.
@@ -322,6 +342,7 @@ function bump(a, b, notes) {
     if (!ally(t, o) && up < -1.1 && o.vz < -2 && d < need * .85 && !(t.rammed > 0)) { t.rammed = 2; t.take('squash', { by: o.k }, notes); continue; }              // got landed on
     if (!ally(t, o) && o.fx.ride && !t.fx.ride && !(t.rammed > 0)) { t.rammed = 1.5; t.take('ride', { by: o.k, dx: sx, dy: sy }, notes); continue; }
     if (!ally(t, o) && o.fx.mega && !t.fx.mega && !(t.rammed > 0) && o.speed > 5) { t.rammed = 2; t.take('squash', { by: o.k }, notes); continue; }
+    if (!ally(t, o) && !(t.rammed > 0) && o.speed > 8 && !o.helpless && !(t.fx.iron || t.fx.mega || t.fx.ride || t.fx.dome) && (t.fx.tiny || o.habit.crush && t.helpless)) { t.rammed = 2.5; t.take('squash', { by: o.k, sure: 1 }, notes); continue; } // tiny, or helpless in front of the crusher
     if (o.fx.dome && !t.fx.dome) { t.vx += sx * GEAR.dome.shove; t.vy += sy * GEAR.dome.shove; }
     const mt = heft(t), mo = heft(o), share = mo / (mt + mo);
     const over = need - d; t.x += sx * over * share * .8; t.y += sy * over * share * .8;
@@ -330,7 +351,7 @@ function bump(a, b, notes) {
       const j = rel * 1.35 * share * (o.stats.chip === 'bully' ? 1.4 : 1); t.vx += sx * j; t.vy += sy * j;
       if (ally(t, o)) { /* partners only nudge */ }
       else if (o.fx.iron && rel > RULES.ironRam.speed && !(t.rammed > 0)) { t.rammed = 1; t.take('ram', { by: o.k, dx: sx, dy: sy, hurt: RULES.ironRam.hurt + rel * RULES.ironRam.each }, notes); }
-      else if ((o.fx.nitro || o.fx.jet) && rel > RULES.ram.speed && !(t.rammed > 0)) { t.rammed = 1; t.take('ram', { by: o.k, dx: sx, dy: sy, hurt: RULES.ram.hurt + rel * RULES.ram.each }, notes); }
+      else if ((o.fx.nitro || o.fx.jet || o.fx.claws || o.habit.crush) && rel > RULES.ram.speed && !(t.rammed > 0)) { t.rammed = 1; t.take('ram', { by: o.k, dx: sx, dy: sy, hurt: RULES.ram.hurt + rel * RULES.ram.each }, notes); }
       else if (rel > 9 && !(t.rammed > 0)) { t.rammed = .6; t.hull = Math.max(1, t.hull - rel * .22 * share * (o.stats.chip === 'bully' ? 1.5 : 1)); }
       if (rel > 5) notes.push({ n: 'bump', k: t.k, v: rel });
     }

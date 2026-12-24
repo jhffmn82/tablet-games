@@ -20,31 +20,25 @@ var UIX = window.UIX || {};
     ...'truck parts paint set link flags map garage camera wheel stick sound music battle look chip'.split(' ').map(n => 'n-' + n),
     ...Object.keys(GEAR), ...Object.keys(PARTS).map(p => 'p-' + p), ...Object.keys(CHIPS).map(c => 'c-' + c), ...Object.keys(SPECIALS).map(s => 's-' + s), ...Object.keys(TRUCKS).map(t => 'v-' + t)];
 
-  // Button colours for gear, so each piece is known by its colour as well as its picture.
-  X.GEAR_COLOR = {
-    tomato: 'red', popcorn: 'yellow', oil: 'orange', snowball: 'sky', gloves: 'yellow', jack: 'purple', rocket: 'yellow', zap: 'blue', melon: 'green',
-    bubble: 'sky', smoke: 'purple', wash: 'orange', mirror: 'purple', repair: 'sky', decoy: 'yellow', dome: 'purple', iron: 'orange', tennis: 'green',
-    nitro: 'orange', spring: 'yellow', magnet: 'sky', tacks: 'red', gum: 'sky', bales: 'purple', hook: 'purple', claws: 'red', hover: 'purple', jet: 'red', mega: 'purple', shrink: 'yellow',
-  };
-  X.SPECIAL_COLOR = { wind: 'sky', hop: 'green', freeze: 'pink', chomp: 'orange', stop: 'yellow', stomp: 'orange', honk: 'blue', fort: 'green', poof: 'yellow', grab: 'purple', storm: 'orange', boom: 'red' };
-  X.CRATE_COLOR = { dragon: 'green', ride: 'sky', duck: 'blue', piano: 'yellow', ufo: 'purple', meteors: 'blue', twister: 'orange', thunder: 'pink', disco: 'purple', mega: 'purple', tiny: 'green', gold: 'red', charge: 'orange', battery: 'yellow', wrench: 'green', coins: 'red' };
-  X.crateColor = id => X.CRATE_COLOR[id] || X.GEAR_COLOR[id] || 'purple';
-
   // --- words
   // Big gold lettering with a dark rim: two layers, because a gradient and an outline can't share one.
   X.gold = (text, cls = '') => `<b class="gold ${cls}" data-t="${esc(text)}">${esc(text)}</b>`; // both layers are drawn from data-t; the text itself only takes up the room
   X.ORD = ['', 'ST', 'ND', 'RD', 'TH', 'TH', 'TH'];
 
   // --- buttons. act: name of a function in X.act; arg goes along with it.
-  X.btn = (act, label, { color = 'blue', icon = '', arg = '', cls = '', off = false, main = false } = {}) =>
-    `<div class="btn ${color} ${cls}${off ? ' off' : ''}" data-do="${act}" data-a="${esc(arg)}"${main ? ' data-main' : ''}>${icon ? X.img(icon) : ''}${label ? `<span class="t">${label}</span>` : ''}</div>`;
+  X.btn = (act, label, { color = 'blue', icon = '', svg = '', arg = '', cls = '', off = false, main = false } = {}) =>
+    `<div class="btn ${color} ${cls}${off ? ' off' : ''}" data-do="${act}" data-a="${esc(arg)}"${main ? ' data-main' : ''}>${icon ? X.img(icon) : ''}${svg ? svg.replace('class="', 'class="ic ') : ''}${label ? `<span class="t">${label}</span>` : ''}</div>`;
   X.back = (act = 'back') => `<div class="btn red sq back" data-do="${act}">${X.ARROW_BACK}</div>`;
   X.price = n => `${X.img('coin', 'c')}<span class="t">${n}</span>`;
   X.ARROW = '<svg class="arrow" viewBox="0 0 100 100"><path d="M8 50 46 13q5-4 5 3v18h35q7 0 7 7v18q0 7-7 7H51v18q0 7-5 3Z"/></svg>';
   X.ARROW_BACK = '<svg class="arrow" viewBox="0 0 100 100"><path d="M8 40 40 12q5-4 5 3v12h20q28 0 28 28t-28 29H44q-6 0-6-6v-8q0-6 6-6h20q9 0 9-9t-9-9H45v13q0 7-5 3Z"/></svg>';
+  X.ON = '<svg class="arrow" viewBox="0 0 100 100"><path d="M24 17q0-8 7-4l50 32q8 5 0 10L31 87q-7 4-7-4Z"/></svg>';
+  X.REPLAY = '<svg class="arrow" viewBox="0 0 100 100"><path d="M52 14a38 38 0 1 0 38 38q0-4-4-4h-9q-4 0-4 4a21 21 0 1 1-21-21v10q0 6 5 3l26-19q4-3 0-6L57 1q-5-3-5 3Z"/></svg>';
+  X.CROSS = '<svg class="arrow" viewBox="0 0 100 100"><path d="M24 14 50 38 76 14q4-3 8 1l3 3q3 4 0 7L62 50l25 25q3 3 0 7l-3 3q-4 4-8 1L50 62 24 86q-4 3-8-1l-3-3q-3-4 0-7l25-25-25-25q-3-3 0-7l3-3q4-4 8-1Z"/></svg>';
   X.TICK = '<svg class="arrow tick" viewBox="0 0 100 100"><path d="M10 54 24 40q4-4 8 0l11 11 27-32q4-4 8 0l12 11q4 4 0 9L48 83q-5 5-10 0L10 63q-4-5 0-9Z"/></svg>';
 
   X.purse = () => `<div class="purse"><div class="pill coins">${X.img('coin')}<span class="t" data-coins>${App.me.coins}</span></div><div class="pill stars">${X.img('star')}<span class="t">${App.totalStars()}</span></div></div>`;
+  X.lvl = n => `<div class="lvl">${X.img('star')}<b class="t">${n}</b></div>`; // my level: a star with the number in it
   X.size = s => `<span class="size s${s}">${s}</span>`;
   X.pips = (n, next = false) => `<span class="pips">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : i === n && next ? 'next' : ''}"></i>`).join('')}</span>`;
   // One choice from a few: [[value, label, icon?], ...]

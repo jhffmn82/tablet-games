@@ -11,7 +11,8 @@ const SURF_LIST = Object.keys(SURF);
 const Layouts = {
   // ---------------------------------------------------------------- DUST BOWL CUP
   // The one where you jump over the parked cars. Giant milk bottles to bowl over; a cow who takes her time.
-  ranch: { half: 9.5, verge: 4, start: .25,
+  ranch: {
+    fun: [['chicken', 2.75, { n: 7 }], ['chicken', 6.15, { n: 7 }], ['chicken', 1.15, { n: 7 }], ['chicken', 3.5, { n: 8 }], ['chicken', 5.2, { n: 7 }], ['chicken', 7.05, { n: 6 }], ['ufo', 2.15, { side: 1 }], ['ufo', 4.9, { side: -1 }], ['tube', .32, { n: 2 }], ['tube', 3.1, { n: 1 }]], half: 9.5, verge: 4, start: .25,
     pts: [[0, 0, 34], [270, 0, 36], [270, 116, 34], [196, 116, 30], [158, 62, 36], [100, 62, 36], [62, 116, 30], [-12, 116, 32]],
     feats: [['kick', .55, { h: 2.2, up: 9, gap: 17, rows: 2, over: 'cars', land: 1.1, down: 13, boost: 1, hoop: 1 }], ['kick', 7.52, { h: 1.5, up: 9, gap: 14, land: .7, down: 11, hoop: 1 }], ['hill', 2.5, { h: 1.2, l: 30 }]],
     patches: [['mud', 5.5, { lat: 6, l: 12, w: 6 }]],
@@ -21,7 +22,8 @@ const Layouts = {
     toys: [['pin', 4.5, { rows: 4 }], ['bale', 6.52, { n: 5 }]],
     movers: [['cow', 1.5, { every: 24, phase: .1 }], ['cow', 5.55, { every: 26, phase: .6, way: -1 }]] },
   // The one where you leap the canyon. Then snake between the cacti, or dash straight through them.
-  cactus: { half: 8.5, verge: 3.5, start: .24,
+  cactus: {
+    fun: [['cactus', 6.95, { n: 6, every: 7 }], ['cactus', 9.95, { n: 6, every: 7 }], ['cactus', 1.5, { n: 6, every: 7 }], ['cactus', 4.5, { n: 6, every: 7 }], ['cactus', 8.5, { n: 6, every: 7 }], ['cactus', 11.3, { n: 7, every: 7 }], ['party', 3.1, { who: 'cactus' }], ['party', 9.6, { who: 'cactus' }], ['tube', .31, { n: 2 }], ['chicken', 6.0, { n: 5 }]], half: 8.5, verge: 3.5, start: .24,
     pts: [[0, 0, 26], [226, 0, 26], [262, 44, 22], [228, 84, 20], [256, 126, 22], [212, 160, 20], [172, 122, 18], [132, 160, 18], [92, 122, 18], [50, 160, 20], [-10, 140, 26], [-16, 60, 32]],
     feats: [['canyon', .57, { h: 2.4, up: 9, gap: 15, deep: 4.6, hoop: 1, boost: 1 }], ['kick', 3.5, { h: 1.5, up: 8, gap: 12, land: .6, down: 9 }], ['kick', 10.52, { h: 1.7, up: 9, gap: 14, land: .7, down: 11, hoop: 1 }], ['hill', 5.5, { h: 1.4, l: 24 }]],
     patches: [['mud', 5.5, { lat: 5, l: 12, w: 6 }], ['mud', 9.5, { lat: -4, l: 13, w: 7 }]],
@@ -31,7 +33,8 @@ const Layouts = {
     cuts: [[6, 8, { w: 3, soft: 6, kick: { h: 1.5, up: 7 }, gifts: [['cell', .3]], movers: [['tumble', .82, { every: 5, phase: .2 }]] }]],
     movers: [['tumble', .42, { every: 7, phase: .1 }], ['tumble', 2.5, { every: 8, phase: .5, way: -1 }], ['tumble', 7.0, { every: 6.5, phase: .3 }], ['tumble', 9.4, { every: 7.5, phase: .75, way: -1 }], ['tumble', 11.5, { every: 7, phase: .9 }]] },
   // The one with the trampolines: bounce down one side of the road, or rattle over the bumps on the other.
-  washboard: { half: 9.5, verge: 3.5, start: .18,
+  washboard: {
+    fun: [['chicken', 5.15, { n: 7 }], ['ball', .42, { n: 4 }], ['ball', 1.5, { n: 4 }], ['ball', 3.3, { n: 5 }], ['ball', 5.75, { n: 5 }], ['chicken', 3.75, { n: 7 }], ['bouncer', 2.3, { side: 1 }], ['bouncer', 2.62, { side: 1 }], ['bouncer', 5.2, { side: -1 }], ['tube', .25, { n: 2 }]], half: 9.5, verge: 3.5, start: .18,
     pts: [[0, 0, 25], [330, 0, 26], [330, 56, 26], [166, 56, 25], [166, 116, 26], [0, 116, 28]],
     feats: [['whoops', .4, { n: 6, gap: 9, h: .8 }], ['kick', .7, { h: 2.5, up: 9, gap: 16, over: 'bus', land: 1.4, down: 13, hoop: 1 }], ['whoops', 2.5, { n: 9, gap: 9, h: .72, w: 8.5, lat: -5.2 }], ['table', 4.5, { h: 3, up: 9, flat: 17, down: 14, hoop: 1, boost: 1 }], ['whoops', 5.5, { n: 4, gap: 8.5, h: .6 }]],
     patches: [['mud', 1.5, { lat: 6, l: 14, w: 5 }]],
@@ -41,7 +44,8 @@ const Layouts = {
     toys: [['bale', 1.5, { n: 4, lat: -6 }]],
     movers: [['tramp', 2.24, { lat: 4.6 }], ['tramp', 2.41, { lat: 4.6 }], ['tramp', 2.58, { lat: 4.6 }], ['tramp', 2.75, { lat: 4.6 }], ['tumble', 3.5, { every: 9, phase: .4 }]] },
   // The one where you fly over the other road. Look down!
-  boulder: { half: 8.5, verge: 3, start: .27,
+  boulder: {
+    fun: [['mole', 3.15, { n: 6 }], ['mole', 5.25, { n: 6 }], ['mole', .4, { n: 6 }], ['mole', 2.5, { n: 7 }], ['mole', 6.45, { n: 6 }], ['mole', 7.3, { n: 6 }], ['worm', 1.6, {}], ['worm', 7.75, {}], ['tube', .33, { n: 2 }]], half: 8.5, verge: 3, start: .27,
     pts: [[-24, 0, 28, { z: 3 }], [244, 0, 28, { z: 3 }], [292, 58, 30, { z: 4 }], [244, 118, 28, { z: 5 }], [130, 118, 28, { z: 4 }], [130, -104, 28, { z: 2 }], [40, -104, 30, { z: 5 }], [-44, -62, 30, { z: 5 }]],
     dips: [[.575, -2.4], [4.532, -2.4]],
     feats: [['kick', 4.454, { h: 2.7, up: 10, gap: 36, land: 1.5, down: 14, hoop: 1, boost: 1, plain: 1 }], ['table', 3.5, { h: 2, up: 9, flat: 10, down: 11 }], ['kick', 5.56, { h: 1.8, up: 9, gap: 14, rows: 1, over: 'logs', land: .9, down: 11 }]],
@@ -52,7 +56,8 @@ const Layouts = {
     movers: [['boulder', .72, { every: 7, phase: 0 }], ['boulder', 1.5, { every: 6.5, phase: .5, way: -1 }], ['boulder', 3.86, { every: 8, phase: .25 }], ['boulder', 4.82, { every: 7.5, phase: .7, way: -1 }], ['boulder', 6.6, { every: 7, phase: .4 }]] },
   // ---------------------------------------------------------------- FROSTBITE CUP
   // The one with the half-pipe: swoop up the walls for the coins.
-  snowball: { half: 10, verge: 4, start: .28,
+  snowball: {
+    fun: [['ginger', 3.8, { n: 7, every: 7 }], ['hopper', 1.15, { n: 6, every: 7 }], ['hopper', .5, { n: 6, every: 7 }], ['hopper', 2.2, { n: 7, every: 7 }], ['hopper', 3.2, { n: 6, every: 7 }], ['hopper', 5.3, { n: 7, every: 7 }], ['hopper', 6.45, { n: 6, every: 7 }], ['ginger', 5.85, { n: 8, every: 7 }], ['party', 2.8, { who: 'hopper' }]], half: 10, verge: 4, start: .28,
     pts: [[0, 0, 46], [172, -18, 120], [352, 6, 48], [346, 130, 48], [214, 94, 70], [60, 152, 46], [-20, 98, 46]],
     feats: [['kick', 1.5, { h: 2.9, up: 10, gap: 20, land: 1.6, down: 15, hoop: 1, boost: 1 }], ['pipe', 4.48, { l: 96, h: 4.6 }], ['kick', .8, { h: 1.6, up: 9, gap: 14, land: .8, down: 11, w: 8.4, lat: 4.6, hoop: 1 }], ['table', 3.45, { h: 1.9, up: 9, flat: 10, down: 12 }]],
     patches: [['icezone', 1.95, { to: 2.22, a: -9, b: 9 }], ['icezone', 2.86, { to: 3.12, a: -9, b: 3 }], ['icezone', 5.9, { to: 6.12, a: -4, b: 9 }]],
@@ -62,7 +67,8 @@ const Layouts = {
     toys: [['snowman', 5.55, { n: 6 }], ['snowman', 2.5, { n: 4, lat: -5 }]],
     movers: [['tumble', 2.6, { every: 7, phase: .2, snow: 1 }], ['tumble', 6.35, { every: 8, phase: .6, snow: 1, way: -1 }]] },
   // The one with the giant ice slide, where penguins race you down on their bellies.
-  penguin: { half: 8.5, verge: 3.5, start: .3,
+  penguin: {
+    fun: [['hopper', .36, { n: 6, every: 7 }], ['ginger', 5.8, { n: 7, every: 7 }], ['ginger', 1.5, { n: 8, every: 7 }], ['ginger', 3.5, { n: 7, every: 7 }], ['ginger', 7.8, { n: 9, every: 7 }], ['hopper', 5.5, { n: 6, every: 7 }], ['hopper', 7.2, { n: 6, every: 7 }], ['party', 2.95, { who: 'penguin' }], ['party', 7.6, { who: 'penguin' }], ['whale', 8.2, {}]], half: 8.5, verge: 3.5, start: .3,
     pts: [[-16, 0, 26, { z: 0 }], [196, 0, 24, { z: 0 }], [196, 62, 21, { z: 1.5 }], [124, 62, 21, { z: 3 }], [124, 120, 22, { z: 5 }], [220, 134, 20, { z: 8 }], [214, 184, 20, { z: 10 }], [-46, 184, 30, { z: 0 }], [-46, 96, 28, { z: 0 }]],
     feats: [['kick', .66, { h: 2.2, up: 9, gap: 15, land: 1, down: 12, over: 'creek', hoop: 1 }], ['slide', 6.12, { to: 6.6, drop: 0 }], ['kick', 6.64, { h: 3, up: 10, gap: 24, land: 1.6, down: 14, hoop: 1 }], ['kick', 8.45, { h: 1.6, up: 9, gap: 13, land: .8, down: 10, w: 7.5, lat: -4, hoop: 1 }]],
     patches: [['icezone', 1.9, { to: 2.2, a: -9, b: 9 }], ['ice', 4.55, { lat: -4, l: 20, w: 9 }], ['icezone', 6.12, { to: 6.6, a: -9, b: 9 }]],
@@ -71,7 +77,8 @@ const Layouts = {
     cells: [[1.1, 0], [2.5, 0], [3.5, -4], [5.5, 0], [6.95, 4], [8.75, 4]], crates: [.93, 4.05, 5.95, 7.1],
     movers: [['sled', 6.08, { to: 6.93, lip: 6.64, lat: 6.4, phase: 0 }], ['sled', 6.08, { to: 6.93, lip: 6.64, lat: -6.4, phase: .125 }], ['penguins', .46, { every: 15, phase: 0, n: 5 }], ['penguins', 2.55, { every: 14, phase: .4, n: 4, way: -1 }], ['penguins', 4.6, { every: 16, phase: .7, n: 5 }], ['penguins', 7.5, { every: 15, phase: .2, n: 6, way: -1 }]] },
   // The one where the ice breaks up. Every lap there are more holes.
-  lake: { half: 8.5, verge: 3.5, start: .27,
+  lake: {
+    fun: [['fish', 4.15, { n: 7 }], ['hopper', .85, { n: 6, every: 7 }], ['fish', 1.95, { n: 7 }], ['fish', 3.05, { n: 7 }], ['fish', 5.2, { n: 7 }], ['whale', 1.6, {}], ['whale', 4.85, {}], ['hopper', 8.25, { n: 6, every: 7 }], ['hopper', 9.5, { n: 6, every: 7 }], ['ginger', 7.95, { n: 7, every: 7 }]], half: 8.5, verge: 3.5, start: .27,
     pts: [[-56, 0, 30], [132, 0, 38, { h: 10 }], [192, -48, 40, { h: 13, v: 2 }], [294, -30, 42, { h: 13, v: 2 }], [324, 70, 40, { h: 13, v: 2 }], [242, 130, 36, { h: 12, v: 2 }], [162, 86, 30, { h: 9.5 }], [92, 142, 28], [-62, 132, 30], [-86, 60, 34]],
     feats: [['kick', .58, { h: 2.7, up: 10, gap: 19, land: 1.5, down: 14, over: 'creek', hoop: 1, boost: 1 }], ['kick', 7.5, { h: 2.4, up: 9, gap: 16, land: 1.2, down: 12, rows: 0, hoop: 1 }], ['kick', 6.5, { h: 1.5, up: 8, gap: 11, land: .7, down: 9 }], ['kick', 3.45, { h: 1.6, up: 8, gap: 12, land: .5, down: 9, w: 7, lat: 7.5, hoop: 1 }]],
     patches: [['icezone', 1.35, { to: 5.62, a: -30, b: 30 }]],
@@ -82,7 +89,8 @@ const Layouts = {
     movers: [['hole', 1.75, { lat: -7, r: 3.2, from: 0 }], ['hole', 2.22, { lat: 6.5, r: 3.6, from: 0 }], ['hole', 2.55, { lat: -7, r: 3.6, from: 28 }], ['hole', 2.86, { lat: 3.5, r: 3.3, from: 62 }], ['hole', 3.2, { lat: -4, r: 3.4, from: 34 }], ['hole', 3.72, { lat: -7.5, r: 3.4, from: 0 }], ['hole', 4.0, { lat: 5, r: 3.6, from: 68 }], ['hole', 4.34, { lat: 7.5, r: 3.4, from: 40 }], ['hole', 4.62, { lat: -5.5, r: 3.8, from: 0 }], ['hole', 4.95, { lat: 4, r: 3.4, from: 74 }], ['hole', 5.25, { lat: -6, r: 3.2, from: 46 }],
       ['penguins', 1.95, { every: 16, phase: .3, n: 4 }], ['penguins', 8.5, { every: 17, phase: .8, n: 4, way: -1 }]] },
   // The one with the ski jump, with an avalanche right behind you.
-  avalanche: { half: 9, verge: 3.5, start: .2,
+  avalanche: {
+    fun: [['hopper', 4.5, { n: 6, every: 7 }], ['ginger', 5.3, { n: 7, every: 7 }], ['skier', 7.98, { to: 8.95, n: 5, every: 11 }], ['hopper', 1.3, { n: 6, every: 7 }], ['hopper', 3.5, { n: 6, every: 7 }], ['hopper', 5.6, { n: 7, every: 7 }], ['yeti', 2.8, { side: 1 }], ['yeti', 6.05, { side: 1 }], ['yeti', 8.4, { side: -1 }], ['party', 1.0, { who: 'hopper' }]], half: 9, verge: 3.5, start: .2,
     pts: [[-70, 0, 30, { z: 0 }], [236, 0, 24, { z: 1 }], [236, 50, 21, { z: 4 }], [172, 50, 19, { z: 7 }], [172, 98, 19, { z: 10 }], [236, 98, 20, { z: 13 }], [236, 148, 22, { z: 16 }], [124, 152, 30, { z: 18 }], [-72, 66, 30, { z: 1, h: 10 }]],
     feats: [['kick', .42, { h: 2, up: 9, gap: 15, land: 1, down: 12, w: 8, lat: -4.6, hoop: 1 }], ['table', .7, { h: 2.6, up: 9, flat: 14, down: 13, hoop: 1 }], ['kick', 7.5, { h: 3.2, up: 11, gap: 26, land: 1.2, down: 18, hoop: 1, boost: 1 }], ['kick', 6.5, { h: 1.6, up: 8, gap: 12, land: .7, down: 10 }]],
     patches: [['ice', 2.5, { lat: 3, l: 18, w: 8 }], ['icezone', 4.9, { to: 5.25, a: -8, b: 4 }]],
@@ -94,7 +102,8 @@ const Layouts = {
     movers: [['chaser', 7.02, { to: 7.97, every: 13, phase: 0, lat: -4 }], ['chaser', 7.02, { to: 7.97, every: 13, phase: .5, lat: 4.2 }], ['tumble', 1.5, { every: 7, phase: .3, snow: 1 }]] },
   // ---------------------------------------------------------------- MELTDOWN CUP
   // The one where the lava comes up. The low lane is quicker, when it isn't under lava.
-  lavaloop: { half: 8.5, verge: 3, start: .2,
+  lavaloop: {
+    fun: [['slime', 2.1, { n: 6, every: 7 }], ['slime', 4.05, { n: 6, every: 7 }], ['slime', .12, { n: 6, every: 7 }], ['slime', 1.75, { n: 7, every: 7 }], ['slime', 3.75, { n: 7, every: 7 }], ['slime', 5.2, { n: 7, every: 7 }], ['shark', 1.35, {}], ['shark', 2.85, {}], ['shark', 5.65, {}]], half: 8.5, verge: 3, start: .2,
     pts: [[-66, 0, 28], [240, 0, 30], [240, 102, 30], [114, 102, 30], [114, -80, 30], [-66, -80, 30]],
     feats: [['gap', .36, { h: 2.4, up: 9.5, gap: 11, land: 1.2, down: 13, hoop: 1 }], ['shelf', .78, { l: 58, lat: 0, h: 1.5 }], ['gap', 2.46, { h: 2.4, up: 9.5, gap: 11, land: 1.2, down: 13 }], ['gap', 4.46, { h: 3.1, up: 10.5, gap: 16, land: 1.6, down: 15, hoop: 1, boost: 1 }], ['shelf', 3.28, { l: 34, lat: 0, h: 1.5 }]],
     patches: [['lavaside', 1.5, { side: 1, l: 24, w: 3 }], ['lavaside', 5.45, { side: 1, l: 18, w: 3 }], ['boost', .73, { lat: -4.6 }]],
@@ -103,7 +112,8 @@ const Layouts = {
     cells: [[.62, 3], [1.95, 0], [2.92, 0], [3.68, -4], [4.85, 0], [5.9, 3]], crates: [.97, 2.1, 4.05, 5.05],
     movers: [['tide', .78, { l: 52, lat: -4.8, w: 7.6, every: 9, phase: 0 }], ['tide', 3.28, { l: 30, lat: -4.8, w: 7.6, every: 9, phase: .5 }], ['toad', 1.6, { every: 9, phase: .2 }], ['toad', 3.8, { every: 10, phase: .6, way: -1 }], ['toad', 5.5, { every: 9, phase: .8 }]] },
   // The one where the steam throws you from rock to rock across the lava.
-  geyser: { half: 8.5, verge: 3, start: .24,
+  geyser: {
+    fun: [['puffball', 6.75, { n: 7 }], ['puffball', 1.1, { n: 6 }], ['puffball', .24, { n: 7 }], ['puffball', 2.6, { n: 8 }], ['puffball', 4.5, { n: 7 }], ['puffball', 8.75, { n: 6 }], ['puffball', 10.6, { n: 8 }], ['baby', 1.2, { side: -1 }], ['baby', 2.2, { side: 1 }], ['baby', 6.55, { side: 1 }], ['baby', 9.4, { side: -1 }], ['slime', 11.6, { n: 6, every: 7 }]], half: 8.5, verge: 3, start: .24,
     pts: [[0, 0, 26], [282, 0, 25], [282, 128, 23, { z: 3 }], [230, 128, 23, { z: 3 }], [226, 52, 21, { z: 1 }], [148, 52, 21, { z: 1 }], [142, 146, 22, { z: 4 }], [88, 146, 22, { z: 4 }], [92, 56, 20, { z: 1 }], [42, 52, 20, { z: 1 }], [18, 110, 20, { z: 2 }], [-32, 84, 23, { z: 1 }]],
     feats: [['table', .6, { h: 3.1, up: 10, flat: 17, down: 14, hoop: 1, boost: 1 }], ['gap', 1.42, { h: 2.4, up: 9.5, gap: 11, land: 1.2, down: 13, hoop: 1 }], ['kick', 5.62, { h: 1.7, up: 8, gap: 12, land: .8, down: 10 }], ['whoops', 7.45, { n: 3, gap: 8.5, h: .7 }]],
     patches: [['lavaside', 1.94, { side: -1, l: 16, w: 3 }], ['lavaside', 6.5, { side: -1, l: 18, w: 3 }], ['mud', 8.5, { lat: 4, l: 11, w: 6 }]],
@@ -113,7 +123,8 @@ const Layouts = {
     cuts: [[3.36, 5.4, { w: 5.6, soft: 0, ride: 2 }]],
     movers: [['geyser', .4, { lat: -3.5, every: 5, phase: 0 }], ['geyser', .84, { lat: 3.5, every: 5, phase: .5 }], ['geyser', 1.8, { lat: -3, every: 5.5, phase: .2 }], ['geyser', 3.8, { lat: -3.4, every: 5, phase: .6 }], ['geyser', 6.2, { lat: 3.8, every: 5, phase: .8 }], ['geyser', 7.15, { lat: -3.5, every: 5.2, phase: .4 }], ['geyser', 9.55, { lat: 2.5, every: 5, phase: .9 }], ['toad', 8.4, { every: 10, phase: .1 }], ['toad', 11.4, { every: 9, phase: .5, way: -1 }]] },
   // The one inside the factory: conveyor belts under you, and stompers keeping the beat.
-  stomper: { half: 8.5, verge: 2.5, start: .24, metal: true,
+  stomper: {
+    fun: [['robot', 7.65, { n: 6, every: 7 }], ['robot', 2.95, { n: 6, every: 7 }], ['robot', 1.45, { n: 7, every: 7 }], ['robot', 3.35, { n: 7, every: 7 }], ['robot', 5.2, { n: 7, every: 7 }], ['robot', 6.5, { n: 6, every: 7 }], ['duck', 2.2, { to: 2.68, lat: 4.8, n: 6, every: 9, speed: 11 }], ['duck', 2.2, { to: 2.68, lat: -4.8, n: 6, every: 12, speed: 6 }], ['party', 3.1, { who: 'robot' }], ['party', 5.8, { who: 'robot' }], ['party', 1.1, { who: 'robot' }]], half: 8.5, verge: 2.5, start: .24, metal: true,
     pts: [[0, 0, 22], [222, 0, 21], [222, 50, 21], [62, 50, 21], [62, 104, 21], [158, 104, 20], [194, 138, 20], [158, 174, 20], [-6, 174, 24]],
     feats: [['kick', .66, { h: 2.2, up: 9, gap: 15, land: 1.1, down: 12, over: 'lava', hoop: 1 }], ['kick', 8.5, { h: 3.1, up: 10.5, gap: 19, land: 1.6, down: 15, over: 'lava', hoop: 1 }], ['table', 7.35, { h: 2, up: 9, flat: 10, down: 11 }], ['whoops', 4.45, { n: 3, gap: 8.5, h: .6 }]],
     patches: [['lavaside', 5.5, { side: 1, l: 24, w: 3 }], ['lavaside', 7.75, { side: -1, l: 20, w: 3 }]],
@@ -124,7 +135,8 @@ const Layouts = {
     movers: [['belt', 2.44, { l: 74, w: 5.4, lat: 4.8, pull: 13 }], ['belt', 2.44, { l: 74, w: 5.4, lat: -4.8, pull: -9 }], ['belt', 8.27, { l: 40, w: 9, lat: 0, pull: 12 }],
       ['stomper', .45, { lat: -4, every: 4, phase: 0 }], ['stomper', .45, { lat: 4, every: 4, phase: .5 }], ['stomper', 2.2, { lat: 4.6, every: 4, phase: 0 }], ['stomper', 2.38, { lat: 4.6, every: 4, phase: .75 }], ['stomper', 2.56, { lat: 4.6, every: 4, phase: .5 }], ['stomper', 4.72, { lat: -3.6, every: 4, phase: .25 }], ['stomper', 7.12, { lat: -4, every: 4, phase: 0 }], ['stomper', 7.12, { lat: 4, every: 4, phase: .5 }]] },
   // The one where the volcano fires you out like a cannonball.
-  kaboom: { half: 8.5, verge: 2.5, start: .2,
+  kaboom: {
+    fun: [['skeleton', 2.95, { n: 6 }], ['skeleton', 9.3, { n: 6 }], ['skeleton', 1.65, { n: 6 }], ['skeleton', 4.5, { n: 6 }], ['skeleton', 6.35, { n: 5 }], ['skeleton', 10.35, { n: 6 }], ['skeleton', 12.45, { n: 5 }], ['giant', 2.05, { side: -1 }], ['giant', 5.0, { side: 1 }], ['giant', 10.8, { side: 1 }], ['shark', 4.2, {}], ['slime', 9.7, { n: 6, every: 7 }]], half: 8.5, verge: 2.5, start: .2,
     pts: [[-44, -12, 25], [172, -12, 28], [222, 48, 23, { z: 2 }], [312, 48, 25, { z: 4 }], [322, 138, 25, { z: 9 }], [240, 158, 21, { z: 11 }], [218, 108, 20, { z: 11 }], [162, 114, 21, { z: 12 }], [162, 196, 25, { z: 14, h: 7.5 }], [-14, 196, 28, { z: 4 }], [-14, 128, 23, { z: 4 }], [66, 98, 19, { z: 2.5 }], [-44, 56, 22, { z: 1 }]],
     dips: [[8.55, -5]],
     feats: [['gap', .48, { h: 3, up: 10.5, gap: 15, land: 1.6, down: 15, hoop: 1, boost: 1 }], ['table', 2.5, { h: 2.4, up: 9, flat: 12, down: 12, hoop: 1 }], ['kick', 3.46, { h: 1.8, up: 9, gap: 14, land: .9, down: 11 }], ['gap', 7.5, { h: 2.2, up: 9, gap: 9, land: 1.1, down: 12 }], ['kick', 11.45, { h: 1.8, up: 9, gap: 13, land: .9, down: 11, w: 7, lat: 4, hoop: 1 }]],
@@ -177,6 +189,9 @@ function tracePath(def) {
 }
 
 const CELL = .5; // metres between the numbers in the grids
+
+// How the funny things on the road get about, unless a layout says otherwise.
+const FUN_HOW = { chicken: 'graze', ball: 'graze', fish: 'graze', skeleton: 'graze', puffball: 'pop', mole: 'pop', hopper: 'cross', cactus: 'cross', ginger: 'cross', slime: 'cross', robot: 'cross', duck: 'along', skier: 'along' };
 
 class Track {
   constructor(id) {
@@ -597,7 +612,38 @@ class Track {
     for (let k = 0; k < kind.length; k++) kind[k] = this.wet[k] > .3 ? wetKind : this.ice[k] > 0 ? 3 : this.mud[k] > 0 ? 2 : R[k] > 0 ? 0 : off;
     for (const b of this.boosts) this.around(b.x, b.y, b.l, (k, x, y) => { if (inBox(x, y, b.x, b.y, b.l, b.w, b.h) > 0) kind[k] = 6; });
     if (this.arena) this.web(def);
+    this.amuse(def);
   }
+  // Things to laugh at: `fun` in a layout. Looks only, always: nothing here ever touches a truck. `critters` stand, hop or run about on the
+  // road until somebody drives through them; `sights` go on beside it or right across it. [what, place, how]
+  amuse(def) {
+    const L = this.line, C = this.critters = [], S = this.sights = [], c = this.cx || 0, wide = s => { const i = ((Math.round(s) % L.n) + L.n) % L.n; return L.half[i] + L.verge[i]; };
+    const good = (x, y, m = 1.2) => this.edge(x, y) > m && this.wet[this.cell(x, y)] < -.6 && !this.movers.some(q => /hole|vent|spring|tramp|cannon|geyser|stomper/.test(q.kind) && hypot(q.x - x, q.y - y) < (q.r || 2.5) + 1.6);
+    const off = (x, y, m) => this.edge(x, y) < -m && this.wet[this.cell(x, y)] < -1; let no = 0;
+    for (const [kind, p, o = {}] of def.fun || []) {
+      const r = seeded(this.seed * 131 + ++no * 17), s = L ? this.at(p) : 0, n = o.n || 1, how = o.how || FUN_HOW[kind], every = o.every || 10, base = { kind, set: no, every, phase: r() };
+      if (how === 'graze' || how === 'pop') {
+        for (let k = 0, tries = 0; k < n && tries < 200; tries++) {
+          const R = o.r || 8, a = (r() - .5) * 2 * R, b = (r() - .5) * 2, q = L ? this.place(s + a * 1.3 / L.step, clamp(L.best[Math.round(s) % L.n] + b * 5, 1.4 - L.half[Math.round(s) % L.n], L.half[Math.round(s) % L.n] - 1.4)) : { x: c + p[0] + a, y: c + p[1] + b * R, h: r() * TAU };
+          if (!good(q.x, q.y) || C.some(e => e.set === no && hypot(e.x - q.x, e.y - q.y) < 2.3) || this.pickups.some(e => e.kind !== 'coin' && hypot(e.x - q.x, e.y - q.y) < 2.6)) continue; C.push({ ...base, how, x: q.x, y: q.y, h: L ? q.h : r() * TAU, k: k++, phase: r() });
+        }
+      } else if (how === 'cross') { // in a line from one side to the other, now one way, now the other
+        let a, b; if (L) { const u = no % 2 ? 1 : -1, w = wide(s) - 1.3; a = this.place(s, u * w); b = this.place(s + (r() - .5) * 8, -u * w); } else { a = { x: c + p[0], y: c + p[1] }; b = { x: c + o.to[0], y: c + o.to[1] }; }
+        const len = hypot(b.x - a.x, b.y - a.y); for (let k = 0; k < n; k++) C.push({ ...base, how, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, ax: a.x, ay: a.y, bx: b.x, by: b.y, len, speed: o.speed || 4.6, late: k * .55, h: Math.atan2(b.y - a.y, b.x - a.x), k });
+      } else if (how === 'along') { const e = this.at(o.to), d = ((e - s) % L.n + L.n) % L.n, m = this.place(s + d / 2, 0); for (let k = 0; k < n; k++) C.push({ ...base, how, x: m.x, y: m.y, s, d, reach: d * L.step / 2, speed: o.speed || 13, lat: o.lat, late: k * (every / n), k }); }
+      else if (kind === 'worm' || kind === 'whale' || kind === 'shark') { // out of the ground on one side, over the road, in again on the other
+        for (const d of [0, 5, -5, 10, -10, 16, -16, 22, -22, 30, -30]) { const u = no % 2 ? 1 : -1; let a, b, m;
+          if (L) { const w = wide(s + d / L.step) + 3.6; m = this.place(s + d / L.step, 0); a = this.place(s + d / L.step, u * w); b = this.place(s + d / L.step, -u * w); if (this.edge(a.x, a.y) > -1.2 || this.edge(b.x, b.y) > -1.2) continue; }
+          else { m = { x: c + p[0], y: c + p[1], h: o.a - Math.PI / 2 }; a = { x: m.x - Math.cos(o.a) * o.len / 2, y: m.y - Math.sin(o.a) * o.len / 2 }; b = { x: 2 * m.x - a.x, y: 2 * m.y - a.y }; }
+          S.push({ kind, x: m.x, y: m.y, h: m.h, ax: a.x, ay: a.y, bx: b.x, by: b.y, race: !!L }); break; }
+      } else { // beside the road, or all round an arena
+        const room = { party: 4, ufo: 2.6, bouncer: 2.4, yeti: 3, giant: 3.2, baby: 1.8, tube: 1 }[kind]; let left = n;
+        if (L) for (const d of [0, 4, -4, 8, -8, 13, -13, 18, -18, 24, -24, 30, -30, 38, -38, 46, -46]) { for (const u of o.side ? [o.side, -o.side] : [1, -1]) { if (!left) break; const e = s + d / L.step, q = this.place(e, u * (wide(e) + (kind === 'ufo' ? -2.2 : room + .8))); if ((kind === 'ufo' ? !good(q.x, q.y) : !off(q.x, q.y, room * .8)) || S.some(b => hypot(b.x - q.x, b.y - q.y) < 7) || this.bangs.some(b => hypot(b.x - q.x, b.y - q.y) < room + 2)) continue; S.push({ kind, who: o.who, x: q.x, y: q.y, h: q.h, side: u, r: room, k: S.length, race: true }); left--; } if (!left) break; }
+        else for (let k = 0; k < n; k++) { const a = (k + .15) / n * TAU + .2, q = [c + Math.cos(a) * 20, c + Math.sin(a) * 20]; let e = 0; while (e++ < 160 && !(this.edge(q[0], q[1]) < -room - .8 && hypot(q[0] - c, q[1] - c) > 34)) { q[0] += Math.cos(a) * .5; q[1] += Math.sin(a) * .5; } if (this.bangs.some(b => hypot(b.x - q[0], b.y - q[1]) < room + 2)) continue; S.push({ kind, who: o.who, x: q[0], y: q[1], h: a + Math.PI / 2, side: -1, r: room, k }); }
+      }
+    }
+  }
+
   cell(x, y) { const i = clamp(Math.round(x / CELL), 0, this.W - 1), j = clamp(Math.round(y / CELL), 0, this.Hn - 1); return j * this.W + i; }
   surface(x, y) { return SURF_LIST[this.kind[this.cell(x, y)]]; }
   height(x, y) { return spline(this.H, this.W, this.Hn, x / CELL, y / CELL); }
@@ -640,7 +686,8 @@ const ring = (n, r, off = 0, fn) => Array.from({ length: n }, (_, k) => { const 
 const wedge = (x, y, cx, cy, a, l, w, h) => { const c = Math.cos(a), s = Math.sin(a), u = (x - cx) * c + (y - cy) * s, v = Math.abs((y - cy) * c - (x - cx) * s); return u < -l || u > l * .5 ? 0 : h * (u < 0 ? rampUp(1 + u / l) : rampUp(1 - u / (l * .5))) * smooth(w / 2 + 2.2, w / 2 - .6, v); };
 
 const Arenas = {
-  pit: { arena: true, size: 176, edge: oval(58, 50, .8), road: 3.4,
+  pit: {
+    fun: [['chicken', [0, 0], { n: 5, r: 5 }], ['chicken', [30, 33], { n: 6 }], ['chicken', [-30, -33], { n: 6 }], ['ball', [-33, 25], { n: 3 }], ['ball', [33, -25], { n: 3 }], ['tube', 0, { n: 8 }]], arena: true, size: 176, edge: oval(58, 50, .8), road: 3.4,
     z(x, y, e) { // a high plateau with four ways up, a banked rim, and ramps between
       const d = hypot(x, y), a = Math.atan2(y, x), arm = Math.min(Math.abs(x), Math.abs(y)), ramp = smooth(8.6, 4.4, arm), steep = 1 - smooth(11.5, 16, d), easy = 1 - clamp((d - 11.5) / 17, 0, 1);
       let h = 3.7 * Math.max(steep, ramp * easy * easy * (3 - 2 * easy)); h += 2.1 * smooth(8, 0, e) ** 1.6;
@@ -653,7 +700,8 @@ const Arenas = {
     coins: [...ring(4, 35, Math.PI / 4, (x, y, a) => ({ x: x - Math.sin(a) * 3, y: y + Math.cos(a) * 3, a: a + Math.PI / 2, n: 5, up: 2.6 })), ...ring(4, 20, 0, (x, y, a) => ({ x, y, a, n: 5 }))],
     spawn: 38, movers: t => [...ring(4, 20.5, Math.PI / 4, (x, y) => ({ kind: 'spring', x: t.cx + x, y: t.cy + y, r: 2.5, ...t.toss(t.cx + x, t.cy + y, [t.cx + x * .12, t.cy + y * .12], 14) })), { kind: 'roller', x: t.cx, y: t.cy, R: 50, sq: .86, speed: 12.5, way: 1, phase: .1, r: 2.3 }],
     roam: [[0, 0], ...ring(4, 22, 0, (x, y) => [x, y]), ...ring(8, 34, .39, (x, y) => [x, y]), ...ring(12, 45, 0, (x, y) => [x, y * .86])] },
-  rink: { arena: true, size: 176, edge: oval(58, 48, .5), road: 99,
+  rink: {
+    fun: [['hopper', [-47, 4], { to: [32, -28], n: 6, every: 24 }], ['hopper', [-33, 26], { to: [9, -34], n: 5, every: 22 }], ['ginger', [38, 23], { to: [-5, -17], n: 6, every: 18 }], ['ginger', [11, 39], { to: [-34, 18], n: 6, every: 17 }], ['party', 0, { who: 'penguin', n: 3 }]], arena: true, size: 176, edge: oval(58, 48, .5), road: 99,
     z(x, y, e) { let h = 1.7 * smooth(6.5, 0, e) ** 1.7; for (const q of Arenas.rink.wedges) h = Math.max(h, wedge(x, y, ...q)); h += 1.1 * smooth(8.5, 3, hypot(x, y - 27)) + 1.1 * smooth(8.5, 3, hypot(x, y + 27)); return h; },
     wedges: [[-10.5, 0, 0, 10, 9, 2.7], [10.5, 0, Math.PI, 10, 9, 2.7], [-30, -20, .9, 9, 8, 2.3], [30, 20, .9 + Math.PI, 9, 8, 2.3]],
     ice: (x, y, e) => { let v = e - 3.4; for (const [a, b] of [[-34, 16], [34, -16], [0, 27], [0, -27]]) v = Math.min(v, hypot(x - a, y - b) - 9.5); for (const q of Arenas.rink.wedges) v = Math.min(v, -inBox(x, y, q[0] - Math.cos(q[2]) * 3, q[1] - Math.sin(q[2]) * 3, 16, 9.5, q[2], 1.5)); return v; },
@@ -665,7 +713,8 @@ const Arenas = {
     coins: [{ x: 0, y: 0, a: 0, n: 7, up: 2.8 }, { x: -44, y: 14, a: 1.6, n: 5 }, { x: 46, y: -14, a: 1.6, n: 5 }, { x: 24, y: 22, a: .9, n: 5 }, { x: -24, y: -22, a: .9, n: 5 }, { x: 0, y: 36, a: 0, n: 5 }, { x: 0, y: -36, a: 0, n: 5 }],
     spawn: 38, spawnOff: .262, movers: t => { const l = []; for (const [x, dx, ph, w] of [[-7, 0, 0, 1], [27, 0, .5, -1]]) for (let k = 0; k < 5; k++) l.push({ kind: 'penguin', x0: t.cx + x + (k % 2) * .5, y0: t.cy - 53 * w, dx: 0, dy: w, len: 106, speed: 3, every: 40, phase: ph, late: k * .85, r: .85, k }); l.push({ kind: 'roller', x: t.cx, y: t.cy, R: 40, sq: .82, speed: 10.5, way: -1, phase: .6, r: 2.3 }); [[34, 31, 24], [-34, -31, 24], [-30, 8, 48], [30, -6, 48], [12, 22, 72], [-12, -22, 72], [-8, 42, 96], [8, -42, 96]].forEach(([x, y, from]) => l.push({ kind: 'hole', x: t.cx + x, y: t.cy + y, r: 3.5, from })); return l; },
     roam: [[17, 7], [-17, -7], [14, -7], [-14, 7], ...ring(6, 24, .5, (x, y) => [x, y]), ...ring(10, 32, 0, (x, y) => [x, y * .9]), ...ring(12, 46, .2, (x, y) => [x, y * .82])] },
-  caldera: { arena: true, size: 180, edge: oval(60, 54, .6), road: 99,
+  caldera: {
+    fun: [['slime', [0, 0], { n: 4, how: 'graze', r: 7 }], ...ring(5, 37, Math.PI / 2, (x, y, a, k) => [k % 2 ? 'skeleton' : 'slime', [x * 1.04, y * .95], { n: 3, how: 'graze', r: 8 }]), ...ring(5, 26, Math.PI / 2 + .3, (x, y, a) => ['shark', [x * 1.02, y * .95], { a: a + Math.PI / 2, len: 22 }])], arena: true, size: 180, edge: oval(60, 54, .6), road: 99,
     // One island in the middle, five around it, bridges between, lava everywhere else.
     isles: [[0, 0, 14.5, 1.3], ...ring(5, 37, Math.PI / 2, (x, y, a, k) => [x * 1.04, y * .95, 15, .8 + (k % 2) * .3])],
     land(x, y) { const I = Arenas.caldera.isles; let v = -99, b = -99; for (const [a, c, r] of I) v = Math.max(v, r - hypot(x - a, y - c)); const seg = (p, q, w) => { const dx = q[0] - p[0], dy = q[1] - p[1], f = clamp(((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy), 0, 1); return w - hypot(x - p[0] - dx * f, y - p[1] - dy * f); }; for (let k = 1; k <= 5; k++) { b = Math.max(b, seg(I[0], I[k], 6.2), seg(I[k], I[k % 5 + 1], 5.8)); } return [v, b]; },

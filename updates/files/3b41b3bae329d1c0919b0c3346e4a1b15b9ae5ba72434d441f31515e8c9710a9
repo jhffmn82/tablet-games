@@ -7,21 +7,25 @@ const fitsSize = (item, slot) => SIZES.indexOf(item) <= SIZES.indexOf(slot); // 
 // Trucks ("frames"). Ratings are 1 to 10, as shown in the garage. carry: the most weight of gear. mass: how hard it is
 // to shove. Two slots each, never more. size: [length, width, height] in metres, wheels included.
 const TRUCKS = {
-  rusty:   { name: 'RUSTY',      line: 'Old, dented, never quits.',    slots: ['M', 'S'], speed: 6, accel: 6, grip: 6, carry: 9,  energy: 6, hull: 6,  jump: 1,    mass: 1,    level: 1, price: 0,   special: 'wind',   size: [4.6, 3.0, 2.7] },
-  dunebug: { name: 'DUNE BUG',   line: 'Tiny, quick, hard to catch.',  slots: ['S', 'S'], speed: 8.6, accel: 9, grip: 9, carry: 6,  energy: 6, hull: 6.5,  jump: 1.15, mass: .7,   level: 2, price: 200, special: 'hop',    size: [4.0, 2.9, 2.5] },
-  scoop:   { name: 'BIG SCOOP',  line: 'A rolling battery with sprinkles.', slots: ['M', 'M'], speed: 5.7, accel: 5.7, grip: 8, carry: 12, energy: 9, hull: 7, jump: .95, mass: 1.15, level: 3, price: 300, special: 'freeze', size: [4.6, 3.0, 3.6] },
-  trex:    { name: 'T-WRECKS',   line: 'Fast, toothy, always hungry.', slots: ['L', 'S'], speed: 7, accel: 7.4, grip: 6, carry: 13, energy: 5, hull: 6,  jump: 1.25, mass: 1.1,  level: 5, price: 450, special: 'chomp',  size: [5.4, 3.0, 3.1] },
-  recess:  { name: 'RECESS',     line: 'Get out of the way.',          slots: ['L', 'M'], speed: 5, accel: 4, grip: 5, carry: 16, energy: 6, hull: 9,  jump: .9,   mass: 1.6,  level: 6, price: 550, special: 'stop',   size: [5.8, 3.1, 3.3] },
-  king:    { name: 'KING CRUSH', line: 'Slow. Huge. In charge.',       slots: ['L', 'L'], speed: 4, accel: 3.7, grip: 6, carry: 20, energy: 7, hull: 10, jump: .9,   mass: 1.8,  level: 8, price: 700, special: 'stomp',  size: [5.0, 3.2, 3.2] },
+  rusty:   { name: 'RUSTY',      line: 'Old, dented, never quits.',    slots: ['M', 'S'], speed: 5.7, accel: 6, grip: 6, carry: 9,  energy: 8, hull: 7.5,  jump: 1,    mass: 1,    level: 1, price: 0,   habit: { rage: .1, back: 1 }, pairs: ['bubble', 'nitro', 'gloves'], special: 'wind',   size: [4.6, 3.0, 2.7] },
+  dunebug: { name: 'DUNE BUG',   line: 'Tiny, quick, hard to catch.',  slots: ['S', 'S'], speed: 8, accel: 9, grip: 9, carry: 6,  energy: 9, hull: 8.5,  jump: 1.15, mass: .7,   level: 2, price: 200, habit: { land: .3, air: .6, gain: .14 }, pairs: ['spring', 'nitro', 'oil'], special: 'hop',    size: [4.0, 2.9, 2.5] },
+  scoop:   { name: 'BIG SCOOP',  line: 'A rolling battery with sprinkles.', slots: ['M', 'M'], speed: 6.7, accel: 6.3, grip: 8, carry: 12, energy: 9, hull: 7.8, jump: .95, mass: 1.15, level: 3, price: 300, habit: { cold: 1.2 }, pairs: ['snowball', 'gloves', 'popcorn'], special: 'freeze', size: [4.6, 3.0, 3.6] },
+  trex:    { name: 'T-WRECKS',   line: 'Fast, toothy, always hungry.', slots: ['L', 'S'], speed: 7, accel: 7.4, grip: 6, carry: 13, energy: 5, hull: 6,  jump: 1.25, mass: 1.1,  level: 5, price: 450, habit: { hunt: .06, sees: 32, bite: .12 }, pairs: ['jet', 'zap', 'nitro'], special: 'chomp',  size: [5.4, 3.0, 3.1] },
+  recess:  { name: 'RECESS',     line: 'Get out of the way.',          slots: ['L', 'M'], speed: 6.5, accel: 5, grip: 6, carry: 16, energy: 6, hull: 9.5,  jump: .9,   mass: 1.6,  level: 6, price: 550, habit: { wide: 1.35, stays: 1.5 }, pairs: ['bales', 'gum', 'jack'], special: 'stop',   size: [5.8, 3.1, 3.3] },
+  king:    { name: 'KING CRUSH', line: 'Slow. Huge. In charge.',       slots: ['L', 'L'], speed: 4.3, accel: 3.7, grip: 6, carry: 20, energy: 7, hull: 10, jump: .9,   mass: 1.8,  level: 8, price: 700, habit: { crush: 1 }, pairs: ['mega', 'iron', 'zap'], special: 'stomp',  size: [5.0, 3.2, 3.2] },
 };
+// habit: what a truck does all the time, by itself, that makes it that truck (all optional). pairs: gear that goes with it.
+//   rage: this much faster when nearly wrecked   back: seconds a wreck takes   land, air: seconds of nitro for landing, and for each second in the air   gain: how much that fills the special
+//   cold: its hits also chill, for this long   hunt, sees: faster with somebody this near in front   bite: each hit it lands fills the special   wide, stays: bigger, longer traps   crush: flattens whoever can't drive
+//   coin: seconds of nitro a coin   soak: energy for each hit it takes   juggle: using gear fills the special   arms: picks things up from this far   wild: snow, ice, mud and grass don't slow it   fuse: hits it takes fill the special   blast: goes off when wrecked
 // Prize trucks: beat the challenge and it's yours, free. need: the feat (see App.feat) and how much of it. like: whose gear pairs the computer uses.
 Object.assign(TRUCKS, {
-  goose:  { name: 'THE HONKER',    line: 'Rude, loud, and surprisingly fast.', slots: ['S', 'S'], speed: 9, accel: 8.4, grip: 7, carry: 6, energy: 6, hull: 5, jump: 1.1, mass: .75, special: 'honk', size: [4.2, 2.9, 3.0], like: 'dunebug', need: ['coins', 25], challenge: 'Grab 25 coins in one race.' },
-  couch:  { name: 'COUCH CRUSHER', line: 'The comfiest seat on the track.', slots: ['M', 'S'], speed: 6, accel: 5, grip: 6, carry: 9, energy: 6, hull: 8.5, jump: 1, mass: 1.05, special: 'fort', size: [4.6, 3.1, 2.8], like: 'rusty', need: ['team', 1], challenge: 'Win a TEAM UP race with your partner.' },
-  cow:    { name: 'MOO WAGON',     line: 'Now you see it. Now you moo.', slots: ['M', 'M'], speed: 5.9, accel: 5, grip: 7, carry: 11, energy: 9, hull: 8, jump: 1, mass: 1.1, special: 'poof', size: [4.6, 3.0, 3.6], like: 'scoop', need: ['hits', 15], challenge: 'Hit rivals 15 times in one race or battle.' },
-  squid:  { name: 'FISH TANK',     line: 'Eight arms. No license.', slots: ['L', 'S'], speed: 6.5, accel: 6, grip: 6, carry: 13, energy: 6, hull: 6, jump: 1.1, mass: 1.15, special: 'grab', size: [5.2, 3.0, 3.2], like: 'trex', need: ['dust', 12], challenge: 'Get 3 stars on all four Dust Bowl tracks.' },
-  yeti:   { name: 'SNOW BEAST',    line: 'Big feet. Bigger wheels.', slots: ['L', 'M'], speed: 5.2, accel: 4.6, grip: 7, carry: 16, energy: 6, hull: 8, jump: .9, mass: 1.6, special: 'storm', size: [5.6, 3.2, 3.3], like: 'recess', need: ['frost', 1], challenge: 'Beat the Frostbite Cup.' },
-  boom:   { name: 'THE KABOOM',    line: 'Please do not shake.', slots: ['L', 'L'], speed: 4.8, accel: 4.7, grip: 5, carry: 20, energy: 7, hull: 9, jump: .9, mass: 1.7, special: 'boom', size: [5.4, 3.2, 3.3], like: 'king', need: ['wrecks', 8], challenge: 'Wreck 8 trucks in one battle.' },
+  goose:  { name: 'THE HONKER',    line: 'Rude, loud, and surprisingly fast.', slots: ['S', 'S'], speed: 9.8, accel: 8.4, grip: 7, carry: 6, energy: 6, hull: 7.2, jump: 1.1, mass: .75, habit: { coin: .45, gain: .05 }, pairs: ['magnet', 'nitro', 'spring'], special: 'honk', size: [4.2, 2.9, 3.0], like: 'dunebug', need: ['coins', 25], challenge: 'Grab 25 coins in one race.' },
+  couch:  { name: 'COUCH CRUSHER', line: 'The comfiest seat on the track.', slots: ['M', 'S'], speed: 6, accel: 5, grip: 6, carry: 9, energy: 6, hull: 8.5, jump: 1, mass: 1.05, habit: { soak: 11, gain: .06 }, pairs: ['mirror', 'gloves', 'nitro'], special: 'fort', size: [4.6, 3.1, 2.8], like: 'rusty', need: ['team', 1], challenge: 'Win a TEAM UP race with your partner.' },
+  cow:    { name: 'MOO WAGON',     line: 'Now you see it. Now you moo.', slots: ['M', 'M'], speed: 5, accel: 5.6, grip: 7, carry: 11, energy: 12, hull: 11, jump: 1, mass: 1.1, habit: { juggle: .04 }, pairs: ['jack', 'gum', 'decoy'], special: 'poof', size: [4.6, 3.0, 3.6], like: 'scoop', need: ['hits', 15], challenge: 'Hit rivals 15 times in one race or battle.' },
+  squid:  { name: 'FISH TANK',     line: 'Eight arms. No license.', slots: ['L', 'S'], speed: 6.9, accel: 6, grip: 6, carry: 13, energy: 5.4, hull: 5.6, jump: 1.1, mass: 1.15, habit: { arms: 5 }, pairs: ['zap', 'magnet', 'shrink'], special: 'grab', size: [5.2, 3.0, 3.2], like: 'trex', need: ['dust', 12], challenge: 'Get 3 stars on all four Dust Bowl tracks.' },
+  yeti:   { name: 'SNOW BEAST',    line: 'Big feet. Bigger wheels.', slots: ['L', 'M'], speed: 5.6, accel: 4.6, grip: 7, carry: 16, energy: 6, hull: 8, jump: .9, mass: 1.6, habit: { wild: 1 }, pairs: ['shrink', 'jet', 'snowball'], special: 'storm', size: [5.6, 3.2, 3.3], like: 'recess', need: ['frost', 1], challenge: 'Beat the Frostbite Cup.' },
+  boom:   { name: 'THE KABOOM',    line: 'Please do not shake.', slots: ['L', 'L'], speed: 5, accel: 4.7, grip: 5, carry: 20, energy: 6.2, hull: 8.6, jump: .9, mass: 1.7, habit: { fuse: .09, blast: 9, back: 1.3 }, pairs: ['iron', 'jet', 'melon'], special: 'boom', size: [5.4, 3.2, 3.3], like: 'king', need: ['wrecks', 8], challenge: 'Wreck 8 trucks in one battle.' },
 });
 for (const t in TRUCKS) if (TRUCKS[t].need) Object.assign(TRUCKS[t], { level: 1, price: 0 });
 const PLAYER_TRUCKS = Object.keys(TRUCKS); // any number of players may drive the same one, and the computer drives them too
@@ -35,8 +39,8 @@ const PLAYER_TRUCKS = Object.keys(TRUCKS); // any number of players may drive th
 //   lasts: seconds the help lasts     boost: extra top speed (.34 = 34%)     tow: seconds of nitro it gives you     heal: hull back (under 1: share of all of it; repair: a second)
 //   up: how hard it jumps     kick: extra speed at once     safe: seconds nothing can stun you     tough: share of the damage that gets through     mass, scale, grip, turn: times normal
 //   delay: seconds before it lands     coins: taken or given     ahead: metres     grow: how much of each + goes into size or time     like: works like that gear
-// What each + adds to all gear, and rules every hit follows. safe: seconds after a stun when nothing can stun again; own: seconds before your own trap can catch you.
-const RULES = { plus: .12, cheaper: .07, safe: 2, own: 1.4, again: 2.5, pull: 2.6, most: .55, ram: { hurt: 5, each: .4, speed: 8 }, ironRam: { hurt: 8, each: .5, speed: 7 } };
+// What each + adds to all gear, and rules every hit follows. safe: seconds after a stun when nothing can stun again; own: seconds before your own trap can catch you. combo: how much harder a hit is on somebody who can't drive.
+const RULES = { plus: .12, cheaper: .07, safe: 2, own: 1.4, again: 2.5, combo: 1.6, pull: 2.6, most: .55, ram: { hurt: 5.5, each: .4, speed: 8 }, ironRam: { hurt: 12, each: .7, speed: 7 } };
 // What a stun does while it lasts: top speed, grip and pull, times normal. (freeze, spin, stall, squash, halt, lift, pop: no driving at all.)
 const STUNS = { slow: { top: .76 }, chill: { top: .66, grip: .75 }, flat: { top: .8, grip: .72 }, stuck: { top: .36, pull: .6 }, tiny: { top: .74 }, ablaze: { top: .8, grip: .8 } };
 
@@ -47,25 +51,25 @@ const SPECIALS = {
   hop:    { name: 'BUG HOP',      line: 'Leaps over whatever is coming.',            secs: 12,
               up: 10, safe: 1 },
   freeze: { name: 'BRAIN FREEZE', line: 'Chills every truck around you.',            secs: 20,
-              reach: 15, hit: { hurt: 14, stun: 'chill', secs: 2.4, tow: .6, say: 'BRRR!' } },
+              reach: 16, free: 4.5, hit: { hurt: 14, stun: 'chill', secs: 2.4, tow: .6, say: 'BRRR!' } },
   chomp:  { name: 'CHOMP',        line: 'Bites the truck in front, and its coins.',  secs: 18,
-              reach: 9.5, cone: .9, coins: 6, hit: { hurt: 20, stun: 'stall', secs: .7, tow: .8, say: 'CHOMP!' } },
+              reach: 11, cone: .9, coins: 6, heal: .25, energy: 25, hit: { hurt: 20, stun: 'stall', secs: .7, tow: .8, say: 'CHOMP!' } },
   stop:   { name: 'STOP SIGN',    line: 'Trucks nearby have to brake.',              secs: 20,
-              reach: 16, hit: { hurt: 0, stun: 'halt', secs: 1.5, tow: .5, say: 'STOP!' } },
+              reach: 21, hit: { hurt: 0, stun: 'halt', secs: 1.7, tow: .5, say: 'STOP!' } },
   stomp:  { name: 'ROYAL STOMP',  line: 'Slams down and bounces everyone.',          secs: 20,
               reach: 11, delay: .62, up: 7, hit: { hurt: 12, stun: 'pop', secs: .9, tow: .7, push: 11, say: 'STOMP!' } },
   honk:   { name: 'MIGHTY HONK',  line: 'Blows the trucks in front out of the way.',  secs: 14,
               reach: 17, cone: .8, hit: { hurt: 10, stun: 'shove', secs: .5, tow: .4, push: 17, say: 'HONK!' } },
   fort:   { name: 'PILLOW FORT',  line: 'Nothing gets through the pillows.',          secs: 22,
-              lasts: 3, heal: .12 },
-  poof:   { name: 'HOCUS POCUS',  line: 'Vanish! Then pop up further ahead.',         secs: 26,
-              ahead: 21, arena: 20, safe: 1 },
-  grab:   { name: 'TENTACLE GRAB', line: 'Yanks trucks back and pulls you forward.',  secs: 18,
+              lasts: 3.6, heal: .15 },
+  poof:   { name: 'HOCUS POCUS',  line: 'Swaps places with the truck ahead.',         secs: 34,
+              ahead: 21, arena: 20, swap: 38, safe: 2.6 },
+  grab:   { name: 'TENTACLE GRAB', line: 'Yanks trucks back and takes their crate.',  secs: 18,
               reach: 26, cone: .9, most: 3, tow: .9, hit: { hurt: 10, stun: 'slow', secs: 1.2, push: -13, say: 'GOTCHA!' } },
   storm:  { name: 'SNOWBALL STORM', line: 'Five snowballs, all at once.',             secs: 20,
               range: 40, cone: .3, many: 5, spread: .2, power: .5 },
   boom:   { name: 'BADA BOOM',    line: 'Blasts everyone near and rockets you off.',  secs: 20,
-              reach: 11, tow: 1.1, up: 6, hit: { hurt: 14, stun: 'pop', secs: .9, push: 13, say: 'KABOOM!' } },
+              reach: 14, tow: 1.4, up: 6, hit: { hurt: 14, stun: 'pop', secs: .9, push: 13, say: 'KABOOM!' } },
 };
 
 // Gear. kind: weapon, defense or utility; at least three of each in every size. weight counts against the truck's carry.
@@ -73,43 +77,43 @@ const SPECIALS = {
 // Going +1 to +3 makes it stronger and cheaper to use (gearPower, gearCost).
 const GEAR = {
   // --- weapons
-  tomato:   { kind: 'weapon',  size: 'S', name: 'TOMATO BLASTER',   line: 'Quick splats. Slows them down.',      weight: 2,  cost: 7,  wait: .35, mount: 'front', level: 1, price: 0,
+  tomato:   { kind: 'weapon',  size: 'S', name: 'TOMATO BLASTER',   line: 'Quick splats. Slows them down.',      weight: 2,  cost: 6,  wait: .35, mount: 'front', level: 1, price: 0,
               range: 38, cone: .3, shot: { v: 40, life: .95, r: .9 }, hit: { hurt: 10, stun: 'slow', secs: .9, tow: .55, say: 'SPLAT!' } },
   popcorn:  { kind: 'weapon',  size: 'S', name: 'POPCORN POPPER',   line: 'A big burst, right up close.',        weight: 3,  cost: 11, wait: .8,  mount: 'front', level: 2, price: 90,
               range: 15, cone: .3, many: 6, spread: .085, shot: { v: 36, life: .42, r: .8 }, hit: { hurt: 5, stun: 'slow', secs: .5, tow: 1, say: 'POP!' } },
   oil:      { kind: 'weapon',  size: 'S', name: 'OIL CAN',          line: 'Leaves a slippery surprise.',         weight: 3,  cost: 14, wait: .8,  mount: 'back',  level: 1, price: 80,
               trap: { r: 2.3, secs: 22, wear: 7 }, grow: .7, hit: { hurt: 8, stun: 'spin', secs: 1.0, tow: .3, say: 'WHOA!' } },
   tacks:    { kind: 'weapon',  size: 'S', name: 'TACKS',            line: 'Flat tires for whoever follows.',     weight: 2,  cost: 13, wait: .8,  mount: 'back',  level: 2, price: 90,
-              trap: { r: 2.6, secs: 24, wear: 7 }, grow: .6, hit: { hurt: 8, stun: 'flat', secs: 2.6, tow: .4, say: 'PSSST!' } },
-  snowball: { kind: 'weapon',  size: 'M', name: 'SNOWBALL CANNON',  line: 'Freezes a truck solid.',              weight: 6,  cost: 24, wait: 1,   mount: 'front', level: 3, price: 180,
-              range: 42, cone: .3, shot: { v: 34, life: 1.3, r: 1.5 }, hit: { hurt: 17, stun: 'freeze', secs: 1.25, tow: 1.2, say: 'FROZEN!' } },
+              trap: { r: 2.6, secs: 24, wear: 7 }, grow: .6, hit: { hurt: 8, stun: 'flat', secs: 2.6, tow: .7, say: 'PSSST!' } },
+  snowball: { kind: 'weapon',  size: 'M', name: 'SNOWBALL CANNON',  line: 'Freezes a truck solid.',              weight: 6,  cost: 22, wait: 1,   mount: 'front', level: 3, price: 180,
+              range: 42, cone: .3, shot: { v: 34, life: 1.3, r: 1.8 }, hit: { hurt: 17, stun: 'freeze', secs: 1.45, tow: 1.5, say: 'FROZEN!' } },
   gloves:   { kind: 'weapon',  size: 'M', name: 'BOXING GLOVES',    line: 'Punches both sides.',                 weight: 5,  cost: 18, wait: .7,  mount: 'sides', level: 2, price: 150,
-              reach: 6.6, grow: .4, sides: [.5, 2.7], hit: { hurt: 21, stun: 'shove', secs: .6, tow: .9, push: 13, say: 'POW!' } },
-  jack:     { kind: 'weapon',  size: 'M', name: 'JACK-IN-THE-BOX',  line: 'Boing! Up they go.',                  weight: 6,  cost: 22, wait: .8,  mount: 'back',  level: 4, price: 190,
+              reach: 6.6, grow: .4, sides: [.5, 2.7], hit: { hurt: 21, stun: 'shove', secs: .6, tow: 1.3, push: 17, say: 'POW!' } },
+  jack:     { kind: 'weapon',  size: 'M', name: 'JACK-IN-THE-BOX',  line: 'Boing! Up they go.',                  weight: 6,  cost: 20, wait: .8,  mount: 'back',  level: 4, price: 190,
               trap: { r: 2.3, secs: 30 }, hit: { hurt: 20, stun: 'pop', secs: 1.0, tow: 1.1, push: 13, say: 'BOING!' } },
   gum:      { kind: 'weapon',  size: 'M', name: 'GUM TRAP',         line: 'Sticky! They slow to a crawl.',       weight: 5,  cost: 20, wait: 1,   mount: 'back',  level: 3, price: 160,
-              trap: { r: 2.7, secs: 16, wear: 7 }, grow: .6, hit: { hurt: 3, stun: 'stuck', secs: 1.5, say: 'STICKY!' } },
-  rocket:   { kind: 'weapon',  size: 'L', name: 'BOTTLE ROCKETS',   line: 'Three that chase the truck ahead.',   weight: 10, cost: 42, wait: 1.4, mount: 'roof',  level: 5, price: 320,
-              range: 95, cone: 1.1, many: 3, spread: .35, gap: .16, shot: { v: 35, life: 3.2, r: 1.1, turn: 4.2, faster: 14, top: 46 }, hit: { hurt: 10, stun: 'spin', secs: .75, tow: 1.2, say: 'BOOM!' } },
+              trap: { r: 2.7, secs: 16, wear: 7 }, grow: .6, hit: { hurt: 7, stun: 'stuck', secs: 1.5, say: 'STICKY!' } },
+  rocket:   { kind: 'weapon',  size: 'L', name: 'BOTTLE ROCKETS',   line: 'Three that chase the truck ahead.',   weight: 10, cost: 38, wait: 1.4, mount: 'roof',  level: 5, price: 320,
+              range: 95, cone: 1.1, many: 3, spread: .35, gap: .16, shot: { v: 35, life: 3.2, r: 1.1, turn: 4.2, faster: 14, top: 46 }, hit: { hurt: 10, stun: 'spin', secs: .75, tow: 1.6, say: 'BOOM!' } },
   zap:      { kind: 'weapon',  size: 'L', name: 'ZAP COIL',         line: 'Lightning for everyone near you.',    weight: 10, cost: 38, wait: 1.5, mount: 'roof',  level: 6, price: 340,
-              reach: 13, grow: .4, most: 3, hit: { hurt: 16, stun: 'stall', secs: .9, tow: 1.4, say: 'ZAP!' } },
+              reach: 14, grow: .4, most: 3, drain: 9, hit: { hurt: 16, stun: 'stall', secs: .9, tow: 1.4, say: 'ZAP!' } },
   melon:    { kind: 'weapon',  size: 'L', name: 'MELON MORTAR',     line: 'Lobs a melon. Giant splash.',         weight: 10, cost: 40, wait: 1.5, mount: 'roof',  level: 7, price: 360,
-              range: 44, cone: .6, ahead: 25, shot: { v: 0, life: 1.05, r: 0 }, blast: { r: 7, edge: .5 }, grow: .4, hit: { hurt: 25, stun: 'spin', secs: 1.35, tow: 1.8, push: 6, say: 'SPLOOSH!' } },
-  bales:    { kind: 'weapon',  size: 'L', name: 'BALE WALL',        line: 'Drops a wall across the road.',       weight: 11, cost: 26, wait: 1.5, mount: 'back',  level: 6, price: 330,
+              range: 44, cone: .6, ahead: 25, shot: { v: 0, life: 1.05, r: 0 }, blast: { r: 8.5, edge: .55 }, grow: .4, hit: { hurt: 25, stun: 'spin', secs: 1.35, tow: 2.1, push: 6, say: 'SPLOOSH!' } },
+  bales:    { kind: 'weapon',  size: 'L', name: 'BALE WALL',        line: 'Drops a wall across the road.',       weight: 11, cost: 23, wait: 1.5, mount: 'back',  level: 6, price: 330,
               trap: { r: 1.2, secs: 18 }, many: 4, spread: 2.5, hit: { hurt: 10, stun: 'stall', secs: .5, tow: .6, say: 'CRUNCH!' } },
   // --- defense
-  bubble:   { kind: 'defense', size: 'S', name: 'BUBBLE',           line: 'Pops instead of you, once.',          weight: 2,  cost: 32, wait: 1,   mount: 'roof',  level: 1, price: 80,
+  bubble:   { kind: 'defense', size: 'S', name: 'BUBBLE',           line: 'Pops instead of you, once.',          weight: 2,  cost: 37, wait: 1,   mount: 'roof',  level: 1, price: 80,
               lasts: 5, safe: .8 },
-  smoke:    { kind: 'defense', size: 'S', name: 'STINK CLOUD',      line: 'Hides you. Rockets get lost.',        weight: 2,  cost: 14, wait: 1,   mount: 'back',  level: 2, price: 90,
-              lasts: 4.5 },
-  wash:     { kind: 'defense', size: 'S', name: 'CAR WASH',         line: 'Shakes off whatever hit you.',        weight: 3,  cost: 22, wait: 1,   mount: 'roof',  level: 3, price: 100,
+  smoke:    { kind: 'defense', size: 'S', name: 'STINK CLOUD',      line: 'Hides you. Stinks up everyone near.',        weight: 2,  cost: 14, wait: 1,   mount: 'back',  level: 2, price: 90,
+              lasts: 4.5, reach: 9, hit: { hurt: 4, stun: 'slow', secs: 1.3, tow: .4, say: 'PEE-YEW!' } },
+  wash:     { kind: 'defense', size: 'S', name: 'CAR WASH',         line: 'Shakes off whatever hit you.',        weight: 3,  cost: 27, wait: 1,   mount: 'roof',  level: 3, price: 100,
               lasts: 1.6, safe: 1.1, heal: 8 },
   mirror:   { kind: 'defense', size: 'M', name: 'MIRROR SHIELD',    line: 'Sends shots right back.',             weight: 5,  cost: 22, wait: 1.5, mount: 'front', level: 4, price: 190,
               lasts: 3.4 },
-  repair:   { kind: 'defense', size: 'M', name: 'REPAIR BOT',       line: 'Bolts you back together.',            weight: 6,  cost: 32, wait: 2,   mount: 'back',  level: 3, price: 170,
-              lasts: 4, heal: 11 },
+  repair:   { kind: 'defense', size: 'M', name: 'REPAIR BOT',       line: 'Bolts you back together.',            weight: 6,  cost: 29, wait: 2,   mount: 'back',  level: 3, price: 170,
+              lasts: 4, heal: 12 },
   decoy:    { kind: 'defense', size: 'M', name: 'BALLOON BUDDY',    line: 'A fake you for them to shoot at.',    weight: 4,  cost: 9, wait: 2,   mount: 'back',  level: 5, price: 200,
-              trap: { r: 2, secs: 12 }, lure: 32 },
+              trap: { r: 2, secs: 14 }, lure: 32, hit: { hurt: 12, stun: 'pop', secs: .9, tow: .8, push: 10, say: 'BANG!' } },
   dome:     { kind: 'defense', size: 'L', name: 'FORCE DOME',       line: 'Nothing gets in. Trucks bounce off.', weight: 11, cost: 54, wait: 3,   mount: 'roof',  level: 6, price: 340,
               lasts: 4.2, shove: 9 },
   iron:     { kind: 'defense', size: 'L', name: 'IRON HIDE',        line: 'Unstoppable. Ram them!',              weight: 12, cost: 46, wait: 3,   mount: 'sides', level: 7, price: 350,
@@ -120,19 +124,19 @@ const GEAR = {
   nitro:    { kind: 'utility', size: 'S', name: 'NITRO',            line: 'A kick up the tailpipe.',             weight: 3,  cost: 25, wait: 1,   mount: 'back',  level: 1, price: 0,
               lasts: 1.15, boost: .34 },
   spring:   { kind: 'utility', size: 'S', name: 'SPRINGS',          line: 'Jump, with a kick forward.',             weight: 2,  cost: 11, wait: .8,  mount: 'sides', level: 1, price: 70,
-              up: 9.2, tow: 1.1, kick: 9 },
+              up: 9.2, tow: 1.1, kick: 12 },
   magnet:   { kind: 'utility', size: 'S', name: 'COIN MAGNET',      line: 'Coins and cells fly to you.',         weight: 2,  cost: 5, wait: 1,   mount: 'front', level: 2, price: 90,
-              lasts: 12, reach: 16 },
-  hook:     { kind: 'utility', size: 'M', name: 'GRAPPLE HOOK',     line: 'Grab the truck ahead and pull.',      weight: 5,  cost: 20, wait: 1.2, mount: 'front', level: 3, price: 170,
-              range: 36, cone: .3, tow: 1.3, shot: { v: 62, life: .62, r: 1.3 }, hit: { hurt: 10, stun: 'slow', secs: .8, push: -12, say: 'GOTCHA!' } },
+              lasts: 12, reach: 20 },
+  hook:     { kind: 'utility', size: 'M', name: 'GRAPPLE HOOK',     line: 'Grab the truck ahead and pull.',      weight: 5,  cost: 17, wait: 1.2, mount: 'front', level: 3, price: 170,
+              range: 36, cone: .3, tow: 1.7, shot: { v: 62, life: .62, r: 1.3 }, hit: { hurt: 10, stun: 'slow', secs: .8, push: -12, say: 'GOTCHA!' } },
   claws:    { kind: 'utility', size: 'M', name: 'MONSTER CLAWS',    line: 'Grip like glue, on anything.',        weight: 5,  cost: 22, wait: 1,   mount: 'sides', level: 3, price: 160,
               lasts: 5, grip: 1.25, turn: 1.15 },
   hover:    { kind: 'utility', size: 'M', name: 'HOVER PADS',       line: 'Float over mud, ice, even lava.',     weight: 6,  cost: 18, wait: 1.5, mount: 'sides', level: 4, price: 190,
-              lasts: 5.5, boost: .13, grip: 1.25 },
+              lasts: 5.5, boost: .16, grip: 1.25 },
   jet:      { kind: 'utility', size: 'L', name: 'JET ENGINE',       line: 'Hold on to your hat.',                weight: 12, cost: 50, wait: 2,   mount: 'back',  level: 5, price: 340,
               lasts: 2.4, grow: .5, boost: .42 },
   mega:     { kind: 'utility', size: 'L', name: 'MEGA SIZE',        line: 'Grow. Squash. Repeat.',               weight: 9,  cost: 62, wait: 3,   mount: 'roof',  level: 6, price: 340,
-              lasts: 4, grow: .4, boost: .02, grip: 1.05, tough: .6, mass: 3, scale: 2 },
+              lasts: 4, grow: .4, boost: .02, grip: 1.05, tough: .35, mass: 3, scale: 2 },
   shrink:   { kind: 'utility', size: 'L', name: 'SHRINK RAY',       line: 'Everyone near you goes tiny.',        weight: 10, cost: 26, wait: 3,   mount: 'roof',  level: 7, price: 350,
               reach: 34, scale: .55, hit: { hurt: 9, stun: 'tiny', secs: 6, tow: 1.2, say: 'TINY!' } },
 };

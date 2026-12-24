@@ -38,7 +38,7 @@ class Sound {
   }
   static take(f, all) { Sound.got[f] = all; if (Sound.one) Sound.one.landed(f); } // the snd-*.js files call this
   landed(f) {
-    const all = Sound.got[f]; if (f in Sound.SONGS || f === 'win' || f === 'lose') { if (this.song === f) this.startSong(); return; }
+    const all = Sound.got[f]; if (Sound.cup(f) in Sound.SONGS || f === 'win' || f === 'lose') { if (this.song === f) this.startSong(); return; }
     if (typeof all !== 'object') return; if (f === 'voice') { this.voice = all; for (const l of ['three', 'two', 'one', 'go']) if (all[l]) this.unpack(l, 0).catch(() => {}); return; } const first = ['tap', 'swoosh', 'count', 'go', 'three', 'two', 'one'];
     for (const n of Object.keys(all).sort((a, b) => first.includes(b) - first.includes(a))) for (let i = 0; i < all[n].d.length; i++) this.queue.push([n, i, all[n]]);
     this.more();
@@ -49,10 +49,10 @@ class Sound {
   static seal(b, q) { // packing blurs a loop's ends a hair: melt the last 10 ms into what comes just before its start
     const r = b.sampleRate, n = Math.round(.01 * r), a = Math.round(q.at * r), e = a + Math.round(q.len * r); for (let k = 0; k < b.numberOfChannels; k++) { const d = b.getChannelData(k); for (let i = 1; i <= n; i++) { const w = 1 - (i - 1) / n; d[e - i] += (d[a - i] - d[e - i]) * w; } }
   }
-  static async decode(text) {
+  static async decode(text, rate = 48000) { // whole songs at a lower rate: a third less memory, and a tablet's speakers can't tell
     const n = text.length / 4 * 3 - (text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0), out = new Uint8Array(n), step = 120000; let at = 0;
     for (let i = 0; i < text.length; i += step) { if (i) await new Promise(r => setTimeout(r, 0)); const s = atob(text.slice(i, i + step)); for (let j = 0; j < s.length; j++) out[at++] = s.charCodeAt(j); }
-    const O = window.OfflineAudioContext || window.webkitOfflineAudioContext; return (Sound.off || (Sound.off = new O(1, 1, 48000))).decodeAudioData(out.buffer);
+    const O = window.OfflineAudioContext || window.webkitOfflineAudioContext; const off = Sound.off || (Sound.off = {}); return (off[rate] || (off[rate] = new O(1, 1, rate))).decodeAudioData(out.buffer);
   }
 
   // --- effects
@@ -129,18 +129,37 @@ class Sound {
   bed(name, v, t) { const B = this.beds || (this.beds = {}); let b = B[name]; if (!b) { if (v <= 0) return; b = B[name] = this.loop(name, this.hum); if (!b) return; } if (v !== b.was) { b.was = v; b.g.gain.setTargetAtTime(v * b.k, t, .07); } }
 
   // --- music: one song at a time, recorded if we have it, otherwise played from the notes below
+  // Asked for a cup's name, it picks one of that cup's songs: by the race's seed, so two tablets in one race play the same one. Battles have their own.
+  pick(name) {
+    const L = Sound.TUNES[name]; if (!L) return name; const cfg = typeof App !== 'undefined' && App.race_ && App.race_.cfg || {};
+    return cfg.mode === 'battle' && L.battle || L.race[Math.abs(Math.floor(cfg.seed || 0)) % L.race.length];
+  }
   music(name) {
-    if (name === 'win' || name === 'lose') { Sound.fetch('menu'); } // the menu tune usually follows
+    name = this.pick(name); const cup = Sound.cup(name); if (name === 'win' || name === 'lose') { Sound.fetch('menu'); } // the menu tune usually follows
     if (!this.ctx) { this.wanted = name; if (name) Sound.fetch(name); return; } if (this.song === name) return; this.song = name; const t = this.ctx.currentTime;
     clearInterval(this.beat); this.beat = 0; if (this.disc) { this.disc.g.gain.setTargetAtTime(0, t, .15); this.disc.s.stop(t + 1); this.disc = null; }
-    if (name === 'dust' || name === 'frost' || name === 'melt') this.cheer(0); else if (this.crowd && name === 'menu') { const g = this.crowd.g.gain; g.cancelScheduledValues(t); g.setTargetAtTime(0, t, .4); }
+    if (Sound.TUNES[cup]) this.cheer(0); else if (this.crowd && name === 'menu') { const g = this.crowd.g.gain; g.cancelScheduledValues(t); g.setTargetAtTime(0, t, .4); }
     if (!name) return; if (Sound.got[name] && Sound.got[name] !== 'coming') this.startSong(); else Sound.fetch(name);
   }
   startSong() {
     const name = this.song, q = Sound.got[name]; if (!this.ctx) return; if (typeof q !== 'object') { if (name === 'win' || name === 'lose') this.music('menu'); else this.startNotes(name); return; }
+    if (q.p) { this.kept = null; this.pieces(name, q).catch(() => { if (this.song === name && !this.disc) this.startNotes(name); }); return; }
     const put = b => { if (this.song !== name || this.disc) return; const x = this.ctx, s = x.createBufferSource(), g = x.createGain(); s.buffer = b; if (q.len) { s.loop = true; s.loopStart = q.at; s.loopEnd = q.at + q.len; } else s.onended = () => { if (this.song === name) this.music('menu'); }; g.gain.value = q.g || 1; s.connect(g); g.connect(this.tune); s.start(0, q.at || 0); this.disc = { s, g }; };
     if (this.kept && this.kept.name === name) { put(this.kept.b); return; } // only the latest song stays unpacked; it's the biggest thing here
-    this.kept = null; Sound.decode(q.d).then(b => { if (q.len) Sound.seal(b, q); if (this.song === name) { this.kept = { name, b }; put(b); } }, () => { if (this.song === name) this.startNotes(name); });
+    this.kept = null; Sound.decode(q.d, q.rate).then(b => { if (q.len) Sound.seal(b, q); if (this.song === name) { this.kept = { name, b }; put(b); } }, () => { if (this.song === name) this.startNotes(name); });
+  }
+
+  // A whole song comes in pieces of some 16 seconds, unpacked one ahead: it starts at once and takes little memory. After the last it goes back to piece q.back.
+  // Every piece has q.pad seconds extra at both ends, the same music as its neighbour, so they melt into each other over 10 ms.
+  async pieces(name, q) {
+    const run = this.run = {}, x = this.ctx, f = .005, mine = () => this.run === run && this.song === name; let i = 0, at = 0, disc = null;
+    for (;;) {
+      const b = await Sound.decode(q.p[i], q.rate); if (!mine()) return; const now = x.currentTime;
+      if (!disc) { const g = x.createGain(); g.gain.value = q.g || 1; g.connect(this.tune); disc = this.disc = { g, on: [], s: { stop: t => disc.on.forEach(s => s.stop(t)) } }; }
+      const t = Math.max(at, now + .03), end = t + q.t[i], s = x.createBufferSource(), g = x.createGain(), v = g.gain; s.buffer = b; s.connect(g); g.connect(disc.g);
+      v.setValueAtTime(0, t - f); v.linearRampToValueAtTime(1, t + f); v.setValueAtTime(1, end - f); v.linearRampToValueAtTime(0, end + f); s.start(t - f, q.pad - f); s.stop(end + f); disc.on = [...disc.on.slice(-1), s]; disc.late = at && t > at ? (disc.late || 0) + 1 : disc.late || 0; disc.i = i;
+      at = end; i = i + 1 < q.p.length ? i + 1 : q.back; while (mine() && x.currentTime < at - 9) await new Promise(r => setTimeout(r, 400)); if (!mine()) return;
+    }
   }
 
   // ---------------------------------------------------------------- made in code, for whatever has no recording
@@ -164,10 +183,10 @@ class Sound {
     const me = list.find(q => q.me); this.skidder.g.gain.setTargetAtTime(on && me ? clamp((me.skid - 3) * .012, 0, .12) : 0, t, .06);
   }
 
-  startNotes(name) { if (this.beat || !Sound.SONGS[name]) return; this.step = 0; this.next = 0; this.beat = setInterval(() => this.playOn(), 60); }
+  startNotes(name) { if (this.beat || !Sound.SONGS[Sound.cup(name)]) return; this.step = 0; this.next = 0; this.beat = setInterval(() => this.playOn(), 60); }
   playOn() {
     if (!this.ctx || this.ctx.state !== 'running' || this.vol.music < .01) { this.next = 0; return; }
-    const S = Sound.SONGS[this.song]; if (!S) return; const c = this.ctx, len = 60 / S.bpm / 4; if (!this.next || this.next < c.currentTime) this.next = c.currentTime + .08;
+    const S = Sound.SONGS[Sound.cup(this.song)]; if (!S) return; const c = this.ctx, len = 60 / S.bpm / 4; if (!this.next || this.next < c.currentTime) this.next = c.currentTime + .08;
     while (this.next < c.currentTime + .22) { this.stepAt(S, this.step++, this.next - c.currentTime, len); this.next += len; }
   }
   stepAt(S, i, when, len) {
@@ -184,7 +203,7 @@ class Sound {
 Sound.HOME = document.currentScript ? document.currentScript.src.replace(/[^/]*$/, '') : 'js/'; Sound.got = {};
 // Names that share a recording, how soon a sound may come again (secs), and the ones that must keep their exact pitch.
 Sound.SAME = { 'hit-tomato': 'splat', 'hit-pop': 'hit-jack', 'hit-rocket': 'boom', 'hit-melon': 'splash', 'hit-spin': 'hit-oil', 'hit-stomp': 'boom', 'hit-duck': 'duck', 'hit-piano': 'pianosmash', 'hit-thunder': 'thunder', 'hit-meteor': 'meteor', 'hit-ride': 'boom', 'hit-disco': 'disco' };
-Sound.OFTEN = { bump: .1, wall: .13, land: .1, coin: .05, splat: .06, boom: .07, clank: .2, flap: .25, firebreath: .12, ablaze: .3, dragon: 3 };
+Sound.OFTEN = { 'own-goose': .6, 'own-couch': .5, grr: 3, bump: .1, wall: .13, land: .1, coin: .05, splat: .06, boom: .07, clank: .2, flap: .25, firebreath: .12, ablaze: .3, dragon: 3 };
 Sound.TUNED = new Set(['tap', 'no', 'buy', 'open', 'star', 'count', 'go', 'lap', 'finish', 'trophy', 'got-crate', 'got-cell', 'battery', 'wrench']);
 
 Sound.BANK = {
@@ -219,7 +238,14 @@ Sound.BANK = {
   wreck: (T, H) => { H(900, 60, .8, .9, 0, .5, 'lowpass'); T('sine', 150, 28, .5, .9); for (let i = 0; i < 6; i++) H(3000 - i * 300, 1500, .07, .35, .1 + i * .08, 6); },
 };
 const _ = null;
-Sound.SONGS = {
+// The recorded songs, one snd-*.js each: a cup's race songs, and one for its battles.
+Sound.TUNES = {
+  dust:  { race: ['dust', 'dust2', 'dust3'], battle: 'dust-battle' },
+  frost: { race: ['frost', 'frost2', 'frost3', 'frost4'], battle: 'frost-battle' },
+  melt:  { race: ['melt', 'melt2', 'melt3'], battle: 'melt-battle' },
+};
+Sound.cup = n => String(n || '').replace(/(\d|-battle)$/, ''); // 'dust2' and 'dust-battle' belong to 'dust'
+Sound.SONGS = { // the same in notes, for when there's no recording
   menu:  { bpm: 112, key: 69, voice: 'square', chords: [57, 57, 62, 64, 57, 57, 62, 64], kick: [0, 8, 10], snare: [4, 12], chop: [2, 6, 10, 14], bass: [0, _, 0, _, 7, _, 0, _, 0, _, 0, _, 10, _, 7, _], lead: [[0, _, _, 4, _, _, 7, _, 9, _, 7, _, 4, _, _, _], [_, _, 0, _, 4, _, 7, _, _, _, _, _, _, _, _, _], [5, _, _, 9, _, _, 12, _, 14, _, 12, _, 9, _, _, _], [7, _, 11, _, 14, _, 11, _, 7, _, _, _, _, _, _, _]] },
   dust:  { bpm: 148, key: 64, voice: 'sawtooth', busy: true, chords: [52, 52, 57, 52, 59, 57, 52, 59], kick: [0, 6, 8, 11], snare: [4, 12], chop: [4, 12, 14], bass: [0, _, 0, 0, _, 7, 0, _, 0, _, 10, _, 7, _, 3, 4], lead: [[0, _, 3, 4, _, 7, _, 4, _, 0, _, _, 10, _, 7, _], [12, _, 10, _, 7, _, 4, 3, 0, _, _, _, _, _, _, _], [5, _, 8, 9, _, 12, _, 9, _, 5, _, _, 15, _, 12, _], [4, 3, 0, _, _, _, 0, 3, 4, _, 7, _, 10, _, 12, _], [7, _, _, 6, 7, _, 11, _, _, _, 14, _, 11, _, 7, _], [5, _, _, 4, 5, _, 9, _, _, _, 12, _, 9, _, 5, _], [0, 0, _, 3, 4, _, 7, 7, _, 10, 12, _, 10, _, 7, _], [11, _, 11, _, 14, _, 11, _, 7, _, _, _, 11, _, _, _]] },
   frost: { bpm: 138, key: 67, voice: 'triangle', busy: true, chords: [55, 52, 48, 50, 55, 52, 57, 50], kick: [0, 7, 8], snare: [4, 12], chop: [0, 3, 6, 10], bass: [0, _, _, 0, _, _, 7, _, 12, _, _, 7, _, 7, 4, _], lead: [[12, _, 16, _, 19, _, 16, _, 12, _, 11, _, 7, _, _, _], [9, _, 12, _, 16, _, 12, _, 9, _, 7, _, 4, _, _, _], [5, _, 9, _, 12, _, 16, _, 17, _, 16, _, 12, _, _, _], [14, _, 11, _, 7, _, 11, _, 14, _, 18, _, 19, _, _, _], [19, _, _, 19, _, 18, _, 16, _, _, 14, _, 12, _, 11, _], [16, _, _, 16, _, 14, _, 12, _, _, 11, _, 9, _, 7, _], [9, _, 12, _, 14, _, 16, _, 17, _, 16, _, 14, _, 12, _], [14, _, _, _, 18, _, _, _, 21, _, _, _, _, _, _, _]] },

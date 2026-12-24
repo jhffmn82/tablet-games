@@ -8,20 +8,20 @@
 // ---- Twelve ways to drive. What isn't given is as in PLAIN.
 // side: favourite side of the road, metres; dart: how quickly it changes lane, metres a second; weave: wandering about, metres, and beat: how fast; greed: for [crates, cells, coins];
 // dodge: how much it minds what's in the way; ram: goes for trucks beside and in front; tail: gets behind whoever is ahead, crowd: gets in among them, both only while its special is ready; block: gets in front of whoever is behind;
-// brave: speed into corners; cut: likes short cuts; slide: throws its tail out in corners; wait: more patient (or, below zero, trigger-happy); keep: how far off it likes to fight, metres.
-const PLAIN = { side: 0, dart: 7, weave: 0, beat: 1, crowd: 0, greed: [1, 1, 1], dodge: 1, ram: 0, tail: 0, block: 0, brave: 1, cut: .3, slide: 0, wait: 0, keep: 0 };
+// brave: speed into corners; cut: likes short cuts; slide: throws its tail out in corners; wait: more patient (or, below zero, trigger-happy); keep: how far off it likes to fight, metres; mop: in battles, how much it prefers whoever is nearly wrecked.
+const PLAIN = { side: 0, dart: 7, weave: 0, beat: 1, crowd: 0, greed: [1, 1, 1], dodge: 1, ram: 0, tail: 0, block: 0, brave: 1, cut: .3, slide: 0, wait: 0, keep: 0, mop: .5 };
 const STYLE = {
-  rusty:   { side: 1, dodge: 1.1, cut: .4, wait: .05 },                                               // steady, no nonsense; saves its second wind for after a knock
-  dunebug: { dart: 14, weave: 3.8, beat: 1.5, dodge: 1.7, cut: 1, brave: 1.03, slide: .22, wait: -.05, keep: 13 }, // darts about, dodges everything, loves a short cut
-  scoop:   { greed: [1.4, 1.7, 1.6], dodge: 1, cut: .1, side: -1, crowd: 1, keep: 9 },                // collects everything, then freezes the crowd
+  rusty:   { side: 1, dodge: 1.1, cut: .4, wait: .05, mop: 1.5 },                                               // steady, no nonsense; saves its second wind for after a knock
+  dunebug: { dart: 14, weave: 3.8, beat: 1.5, dodge: 1.7, cut: 1, brave: 1.03, slide: .22, wait: -.05, keep: 5, mop: 1.8 }, // darts about, dodges everything, loves a short cut; hops whenever it can, for the push when it lands
+  scoop:   { greed: [1.4, 1.7, 1.6], dodge: 1, cut: .1, side: -1, crowd: 1, keep: 9 },                // collects everything, then freezes the crowd and lets fly while its gear is free
   trex:    { tail: 2.4, ram: .5, dart: 9, brave: 1.04, cut: .7, dodge: .8, slide: .12, wait: -.05 },     // when it's hungry it hunts whoever is in front, close enough to bite
   recess:  { block: 4.5, dart: 8, dodge: .8, cut: 0, brave: .98, wait: .05 },                           // a rolling wall: gets in front of whoever wants past
-  king:    { ram: 3, dodge: .5, dart: 7, block: .8, cut: 0, crowd: .7 },                              // leans on people
-  goose:   { tail: 3.2, weave: 1.6, beat: 1.2, dart: 11, dodge: 1.2, brave: 1.03, cut: .8, slide: .3, wait: -.08, keep: 11 }, // sneaks up behind you, and HONK
-  couch:   { side: 5, dart: 4.5, dodge: 1.3, brave: .98, cut: 0, wait: .08, greed: [1.2, 1, .6] },    // no hurry, dear: one side of the road, a trap for whoever pushes
-  cow:     { weave: 4, beat: .6, dart: 12, side: -2, dodge: 1.1, cut: .6, greed: [1.4, 1, 1] },     // now here, now there
-  squid:   { tail: 3, dart: 8, cut: .5, keep: 15 },                                                 // hangs back an arm's length, then grabs
-  yeti:    { dodge: .3, ram: 2.2, dart: 5, cut: 0, tail: .6 },                                          // a snowplough: straight on, through whatever is there
+  king:    { ram: 3.2, dodge: .5, dart: 7, block: .8, cut: 0, crowd: .7 },                              // leans on people, and drives right over whoever can't move
+  goose:   { tail: 3.2, weave: 1.6, beat: 1.2, dart: 11, dodge: 1.2, brave: 1.03, cut: .8, slide: .3, wait: -.08, keep: 9, greed: [1, 1, 5], mop: 1.2 }, // mad about coins; sneaks up behind you, and HONK
+  couch:   { side: 5, dart: 4.5, dodge: 1.3, brave: .98, cut: 0, wait: .08, greed: [1.2, 1, .6], mop: 1.2 },    // no hurry, dear: one side of the road, a trap for whoever pushes
+  cow:     { weave: 4, beat: .6, dart: 12, side: -2, dodge: 1.1, cut: .6, greed: [1.4, 1, 1], mop: 1.8 },     // now here, now there: waits for somebody worth changing places with
+  squid:   { tail: 3, dart: 8, cut: .5, keep: 15 },                                                 // hangs back an arm's length, then grabs, best of all somebody with a crate
+  yeti:    { dodge: .3, ram: 2.2, dart: 5, cut: 1, tail: .6 },                                          // a snowplough: straight on, through whatever is there, snow and mud and all
   boom:    { ram: 1.4, crowd: 3, dart: 8, brave: 1.02, dodge: .7, cut: .2, slide: .12, wait: -.05 }, // into the crowd, then BOOM
 };
 for (const k in STYLE) STYLE[k] = { ...PLAIN, ...STYLE[k] };
@@ -30,7 +30,7 @@ for (const k in STYLE) STYLE[k] = { ...PLAIN, ...STYLE[k] };
 const COMBO = {
   hook: { gloves: .45, popcorn: .3, zap: .3, tomato: .15 }, snowball: { popcorn: .25, gloves: .3, hook: .2 }, shrink: { mega: .5, popcorn: .2, gloves: .3, melon: .2, iron: .3 }, gum: { melon: .3, jack: .2 },
   nitro: { gloves: .15, zap: .2, iron: .35, mega: .25, popcorn: .15 }, jet: { iron: .4, mega: .35, zap: .3, gloves: .2, popcorn: .2 }, iron: { jet: .4, nitro: .4 }, mega: { jet: .4, nitro: .4 }, decoy: { jack: .4, gum: .35, melon: .2 },
-  hover: { oil: .15, gum: .2, nitro: .2, jet: .3 }, claws: { nitro: .25, jet: .3 }, dome: { gloves: .25, nitro: .2, jet: .3 }, smoke: { oil: .3, tacks: .3 }, spring: { oil: .15, tacks: .15, gum: .2 }, bubble: { popcorn: .15, nitro: .15 }, oil: { tacks: .1 }, poof: { gloves: .4, zap: .35, popcorn: .4, snowball: .35, tomato: .2, hook: .2 }, hop: { popcorn: .3, tomato: .2, zap: .3 }, bales: { gum: .3, jack: .3 },
+  hover: { oil: .15, gum: .2, nitro: .2, jet: .3 }, claws: { nitro: .25, jet: .3 }, dome: { gloves: .25, nitro: .2, jet: .3 }, smoke: { oil: .3, tacks: .3 }, spring: { oil: .15, tacks: .15, gum: .2 }, bubble: { popcorn: .15, nitro: .15 }, oil: { tacks: .1 }, poof: { gloves: .25, zap: .25, jack: .45, gum: .45, decoy: .35, oil: .4, tacks: .4, bales: .4 }, hop: { popcorn: .3, tomato: .2, zap: .3 }, bales: { gum: .3, jack: .3 },
 };
 
 // ---- What anyone knows after a lap: how sharp each bend is, how long each straight, where it's slippery, what lies in which lane.
@@ -60,7 +60,7 @@ class Driver {
   bend(from, to) { const L = this.race.track.line, K = this.book.k, i = this.t.idx; let k = 0, at = to; for (let d = from; d < to; d += 6) { const q = Math.abs(K[(i + Math.round(d / L.step)) % L.n]); if (q > k) { k = q; at = d; } } return [k, at]; }
   // How fast it can go now and still make every bend in sight.
   cornerSpeed() {
-    const t = this.t, L = this.race.track.line, B = this.book, glue = t.fx.claws || t.fx.hover, grip = t.stats.grip * 1.45 * (glue ? 1.25 : 1), wet = t.stats.chip === 'mudder' ? .7 : .5; let best = 1e9;
+    const t = this.t, L = this.race.track.line, B = this.book, glue = t.fx.claws || t.fx.hover, grip = t.stats.grip * 1.45 * (glue ? 1.25 : 1), wet = t.habit.wild ? 1 : t.stats.chip === 'mudder' ? .7 : .5; let best = 1e9;
     for (let d = 3, far = 12 + t.speed * 1.25; d < far; d += 4) { const j = (t.idx + Math.round(d / L.step)) % L.n, v2 = grip * (B.soil[j] >= 8 && !glue ? wet : 1) / Math.max(Math.abs(B.k[j]), .004) + 22 * Math.max(0, d - 4); if (v2 < best) best = v2; }
     return Math.sqrt(best);
   }
@@ -86,9 +86,9 @@ class Driver {
   // ---- Looking round: who is where, what's coming, what the road does next.
   // Leave a player alone for a while after a hit, and longer if there have been a lot lately (sore: hits, healing one every 6 s).
   mercy(o) {
-    if (!o.human || o.hurtAt === undefined) return false; const r = this.race, now = r.time, m = r.level.mercy, S = r.sore || (r.sore = {}), s = S[o.k] || (S[o.k] = { n: 0, at: now, last: -9 });
+    if (!o.human || o.hurtAt === undefined) return false; const r = this.race, now = r.time, m = r.level.mercy * (r.level.mercy > 3 ? 1.3 : 1), S = r.sore || (r.sore = {}), s = S[o.k] || (S[o.k] = { n: 0, at: now, last: -9 });
     s.n = Math.max(0, s.n - (now - s.at) / 6); s.at = now; if (o.hurtAt !== s.last) { if (o.hurtAt - s.last > .5) s.n++; s.last = o.hurtAt; }
-    return now - o.hurtAt < m || s.n > (m > 6 ? 1.2 : m > 3 ? 2 : 4);
+    return now - o.hurtAt < m || s.n > (m > 8 ? 1.1 : m > 3 ? 1.6 : 4);
   }
   // Somebody else is already having a go at this player: wait your turn.
   busy(o) { const p = this.race.picked && this.race.picked[o.k]; return o.human && p && p.by !== this.t.k && this.race.time - p.at < this.race.level.mercy * .3; }
@@ -108,10 +108,10 @@ class Driver {
     }
     if (race) {
       const L = r.track.line, B = this.book, i = t.idx; c.clear = B.clear[i]; c.bend = Math.abs(B.k[i]); c.soon = this.bend(0, 30)[0]; c.half = L.half[i]; c.home = r.laps * r.track.length - t.dist;
-      for (const d of [6, 14, 24]) if (B.soil[(i + Math.round(d / L.step)) % L.n] >= 2) c.rough = true;
+      if (!t.habit.wild) for (const d of [6, 14, 24]) if (B.soil[(i + Math.round(d / L.step)) % L.n] >= 2) c.rough = true;
       if (c.tail) c.tside = this.side(c.tail) - this.side(t);
     } else { c.clear = 60; c.half = 9; }
-    c.bad = !t.air && t.on !== 'road' && t.on !== 'boost';
+    c.bad = !t.air && t.on !== 'road' && t.on !== 'boost' && !(t.habit.wild && t.on !== 'lava' && t.on !== 'water');
     // What's on its way here, and when?
     const soon = (s, kind) => { if (s < c.eta) { c.eta = s; c.kind = kind; } };
     for (const s of r.shots) {
@@ -137,12 +137,12 @@ class Driver {
     const home = this.taste + S.weave * Math.sin(r.time * this.beat * S.beat * 1.7 + t.k * 2) * (c.clear > 25 ? 1 : .3), ready = t.charge >= 1;
     for (let i = 0; i < 17; i++) { const w = W(i); M[i] = -.012 * (w - home) * (w - home) - .03 * Math.abs(w - this.lane); }
     // The road itself: boost pads are nice, mud and lava aren't.
-    for (const d of [10, 20, 32]) { const j = (t.idx + Math.round((d + t.speed * .3) / L.step)) % L.n; for (let i = 0; i < 17; i++) { const o = L.best[j] * .8 + W(i); if (Math.abs(o) > L.half[j] - 1.3) { M[i] -= 1.5; continue; } const s = T.surface(L.x[j] - L.ty[j] * o, L.y[j] + L.tx[j] * o); if (s !== 'road') M[i] += s === 'boost' ? 1 : t.fx.hover || t.fx.claws ? 0 : s === 'lava' ? -3 : s === 'ice' ? -.25 : -.8; } }
+    for (const d of [10, 20, 32]) { const j = (t.idx + Math.round((d + t.speed * .3) / L.step)) % L.n; for (let i = 0; i < 17; i++) { const o = L.best[j] * .8 + W(i); if (Math.abs(o) > L.half[j] - 1.3) { M[i] -= 1.5; continue; } const s = T.surface(L.x[j] - L.ty[j] * o, L.y[j] + L.tx[j] * o); if (s !== 'road') M[i] += s === 'boost' ? 1 : t.fx.hover || t.fx.claws ? 0 : s === 'lava' ? -3 : t.habit.wild && s !== 'water' ? 0 : s === 'ice' ? -.25 : -.8; } }
     // Something nice up the road?
     const reach = 45 + t.speed * .5;
     r.pickups.forEach((p, q) => {
       if (p.off > r.time || p.kind === 'tnt') return; const b = B.picks[q], d = gapTo(b.i); if (d < 5 || d > reach || Math.abs(b.side - this.lane) > S.dart * d / Math.max(9, t.speed) + 1.5) return;
-      const v = p.kind === 'crate' ? (t.crate ? 0 : 2.6 * S.greed[0]) : p.kind === 'cell' ? (.4 + 2.6 * (1 - t.energy / t.stats.energy)) * S.greed[1] : .28 * S.greed[2]; if (v) like(b.side, v * (1 - d / (reach * 1.4)), t.fx.magnet && p.kind !== 'crate' ? 9 : 1.9);
+      const v = p.kind === 'crate' ? (t.crate ? 0 : 2.6 * S.greed[0]) : p.kind === 'cell' ? (.4 + 2.6 * (1 - t.energy / t.stats.energy)) * S.greed[1] : .28 * S.greed[2]; if (v) like(b.side, v * (1 - d / (reach * 1.4)), t.fx.magnet ? 9 : t.habit.arms ? 5.5 : 1.9);
     });
     // Anything nasty? Traps, TNT, hazards (where they'll be by then), things falling from the sky, and trucks that are slower.
     const nasty = (x, y, R, v, side, d) => { if (d < 1.5 || d > 10 + t.speed * 1.5 || Math.random() > skill + .2) return; shun(side, v * S.dodge * (d < t.speed * .9 ? 1.4 : 1), R); };
@@ -154,12 +154,13 @@ class Driver {
     for (const b of r.blasts) if (b.by !== t.k && b.tg === undefined) { const i = T.near(b.x, b.y, t.idx); nasty(b.x, b.y, b.r + 1, 2, (b.x - L.x[i]) * -L.ty[i] + (b.y - L.y[i]) * L.tx[i] - L.best[i] * .8, gapTo(i)); }
     // The others: round them, at them, behind them or in front of them, each driver in its own way.
     const mood = this.mood && this.mood.until > r.time ? this.mood : null, big = t.fx.mega || t.fx.iron || t.fx.ride || t.fx.dome; this.slow = 1;
-    for (const o of r.trucks) {
+    const crush = t.habit.crush; for (const o of r.trucks) {
       if (o === t || o.out) continue; const gap = o.dist - t.dist; if (gap < -26 || gap > 46) continue; const s = this.side(o), friend = ally(o, t), spare = !friend && (this.mercy(o) || this.busy(o));
-      if (gap > 1 && gap < 6 + t.speed && o.speed < t.speed - 2 && !(big && !friend && !spare)) shun(s, 1.6 * (friend || spare ? 1.3 : S.dodge), o.radius + 1.7);
+      if (gap > 1 && gap < 6 + t.speed && o.speed < t.speed - 2 && !((big || o.fx.tiny || crush && o.helpless) && !friend && !spare)) shun(s, 1.6 * (friend || spare ? 1.3 : S.dodge), o.radius + 1.7);
       if (friend || spare || o.done) continue;
-      const lean = (S.ram + (big ? 1.5 : 0) - (o.fx.mega || o.fx.iron || o.fx.dome ? 3 : 0)) * (t.stats.mass > o.stats.mass * .9 || big ? 1 : .3); if (lean > 0 && gap > -2.5 && gap < 13) like(s, .8 * lean, 2.6);
-      const tail = (ready ? S.tail : S.tail * .2) + (mood && mood.tail === o.k ? 1.6 : 0); if (tail && o === c.front && gap > 5 && gap < 34) like(s, .55 * tail, 2.4);
+      if ((o.fx.tiny || crush && o.helpless) && !(o.fx.iron || o.fx.mega || o.fx.dome || o.fx.ride) && !(o.human && r.level.mercy > 3) && gap > 0 && gap < 10 + t.speed * .7) like(s, crush ? 4 : 1.5, 2.2); // flat as a pancake
+      const lean = (S.ram + (big ? 1.5 : 0) - (o.fx.mega || o.fx.iron || o.fx.dome ? 3 : 0)) * (t.stats.mass > o.stats.mass * .9 || big ? 1 : .3) * (o.human && r.level.mercy > 3 ? .3 : 1); if (lean > 0 && gap > -2.5 && gap < 13) like(s, .8 * lean, 2.6);
+      const tail = (ready ? S.tail : S.tail * .2) + (mood && mood.tail === o.k ? 1.6 : 0); if (tail && (o === c.front || ready && t.habit.arms && o.crate && !t.crate) && gap > 5 && gap < 34) like(s, .55 * tail, 2.4);
       if (ready && S.crowd && gap > -6 && gap < 16) like(s, .6 * S.crowd, 4.5);
       if (mood && mood.beside === o.k && gap > -4 && gap < 14) { like(s - 3.7, 1.3, 1.6); like(s + 3.7, 1.3, 1.6); }
       const block = S.block + (this.guard ? 1 : 0) + (mood && mood.trap === o.k ? .8 : 0); if (block && o === c.tail && gap < -4 && gap > -24) { like(s, .7 * block, 2.6); if (S.block > 2 && gap > -13 && r.time % 9 < 4 && (!o.human || r.level.mercy < 3)) this.slow = .92; } // the wall takes its time, too
@@ -198,7 +199,7 @@ class Driver {
   hunt() {
     const r = this.race, t = this.t, S = this.style, low = t.hull < t.stats.hull * .4, foes = r.trucks.filter(o => o !== t && !o.out && !ally(o, t) && !o.fx.smoke), big = t.fx.mega || t.fx.iron || t.fx.dome || t.fx.ride;
     let best = null, b = 0;
-    for (const o of foes) { if (this.mercy(o) || this.busy(o)) continue; const d = hypot(o.x - t.x, o.y - t.y), v = (1.2 - .5 * o.hull / o.stats.hull + S.ram * .12) * 30 / (18 + d) * (low && !big ? .45 : 1) * (this.goal === o ? 1.25 : 1) * (o.fx.dome || o.fx.mega ? .4 : 1) * (big ? 1.4 : 1); if (v > b) { b = v; best = o; } }
+    for (const o of foes) { if (this.mercy(o) || this.busy(o)) continue; const d = hypot(o.x - t.x, o.y - t.y), v = (.7 + S.mop * (1 - o.hull / o.stats.hull) + S.ram * .12) * 30 / (18 + d) * (low && !big ? .45 : 1) * (this.goal === o ? 1.25 : 1) * (o.fx.dome || o.fx.mega ? .4 : 1) * (big ? 1.4 : 1) * (o.helpless ? (t.habit.crush ? 2 : 1.3) : 1) * (t.habit.arms && o.crate && !t.crate && t.charge >= 1 ? 1.4 : 1); if (v > b) { b = v; best = o; } }
     for (const p of r.pickups) { if (p.off > r.time || p.kind === 'tnt') continue; const d = hypot(p.x - t.x, p.y - t.y), v = (p.kind === 'crate' ? (t.crate ? 0 : (low ? 2.4 : 1.1) * S.greed[0]) : p.kind === 'cell' ? 1.9 * (1 - t.energy / t.stats.energy) * S.greed[1] : .15) * 22 / (14 + d); if (v > b) { b = v; best = p; } }
     this.goal = best;
   }
@@ -210,7 +211,7 @@ class Driver {
       // Those who like their distance swing past instead of into it; those who weave come in on a curve.
       const bite = t.own.gear.some((q, i) => q && GEAR[q].kind !== 'defense' && ruleOf(q).cone && t.ready(i)); // something loaded that has to be aimed: straight at them
       if (g.stats && S.keep && !bite && d < S.keep && !(t.fx.mega || t.fx.iron)) { const s = (t.k % 2 ? 1 : -1) * (S.keep * .9), nx = (g.x - t.x) / (d || 1), ny = (g.y - t.y) / (d || 1); x = g.x - ny * s; y = g.y + nx * s; }
-      else if (g.stats && S.weave && !bite && d > 9) { const s = Math.sin(r.time * 2.1 + t.k) * S.weave, nx = (g.x - t.x) / d, ny = (g.y - t.y) / d; x -= ny * s; y += nx * s; }
+      else if (g.stats && S.weave && !bite && d > 16) { const s = Math.sin(r.time * 2.1 + t.k) * S.weave, nx = (g.x - t.x) / d, ny = (g.y - t.y) / d; x -= ny * s; y += nx * s; }
     }
     this.path = (this.path || 0) - dt;
     if (this.path <= 0) { // once in a while, look for a way round
@@ -264,16 +265,18 @@ class Driver {
   // How good would it be to use this now? 0 (pointless) to 1 (perfect). i: 0 or 1 for gear, 2 for the special or a crate.
   wish(id, i) {
     const f = WISH[id]; if (!f) return .5; const c = this.eyes || this.look(), t = this.t; let w = f(this, c, t, this.race, t.hull / t.stats.hull);
-    if (w > 0) { for (const g in this.used) if (COMBO[g] && COMBO[g][id] && this.race.time - this.used[g] < 2.6) w += COMBO[g][id]; if (AROUND[id] && c.spared < AROUND[id]) w *= this.race.level.mercy > 6 ? 0 : this.race.level.mercy > 3 ? .3 : .8; }
+    if (w > 0) { if (this.opening(id, c)) w += .28; for (const g in this.used) if (COMBO[g] && COMBO[g][id] && this.race.time - this.used[g] < 2.6) w += COMBO[g][id]; if (AROUND[id] && c.spared < AROUND[id]) w *= this.race.level.mercy > 6 ? 0 : this.race.level.mercy > 3 ? .3 : .8; }
     if (c.pity && WILD[id]) w *= this.race.level.mercy > 6 ? .1 : this.race.level.mercy > 3 ? .35 : .9;
     return w > 1 ? 1 : w;
   }
+  // Somebody who can't drive just now, held by something else: this would hurt them most.
+  opening(id, c) { const q = ruleOf(id); if (!q.hit || !q.hit.hurt || q.trap) return false; const R = far(id), C = q.cone || 9; for (const f of c.foes) if (f.d < R && f.o.helpless && f.o.heldBy !== id && Math.abs(f.a) < C) return true; return false; }
   urge(id) { this.look(); return this.wish(id, 2) > .5; }
   // A shot straight ahead: is there anyone the aim will find, near enough, in the open?
   shot(id, far) {
     const r = this.race, t = this.t, a = r.aim(t, id), o = a && a.t; if (!o || this.mercy(o) || this.busy(o) || o.fx.dome || o.fx.mirror) return 0;
     const dx = o.x - t.x, dy = o.y - t.y, d = hypot(dx, dy); if (d > far) return 0; const T = r.track; for (const f of [.35, .7]) if (T.edge(t.x + dx * f, t.y + dy * f) < -.5) return 0; // a wall between
-    let w = 1 - .5 * d / far; if (o.air && Math.abs(o.z - t.z) > 1.8) w *= .25; if (Math.abs(o.w) > .9 && d > 14) w *= .7; if (o.hurtAt > r.time - 1.8) w *= .6; if (o.fx.bubble) w *= id === 'tomato' || id === 'popcorn' ? 1 : .5; if (o.fx.tennis) w *= .3;
+    let w = 1 - .5 * d / far; if (o.air && Math.abs(o.z - t.z) > 1.8) w *= .25; if (Math.abs(o.w) > .9 && d > 14) w *= .7; if (o.hurtAt > r.time - 1.8 && !(o.helpless && o.heldBy !== id)) w *= .6; if (o.fx.bubble) w *= id === 'tomato' || id === 'popcorn' ? 1 : .5; if (o.fx.tennis) w *= .3;
     return w;
   }
   // A trap behind: somebody close enough to run into it, best in a bend or where it's narrow, best in their lane.
@@ -315,34 +318,37 @@ const WISH = {
   bales: (d, c) => d.trap(24, 5) + (c.half < 9 ? .1 : 0),
   // defense
   bubble: (d, c, t) => t.fx.bubble || t.fx.dome ? 0 : cover(c, t, 1) || (c.near ? .28 : .12),
-  smoke: (d, c, t) => t.fx.smoke || t.fx.dome || t.fx.bubble ? 0 : c.kind === 'rocket' && c.eta < 2.2 ? .95 : c.eta < 1 ? .25 : c.behind && c.bd < 18 ? .4 : 0,
+  smoke: (d, c, t) => { if (t.fx.smoke) return 0; const n = about(c, far('smoke')); return c.kind === 'rocket' && c.eta < 2.2 && !t.fx.dome && !t.fx.bubble ? .95 : n ? .3 + .18 * n : c.eta < 1 ? .25 : c.behind && c.bd < 18 ? .36 : 0; }, // and it stinks
   wash: (d, c, t, r, hull) => { const f = t.fx; return f.spin || f.squash || f.stall || f.ablaze || f.tiny > 1 || f.stuck > .5 || f.flat > .8 || f.halt ? .95 : f.chill > .7 ? .8 : f.slow > .4 ? .45 : c.eta < .5 || c.trap ? .6 : hull < .35 ? .4 : 0; },
   mirror: (d, c, t) => t.fx.mirror || t.fx.dome ? 0 : c.eta < 1.4 && c.kind !== 'sky' && c.kind !== 'melon' && c.kind !== 'wild' ? .95 : c.behind && c.bd < 22 ? .3 : 0,
   repair: (d, c, t, r, hull) => t.fx.repair ? 0 : hull < .35 ? .95 : hull < .55 ? .72 : hull < .72 ? .4 : 0,
-  decoy: (d, c, t, r, hull) => c.eta < 1.6 && (c.kind === 'rocket' || c.kind === 'snowball' || c.kind === 'tomato' || c.kind === 'hook') ? .95 : c.behind && c.bd < 24 ? .36 : !c.race && hull < .5 && c.nearD < 20 ? .6 : 0,
+  decoy: (d, c, t, r, hull) => c.eta < 1.6 && (c.kind === 'rocket' || c.kind === 'snowball' || c.kind === 'tomato' || c.kind === 'hook') ? .95 : Math.max(.9 * d.trap(22, 2), !c.race && hull < .5 && c.nearD < 20 ? .6 : 0), // a trap, too: it bursts in their face
   dome: (d, c, t, r, hull) => t.fx.dome ? 0 : cover(c, t, 1) || (c.near >= 2 ? .55 : c.near && hull < .4 ? .75 : c.nearD < 7 ? .4 : 0),
-  iron: (d, c, t) => t.fx.iron ? 0 : c.eta < 1.2 ? .75 : c.trap ? .6 : c.ad < 14 ? .66 : c.near >= 2 ? .6 : c.near ? .42 : 0,
+  iron: (d, c, t) => t.fx.iron ? 0 : !c.race && !c.near && c.eta > 1.2 ? 0 : c.eta < 1.2 ? .75 : c.trap ? .6 : c.ad < 14 ? .66 : c.near >= 2 ? .6 : c.near ? .42 : 0,
   tennis: (d, c, t) => t.fx.tennis ? 0 : c.eta < 2.4 && c.kind !== 'sky' && c.kind !== 'melon' && c.kind !== 'wild' ? .92 : c.behind && c.bd < 26 ? .34 : 0,
   // gadgets
   nitro: (d, c, t) => dash(c, t, 45),
   jet: (d, c, t) => dash(c, t, 85),
-  spring: (d, c, t) => t.air ? 0 : c.trap ? .95 : c.eta < .7 && c.kind !== 'rocket' && c.kind !== 'sky' ? .6 : c.foes.some(f => Math.abs(f.a) < .2 && f.d > 6 && f.d < 11) ? .6 : c.race ? (c.clear > 32 && !t.fx.nitro && !t.fx.jet ? .42 : 0) : .1,
-  magnet: (d, c, t, r) => { if (t.fx.magnet) return 0; let n = 0, m = 0; for (const p of r.pickups) if (p.off < r.time && Math.abs(p.x - t.x) < 45 && Math.abs(p.y - t.y) < 45 && (p.x - t.x) * Math.cos(t.h) + (p.y - t.y) * Math.sin(t.h) > -4) { if (p.kind === 'cell') m++; else if (p.kind === 'coin') n++; } return clamp((m ? .2 + 1.1 * (1 - t.energy / t.stats.energy) : 0) + n * (c.race ? .045 : .07), 0, 1); },
+  spring: (d, c, t) => t.air ? 0 : c.trap ? .95 : c.eta < .7 && c.kind !== 'rocket' && c.kind !== 'sky' ? .6 : c.foes.some(f => Math.abs(f.a) < .2 && f.d > 6 && f.d < 11) ? .6 : c.race ? (c.clear > 32 && !t.fx.nitro && !t.fx.jet ? (t.habit.land ? .66 : .42) : 0) : .1,
+  magnet: (d, c, t, r) => { if (t.fx.magnet) return 0; let n = 0, m = 0, k = 0; for (const p of r.pickups) if (p.off < r.time && Math.abs(p.x - t.x) < 45 && Math.abs(p.y - t.y) < 45 && (p.x - t.x) * Math.cos(t.h) + (p.y - t.y) * Math.sin(t.h) > -4) { if (p.kind === 'cell') m++; else if (p.kind === 'coin') n++; else if (p.kind === 'crate' && !t.crate) k = .22; } return clamp((m ? .2 + 1.1 * (1 - t.energy / t.stats.energy) : 0) + k + n * (t.habit.coin ? .13 : c.race ? .045 : .07), 0, 1); }, // it pulls crates as well
   hook: (d, c, t) => { const w = d.shot('hook', far('hook', .9)); return w && c.ad > 8 ? w * .95 + (c.race && c.clear > 30 ? .1 : 0) : 0; },
   claws: (d, c, t) => t.fx.claws || t.fx.hover ? 0 : c.bad || c.rough ? .8 : c.race && c.soon > .028 ? .55 : t.on === 'ice' ? .6 : 0,
   hover: (d, c, t) => t.fx.hover || t.fx.claws ? 0 : d.cut ? .95 : c.bad || c.rough ? .85 : c.trap ? .65 : c.race && c.clear > 40 ? .33 : 0,
   shrink: (d, c) => { const n = about(c, far('shrink', .94)), a = ahead(c, far('shrink', .94)); return n ? .28 + .13 * n + .16 * a : 0; },
   // specials
-  wind: (d, c, t, r, hull) => t.air ? 0 : hurting(t) ? .7 : hull < .55 ? .75 : c.clear > 45 ? (t.speed < t.stats.top * .75 ? .7 : .35) : .1,
-  hop: (d, c, t) => t.air ? 0 : c.trap ? .95 : c.eta < .8 && c.kind !== 'rocket' ? .85 : c.foes.some(f => Math.abs(f.a) < .2 && f.d > 6 && f.d < 11.5) ? .7 : 0,
+  wind: (d, c, t, r, hull) => t.helpless || t.fx.ablaze ? .95 : t.air ? 0 : hurting(t) ? .7 : hull < (t.habit.rage ? .32 : .55) ? .75 : c.clear > 45 ? (t.speed < t.stats.top * .75 ? .7 : .35) : .1,
+  hop: (d, c, t) => t.air ? 0 : c.trap ? .95 : c.eta < .8 && c.kind !== 'rocket' ? .85 : c.foes.some(f => Math.abs(f.a) < .2 && f.d > 6 && f.d < 11.5) ? .7 : t.habit.land && c.race && c.clear > 35 && !t.fx.nitro ? .5 : 0,
   freeze: (d, c) => { const n = about(c, far('freeze', .94)); return n ? .3 + .2 * n + (ahead(c, 14) ? .1 : 0) : 0; },
   stop: (d, c) => { const n = about(c, far('stop', .94)); return n ? .3 + .2 * n + (ahead(c, 15) ? .1 : 0) : 0; },
   chomp: (d, c) => c.foes.some(f => f.d < far('chomp', .95) && Math.abs(f.a) < SPECIALS.chomp.cone * .95 && !f.o.fx.dome) ? .95 : 0,
   stomp: (d, c, t) => { const n = about(c, far('stomp', .87)); return t.air || !n ? 0 : .42 + .18 * n; },
-  honk: (d, c, t) => { const n = c.foes.filter(f => f.d < far('honk', .9) && Math.abs(f.a) < SPECIALS.honk.cone * .94); return n.length ? .36 + .2 * n.length + (n[0].d < 10 ? .08 : 0) + (c.bend > .02 ? .1 : 0) : 0; }, // in a bend it blows them into the fence
-  fort: (d, c, t, r, hull) => t.fx.dome ? 0 : cover(c, t) || (hull < .4 ? .8 : c.near >= 2 ? .55 : 0),
-  poof: (d, c, t) => t.air ? 0 : c.eta < 1 || c.trap ? .95 : hurting(t) ? .7 : !c.race ? (t.hull < t.stats.hull * .5 ? .7 : c.ad < 26 && c.ad > 18 ? .5 : 0) : c.soon > .028 || c.rough ? .62 : .45, // skips a bend, or whatever is in the way
-  grab: (d, c) => { const n = c.foes.filter(f => f.d < far('grab', .93) && f.d > 6 && Math.abs(f.a) < SPECIALS.grab.cone * .95).length; return n ? .4 + .17 * n + (c.clear > 40 ? .08 : 0) : 0; },
+  honk: (d, c, t, r) => { if (r.drops.some(q => q.kind !== 'duck' && !q.sprung && q.by !== t.k && d.over(q))) return .8; const n = c.foes.filter(f => f.d < far('honk', .9) && Math.abs(f.a) < SPECIALS.honk.cone * .94); return n.length ? .36 + .2 * n.length + (n[0].d < 10 ? .08 : 0) + (c.bend > .02 ? .1 : 0) : 0; }, // in a bend it blows them into the fence
+  fort: (d, c, t, r, hull) => t.fx.dome ? 0 : cover(c, t) || (hull < .4 ? .8 : c.near >= 2 ? .6 : c.near ? .35 : 0), // every hit it stops is energy
+  poof: (d, c, t, r) => { // changes places with whoever is in front: the further ahead the better. In first place it only gets out of trouble
+    if (t.air) return 0; const o = r.swapWith(t), m = r.level.mercy; if (!c.race) return c.eta < 1 || c.trap ? .95 : t.hull < t.stats.hull * .5 ? .7 : c.near >= 2 ? .75 : t.hull < t.stats.hull * .8 && c.near ? .5 : 0; // out of the crowd, and safe for a moment
+    if (!o) return c.eta < 1 || c.trap ? .85 : hurting(t) ? .5 : c.over ? .28 : .2; const gap = o.dist - t.dist; if (o.human && !t.human && m > 3 && gap > (m > 6 ? 14 : 24)) return 0; // not half the track away from a child
+    return clamp(.3 + gap / 70 + (c.trap || c.eta < 1 ? .3 : 0) + (hurting(t) ? .15 : 0), 0, 1); },
+  grab: (d, c) => { const n = c.foes.filter(f => f.d < far('grab', .93) && f.d > 6 && Math.abs(f.a) < SPECIALS.grab.cone * .95).length; const loot = !d.t.crate && c.foes.some(f => f.o.crate && !(f.o.rolling > 0) && f.d < far('grab', .93) && f.d > 6 && Math.abs(f.a) < SPECIALS.grab.cone * .95); return n ? .34 + .15 * n + (c.clear > 40 ? .08 : 0) + (loot ? .35 : 0) : 0; }, // somebody with a crate, best of all
   storm: (d, c) => { const n = c.foes.filter(f => f.d < far('storm', .65) && Math.abs(f.a) < .45).length; return n ? .34 + .2 * n + (c.ad < 16 ? .08 : 0) : 0; },
   boom: (d, c, t) => { const n = about(c, far('boom', .95)); return t.air ? 0 : n ? .42 + .2 * n : c.race && c.clear > 60 ? .2 : 0; },
   // crates
@@ -359,7 +365,7 @@ const WISH = {
   charge: (d, c, t, r, hull) => clamp(.75 - .5 * t.energy / t.stats.energy + (1 - hull) * .5, 0, 1),
   gold: () => 1,
 };
-WISH.mega = (d, c, t) => t.fx.mega ? 0 : c.front && c.fgap < 15 && c.clear > 20 ? .72 : c.near >= 2 ? .75 : c.eta < 1 ? .5 : c.near ? .5 : c.race ? .08 : .1; // the same for the gear and the crate
+WISH.mega = (d, c, t) => t.fx.mega ? 0 : !c.race ? (c.near >= 2 ? .7 : c.near && t.energy > t.stats.energy * .9 ? .55 : .05) : c.front && c.fgap < 15 && c.clear > 20 ? .72 : c.near >= 2 ? .75 : c.eta < 1 ? .5 : c.near ? .5 : c.race ? .08 : .1; // the same for the gear and the crate
 
 // ---- How the race is kept together: a little more or less top speed for everyone, so nobody drives alone. Players: the youngest (all the help switched on) is held back a bit in front
 // and helped along at the back, everyone else only helped along; two players are drawn towards each other. Rivals: each keeps to one player, at its own distance (at: metres in front of them,
@@ -380,19 +386,19 @@ function paceOf(r, t) {
 }
 
 // ---- What the computer brings. Pairs that work together, for each kind of truck, simplest first; later cups open more of the list.
-const BUILDS = {
-  rusty:   [['tomato', 'nitro'], ['gloves', 'nitro'], ['snowball', 'oil'], ['gum', 'bubble'], ['repair', 'popcorn'], ['hook', 'tomato'], ['mirror', 'nitro'], ['jack', 'spring']],
-  dunebug: [['tomato', 'spring'], ['oil', 'nitro'], ['popcorn', 'nitro'], ['tacks', 'spring'], ['smoke', 'oil'], ['bubble', 'popcorn'], ['magnet', 'tomato'], ['wash', 'nitro']],
-  scoop:   [['snowball', 'gloves'], ['gum', 'repair'], ['hook', 'gloves'], ['snowball', 'gum'], ['mirror', 'hook'], ['claws', 'jack'], ['hover', 'gum'], ['decoy', 'jack']],
-  trex:    [['zap', 'nitro'], ['rocket', 'nitro'], ['jet', 'popcorn'], ['mega', 'nitro'], ['melon', 'tomato'], ['iron', 'nitro'], ['shrink', 'popcorn'], ['tennis', 'tacks']],
-  recess:  [['bales', 'gloves'], ['zap', 'repair'], ['iron', 'gloves'], ['bales', 'gum'], ['dome', 'jack'], ['rocket', 'mirror'], ['mega', 'snowball'], ['melon', 'claws']],
-  king:    [['zap', 'iron'], ['jet', 'zap'], ['rocket', 'dome'], ['mega', 'jet'], ['melon', 'bales'], ['iron', 'mega'], ['shrink', 'mega'], ['rocket', 'tennis']],
-  goose:   [['popcorn', 'nitro'], ['tomato', 'nitro'], ['tacks', 'nitro'], ['spring', 'popcorn'], ['smoke', 'tacks'], ['magnet', 'popcorn'], ['bubble', 'oil'], ['wash', 'tomato']],
-  couch:   [['gum', 'bubble'], ['repair', 'tomato'], ['jack', 'oil'], ['gum', 'magnet'], ['mirror', 'tacks'], ['decoy', 'smoke'], ['claws', 'nitro'], ['gloves', 'wash']],
-  cow:     [['hook', 'gloves'], ['snowball', 'jack'], ['gum', 'repair'], ['hover', 'gum'], ['decoy', 'jack'], ['mirror', 'hook'], ['claws', 'snowball'], ['decoy', 'gum']],
-  squid:   [['zap', 'bubble'], ['melon', 'oil'], ['rocket', 'magnet'], ['bales', 'nitro'], ['shrink', 'tomato'], ['dome', 'nitro'], ['tennis', 'popcorn'], ['jet', 'smoke']],
-  yeti:    [['iron', 'snowball'], ['bales', 'jack'], ['mega', 'gloves'], ['zap', 'claws'], ['melon', 'gum'], ['dome', 'snowball'], ['shrink', 'gloves'], ['rocket', 'repair']],
-  boom:    [['rocket', 'jet'], ['zap', 'melon'], ['iron', 'zap'], ['dome', 'zap'], ['rocket', 'melon'], ['mega', 'iron'], ['shrink', 'melon'], ['tennis', 'jet']],
+const BUILDS = { // what goes well with each truck's own habit (pairs in data.js) comes early
+  rusty:   [['tomato', 'nitro'], ['gloves', 'nitro'], ['gloves', 'bubble'], ['snowball', 'oil'], ['gum', 'bubble'], ['hook', 'tomato'], ['mirror', 'nitro'], ['jack', 'spring']],
+  dunebug: [['tomato', 'spring'], ['oil', 'nitro'], ['spring', 'nitro'], ['tacks', 'spring'], ['popcorn', 'nitro'], ['spring', 'oil'], ['bubble', 'popcorn'], ['wash', 'nitro']],
+  scoop:   [['snowball', 'gloves'], ['snowball', 'popcorn'], ['gloves', 'popcorn'], ['hook', 'gloves'], ['gum', 'repair'], ['snowball', 'gum'], ['mirror', 'hook'], ['decoy', 'jack']],
+  trex:    [['zap', 'nitro'], ['jet', 'popcorn'], ['rocket', 'nitro'], ['jet', 'nitro'], ['mega', 'nitro'], ['melon', 'tomato'], ['iron', 'nitro'], ['shrink', 'popcorn']],
+  recess:  [['bales', 'gloves'], ['bales', 'gum'], ['zap', 'repair'], ['bales', 'jack'], ['iron', 'gloves'], ['dome', 'jack'], ['mega', 'gum'], ['melon', 'claws']],
+  king:    [['zap', 'iron'], ['zap', 'mega'], ['iron', 'mega'], ['jet', 'zap'], ['rocket', 'dome'], ['melon', 'bales'], ['shrink', 'mega'], ['rocket', 'tennis']],
+  goose:   [['popcorn', 'nitro'], ['magnet', 'nitro'], ['tomato', 'nitro'], ['spring', 'magnet'], ['tacks', 'nitro'], ['magnet', 'popcorn'], ['spring', 'nitro'], ['smoke', 'tacks']],
+  couch:   [['gum', 'bubble'], ['gloves', 'nitro'], ['mirror', 'nitro'], ['repair', 'tomato'], ['mirror', 'tacks'], ['jack', 'oil'], ['claws', 'nitro'], ['gloves', 'wash']],
+  cow:     [['hook', 'gloves'], ['gum', 'gloves'], ['snowball', 'jack'], ['gum', 'snowball'], ['decoy', 'gloves'], ['gum', 'repair'], ['mirror', 'jack'], ['gum', 'jack']],
+  squid:   [['zap', 'bubble'], ['zap', 'magnet'], ['melon', 'oil'], ['rocket', 'magnet'], ['shrink', 'tomato'], ['zap', 'nitro'], ['dome', 'nitro'], ['jet', 'smoke']],
+  yeti:    [['iron', 'snowball'], ['jet', 'snowball'], ['bales', 'jack'], ['mega', 'gloves'], ['shrink', 'snowball'], ['jet', 'gloves'], ['melon', 'gum'], ['dome', 'snowball']],
+  boom:    [['rocket', 'jet'], ['iron', 'jet'], ['zap', 'melon'], ['iron', 'melon'], ['jet', 'melon'], ['iron', 'zap'], ['dome', 'zap'], ['mega', 'iron']],
 };
 
 // Gear, parts and chip for a computer driver, about as upgraded as the players usually are by then. tier 0 to 2 by cup, step 0 to 3 by track in the cup, skill from LEVELS.

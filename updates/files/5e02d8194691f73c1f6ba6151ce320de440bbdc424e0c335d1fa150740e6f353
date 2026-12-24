@@ -32,7 +32,7 @@ class Race {
     this.drivers[k] = yes ? new Driver(this, t) : null;
   }
 
-  fire(ev) { this.outbox.push(ev); this.does(ev); }
+  fire(ev) { if (ev.e === 'felt' && this.trucks[ev.k].comboed && ev.how === 'hurt') ev.c = 1; this.outbox.push(ev); this.does(ev); }
   hear(ev) { this.does(ev); }
 
   // input: this tablet's player: { steer, gas, brake, fire: [a, b], special, crate }
@@ -106,7 +106,7 @@ class Race {
     let g, p = 0;
     if (i === 'special') { if (t.charge < 1) return false; g = TRUCKS[t.kind].special; t.charge = 0; p = t.own.parts.horn; }
     else if (i === 'crate') { if (!t.crate || t.rolling > 0) return false; g = t.crate; t.crate = null; }
-    else { g = t.own.gear[i]; if (!t.ready(i)) return false; t.energy -= t.cost(i); t.cool[i] = GEAR[g].wait * (t.fx.charge ? CRATES.charge.rate : 1); p = t.plus[i]; }
+    else { g = t.own.gear[i]; if (!t.ready(i)) return false; t.energy -= t.cost(i); t.cool[i] = GEAR[g].wait * (t.fx.charge ? CRATES.charge.rate : 1); p = t.plus[i]; if (t.habit.juggle) t.gain(t.habit.juggle); }
     const m = Race.muzzle(t, g), aim = GEAR[g] && GEAR[g].kind === 'weapon' || g === 'hook' || g === 'storm' ? this.aim(t, g) : null, id = this.idBase + this.nextId; this.nextId += 8;
     const r2 = v => Math.round(v * 100) / 100;
     this.fire({ e: 'use', k: t.k, i, g, p, id, x: r2(m[0]), y: r2(m[1]), z: r2(m[2]), h: r2(aim ? aim.h : t.h), v: r2(Math.max(0, t.speed)), ...(aim && aim.t ? { tg: aim.t.k } : {}), ...this.zany(t, g) });
@@ -114,6 +114,7 @@ class Race {
   }
   // Who or where the wilder things go for. The user decides, so every tablet sees the same.
   zany(t, g) {
+    if (g === 'poof') { const o = this.swapWith(t); if (!o) return null; const r2 = v => Math.round(v * 100) / 100; return { tg: o.k, sw: [t.x, t.y, t.h, o.x, o.y, o.h, this.track.line ? o.dist - t.dist : 0].map(r2) }; }
     if (g !== 'piano' && g !== 'ufo' && g !== 'meteors') return null;
     const d = this.drivers[t.k], far = o => hypot(o.x - t.x, o.y - t.y), foes = this.trucks.filter(o => o !== t && !o.out && !o.done && !ally(o, t) && (t.human || !d || !d.mercy(o))).sort((a, b) => far(a) - far(b)), front = foes.filter(o => o.place < t.place).sort((a, b) => a.place - b.place);
     if (g === 'piano') { const o = front[0] || foes[0]; return o ? { tg: o.k } : null; }
@@ -121,6 +122,12 @@ class Race {
     const at = [], T = this.track, put = (x, y) => at.push(Math.round(x), Math.round(y)); for (const o of foes.slice(0, 3)) put(o.x + o.vx * 1.3, o.y + o.vy * 1.3);
     while (at.length < CRATES.meteors.many * 2) if (T.line) { const L = T.line, i = (t.idx + Math.round((16 + at.length * 5.5) / L.step)) % L.n, off = (Math.random() * 1.6 - .8) * L.half[i]; put(L.x[i] - L.ty[i] * off, L.y[i] + L.tx[i] * off); } else { const a = Math.random() * TAU, r = 8 + Math.random() * 26; put(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r); }
     return { at };
+  }
+  // Who a trickster would change places with: the nearest one in front that isn't safe in a dome.
+  swapWith(t) {
+    const d = this.drivers[t.k], q = SPECIALS.poof; let best = null, b = q.swap;
+    for (const o of this.trucks) { if (o === t || o.out || o.done || ally(o, t) || o.fx.dome || o.fx.ride || o.fx.lift || (!t.human && d && d.mercy(o))) continue; const dx = o.x - t.x, dy = o.y - t.y, D = hypot(dx, dy); if (D > b || D < 5) continue; if (this.track.line ? !(o.dist > t.dist + 4 && o.dist < t.dist + q.swap * 1.6) : Math.abs(wrap(Math.atan2(dy, dx) - t.h)) > 1.2) continue; b = D; best = o; }
+    return best;
   }
   static muzzle(t, g) { const s = GEAR[g] && GEAR[g].mount === 'back' ? -2.8 : 2.3; return [t.x + Math.cos(t.h) * s, t.y + Math.sin(t.h) * s, t.z + 1.3]; }
 
@@ -149,7 +156,9 @@ class Race {
     if (ev.e === 'use') {
       if (ev.i === 'special') { t.specialAge = 0; if (!t.mine) t.charge = 0; } else if (ev.i !== 'crate') t.fired[ev.i] = 0;
       const pow = ev.i === 'special' ? 1 : gearPower(ev.p);
-      if (t.mine) t.help(ev.g, pow, notes);
+      if (ev.i === 'crate') t.crate = null;
+      if (ev.sw) { const o = this.trucks[ev.tg], w = ev.sw; if (t.mine) t.swapTo(w[3], w[4], w[5], w[6]); if (o.mine) o.swapTo(w[0], w[1], w[2], -w[6]); notes.push({ n: 'swap', k: t.k, on: o.k, x: w[0], y: w[1], tx: w[3], ty: w[4] }); }
+      else if (t.mine) t.help(ev.g, pow, notes);
       if (ev.g === 'gold' && this.host) t.coins += CRATES.gold.coins;
       notes.push({ n: 'use', k: ev.k, g: ev.g, i: ev.i });
       this.launch(ev, t, pow);
@@ -159,25 +168,29 @@ class Race {
       if (how) this.fire({ e: 'felt', k: ev.k, g: ev.g, by: ev.by, how });
     } else if (ev.e === 'felt') {
       if (ev.by >= 0) t.hurtAt = this.time;
-      if (!t.mine) notes.push({ n: ev.how === 'hurt' ? 'hit' : ev.how, k: ev.k, kind: ev.g, by: ev.by });
+      if (!t.mine) notes.push({ n: ev.how === 'hurt' ? 'hit' : ev.how, k: ev.k, kind: ev.g, by: ev.by, combo: !!ev.c });
       const by = this.trucks[ev.by]; if (by && by.mine && ev.how === 'hurt') { by.landed = ev.g; const tow = (HITS[ev.g] || {}).tow || (ev.g === 'hook' || ev.g === 'grab' ? ruleOf(ev.g).tow : 0); if (tow) by.fx.nitro = Math.max(by.fx.nitro || 0, tow); }
+      if (by && by.mine && by !== t && by.habit.bite && !SPECIALS[ev.g] && (ev.how === 'hurt' || ev.how === 'wreck')) by.gain(by.habit.bite);
+      if (ev.g === 'chomp' && by && ev.how === 'hurt') { const q = SPECIALS.chomp; if (t.mine) t.energy = Math.max(0, t.energy - q.energy); if (by.mine) { by.hull = Math.min(by.stats.hull, by.hull + by.stats.hull * q.heal); by.energy = Math.min(by.stats.energy, by.energy + q.energy); } }
+      if (ev.g === 'zap' && by && ev.how === 'hurt') { const q = GEAR.zap.drain; if (t.mine) t.energy = Math.max(0, t.energy - q); if (by.mine) by.energy = Math.min(by.stats.energy, by.energy + q); }
+      if (ev.g === 'grab' && by && ev.how === 'hurt' && t.crate && !(t.rolling > 0) && !by.crate) { by.crate = t.crate; by.rolling = 0; t.crate = null; notes.push({ n: 'stole', k: by.k, on: t.k }); }
       if (by && by !== t && (ev.how === 'hurt' || ev.how === 'wreck')) { const m = by.hitAt || (by.hitAt = {}); if (!(m[t.k] > this.time - .7)) by.hits = (by.hits || 0) + 1; m[t.k] = this.time; }
       if (ev.g === 'chomp' && this.host && by && ev.how === 'hurt') { const n = Math.min(SPECIALS.chomp.coins, t.coins); t.coins -= n; by.coins += n; }
-      notes.push({ n: 'scored', k: ev.by, on: ev.k, kind: ev.g, how: ev.how });
+      notes.push({ n: 'scored', k: ev.by, on: ev.k, kind: ev.g, how: ev.how, combo: !!ev.c });
     } else if (ev.e === 'end') { const s = this.shots.find(q => q.id === ev.id); if (s) { this.shots.splice(this.shots.indexOf(s), 1); notes.push({ n: ev.how || 'burst', kind: s.kind, x: s.x, y: s.y, z: s.z }); } }
     else if (ev.e === 'turn') { const s = this.shots.find(q => q.id === ev.id); if (s) { s.h = ev.h; s.by = ev.by; s.life = SHOT[s.kind].life; s.tg = ev.tg; s.age = 0; notes.push({ n: 'block', k: ev.by, how: 'mirror' }); } }
     else if (ev.e === 'boing') { const d = this.drops.find(q => q.id === ev.id); if (d) { d.hit = this.time; notes.push({ n: 'quack', k: ev.k, x: d.x, y: d.y, z: d.z, v: ev.v }); } }
     else if (ev.e === 'trip') { const d = this.drops.find(q => q.id === ev.id); if (d) { if (d.kind === 'jack') { d.sprung = .001; d.life = 1.1; } else if (GEAR[d.kind] && GEAR[d.kind].trap.wear) d.life -= GEAR[d.kind].trap.wear; else this.drops.splice(this.drops.indexOf(d), 1); if (d.kind === 'decoy') for (const s of this.shots) if (s.tg === d.by) { s.tg = undefined; s.lost = 1.1; } notes.push({ n: 'trip', kind: d.kind, by: d.by, x: d.x, y: d.y, z: d.z }); } }
     else if (ev.e === 'claim') { if (this.host) this.judge(ev); }
     else if (ev.e === 'took') this.took(ev);
-    else if (ev.e === 'wreck') { t.wrecks++; const by = this.trucks[ev.by]; if (by && by !== t) { by.score = (by.score || 0) + 1; } notes.push({ n: 'wrecked', k: ev.k, by: ev.by }); }
+    else if (ev.e === 'wreck') { t.wrecks++; const by = this.trucks[ev.by]; if (by && by !== t) { by.score = (by.score || 0) + 1; } notes.push({ n: 'wrecked', k: ev.k, by: ev.by }); if (t.habit.blast) this.bang('tnt', t.x, t.y, t.z, t.habit.blast, t.k); }
     else if (ev.e === 'done') { if (!t.done) { t.done = ev.t; t.fx.wreck = 0; delete t.fx.wreck; notes.push({ n: 'done', k: ev.k }); } }
     else if (ev.e === 'over') { this.over = true; this.order = ev.order; notes.push({ n: 'over' }); }
   }
 
   launch(ev, t, pow) {
     const { g, id, x, y, z, h } = ev, q = ruleOf(g), wide = lerp(1, pow, q.grow || 0), shoot = (kind, o = {}) => this.shots.push({ kind, id, by: ev.k, x, y, z, h, tg: ev.tg, pow, age: 0, wait: 0, life: SHOT[kind].life, v: SHOT[kind].v + (kind === 'rocket' ? 0 : ev.v * .6), ...o });
-    const drop = (kind, r, life, did = id, ox = 0, oy = 0) => { const c = Math.cos(h), s = Math.sin(h), px = x - c * .6 + ox, py = y - s * .6 + oy; if (this.track.edge(px, py) < .3) return; this.drops.push({ kind, id: did, by: ev.k, x: px, y: py, z: this.track.height(px, py), h, r, life, pow, born: this.time, truck: t.kind, paint: t.own.paint }); };
+    const drop = (kind, r, life, did = id, ox = 0, oy = 0) => { const c = Math.cos(h), s = Math.sin(h), px = x - c * .6 + ox, py = y - s * .6 + oy; if (this.track.edge(px, py) < .3) return; if (t.habit.wide && kind !== 'decoy' && kind !== 'duck') { r *= t.habit.wide; life *= t.habit.stays; } this.drops.push({ kind, id: did, by: ev.k, x: px, y: py, z: this.track.height(px, py), h, r, life, pow, born: this.time, truck: t.kind, paint: t.own.paint }); };
     if (g === 'tomato' || g === 'snowball' || g === 'hook') shoot(g);
     else if (g === 'storm') for (let i = 0; i < q.many; i++) shoot('snowball', { id: id + i, h: h + (i - (q.many - 1) / 2) * q.spread, pow: q.power });
     else if (g === 'popcorn') for (let i = 0; i < q.many; i++) shoot('popcorn', { id: id + i, h: h + (i - (q.many - 1) / 2) * q.spread, v: SHOT.popcorn.v + ev.v * .6 - Math.abs(i - (q.many - 1) / 2) * 2 });
@@ -190,6 +203,7 @@ class Race {
     else if (g === 'twister') shoot('twister', { v: Math.max(SHOT.twister.v, ev.v + 3), z });
     else if (g === 'piano' && ev.tg !== undefined) this.blasts.push({ kind: 'piano', by: ev.k, tg: ev.tg, x, y, z, t: q.delay, r: q.blast.r });
     else if (g === 'meteors') for (let i = 0; i < ev.at.length; i += 2) this.blasts.push({ kind: 'meteor', by: ev.k, x: ev.at[i], y: ev.at[i + 1], z: this.track.height(ev.at[i], ev.at[i + 1]), t: q.delay + i * q.gap, r: q.blast.r });
+    if (g === 'honk') { const gone = o => { const dx = o.x - t.x, dy = o.y - t.y; return hypot(dx, dy) < q.reach && Math.abs(wrap(Math.atan2(dy, dx) - h)) < q.cone; }; for (const d of [...this.drops]) if (d.kind !== 'duck' && gone(d)) { this.drops.splice(this.drops.indexOf(d), 1); this.notes.push({ n: 'burst', kind: d.kind, x: d.x, y: d.y, z: d.z }); } if (this.host) for (const s of [...this.shots]) if (s.by !== t.k && !(s.wait > 0) && s.kind !== 'dragon' && s.kind !== 'twister' && gone(s)) this.fire({ e: 'end', id: s.id }); } // everything in the way, too
     if (!this.host) return;
     const push = (o, kind, p = pow) => { const d = hypot(o.x - t.x, o.y - t.y) || 1; this.hit(o, kind, ev.k, p, (o.x - t.x) / d, (o.y - t.y) / d); };
     const foes = r => this.trucks.filter(o => o !== t && !o.done && !ally(o, t) && (this.battle || o.place < t.place || r)), soon = (s, o, kind) => this.later.push({ t: s, fn: () => { if (!o.out && !o.done) this.hit(o, kind, ev.k, 1, 0, 0); } });
@@ -197,6 +211,7 @@ class Race {
     else if (g === 'tiny') foes(true).filter(o => hypot(o.x - t.x, o.y - t.y) < q.reach).forEach((o, i) => soon(q.delay + i * q.gap, o, 'shrink'));
     else if (g === 'disco') for (const o of this.around(t, q.reach)) push(o, 'disco');
     else if (g === 'ufo' && ev.tg !== undefined) { const o = this.trucks[ev.tg], n = Math.min(q.coins, o.coins); soon(q.delay, o, 'ufo'); o.coins -= n; t.coins += n; }
+    if (g === 'smoke') for (const o of this.around(t, q.reach)) push(o, 'smoke');
     if (g === 'gloves') for (const o of this.around(t, q.reach * wide, (o, a) => Math.abs(a) > q.sides[0] && Math.abs(a) < q.sides[1])) push(o, 'gloves');
     else if (g === 'zap') for (const o of this.around(t, q.reach * wide).filter(o => !o.fx.smoke).slice(0, q.most)) push(o, 'zap');
     else if (g === 'shrink') for (const o of this.around(t, q.reach)) push(o, 'shrink');
@@ -280,20 +295,20 @@ class Race {
 
   // ---- What a truck drives over. Its owner notices.
   touch(t, dt) {
-    const reach = t.fx.magnet ? GEAR.magnet.reach : 2.7;
+    const reach = t.fx.magnet ? GEAR.magnet.reach : t.habit.arms || 2.7;
     if (t.speed < 80) for (const p of this.pickups) {
       if (p.off > this.time || p.hold > this.time) continue;
       const dx = p.x - t.x, dy = p.y - t.y; if (Math.abs(dx) > reach || Math.abs(dy) > reach || dx * dx + dy * dy > reach * reach) continue;
-      if (Math.abs(p.ground + p.z - t.z - 1) > 3.4 && !t.fx.magnet) continue;
+      if (Math.abs(p.ground + p.z - t.z - 1) > (t.habit.arms ? 5 : 3.4) && !t.fx.magnet) continue;
       if (p.kind === 'tnt') { if (hypot(dx, dy) > 1 + t.radius || t.z > p.ground + 2.4) continue; p.hold = this.time + 1.2; this.fire({ e: 'claim', k: t.k, i: p.i }); continue; }
-      let to = t; if (p.kind === 'crate') { if (hypot(dx, dy) > 3) continue; if (t.crate) { to = this.partner(t); if (!to || to.crate || to.out) continue; } }
+      let to = t; if (p.kind === 'crate') { if (hypot(dx, dy) > (t.fx.magnet ? GEAR.magnet.reach * .6 : t.habit.arms || 3)) continue; if (t.crate) { to = this.partner(t); if (!to || to.crate || to.out) continue; } }
       p.hold = this.time + 1.2; if (p.kind === 'coin' && this.battle) t.energy = Math.min(t.stats.energy, t.energy + 5);
       if (p.kind === 'cell') t.energy = Math.min(t.stats.energy, t.energy + 38);
       this.fire({ e: 'claim', k: to.k, i: p.i });
     }
     for (const d of this.drops) {
       if (d.kind === 'duck') { this.duck(t, d); continue; }
-      if (d.sprung || (d.by === t.k && this.time - d.born < RULES.own) || d.kind === 'decoy' || t.z > d.z + 1.2) continue;
+      if (d.sprung || (d.by === t.k && this.time - d.born < RULES.own) || t.z > d.z + 1.2 || d.kind === 'decoy' && (d.by === t.k || t.immune > 0)) continue;
       if (hypot(d.x - t.x, d.y - t.y) > d.r + 1.1 * t.scale || t.fx.hover) continue;
       if (d.by !== t.k && ally(t, this.trucks[d.by])) continue;
       if (d.kind === 'oil' && (t.immune > 0 || t.fx.claws)) continue;
@@ -333,6 +348,7 @@ class Race {
   took(ev) {
     const p = this.pickups[ev.i], t = this.trucks[ev.k]; p.off = this.time + BACK_AFTER[p.kind] * (this.battle && p.kind === 'crate' ? 1.6 : 1); p.hold = 0;
     if (p.kind === 'tnt') { this.bang('tnt', p.x, p.y, p.ground, 8, ev.k, ev.far ? undefined : 1); return; }
+    if (p.kind === 'coin' && t.mine && t.habit.coin) { t.fx.nitro = Math.min(1.4, (t.fx.nitro || 0) + t.habit.coin); t.gain(t.habit.gain); this.notes.push({ n: 'habit', k: t.k }); }
     if (p.kind === 'coin' && this.host) t.coins++;
     if (p.kind === 'crate') { t.crate = ev.n; t.rolling = .9; }
     this.notes.push({ n: 'got', k: ev.k, kind: p.kind, x: p.x, y: p.y, z: p.ground + p.z });

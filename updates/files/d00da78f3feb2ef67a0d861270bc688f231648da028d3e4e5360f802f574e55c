@@ -6,63 +6,59 @@ var UIX = window.UIX || {};
 (() => {
   const X = UIX, NAMES = ['fire0', 'fire1', 'special', 'crate'];
   const input = X.input = { steer: 0, gas: false, brake: false, fire: [false, false], special: false, crate: false };
-  const latch = {}, keys = new Set(), fingers = new Map(); // finger id -> { on: button name, steer, left; on the slide pad: ox, oy its middle, brake, room }
-  let layer = null, boxes = [], mid = 0, pad = null, live = false, downWas = '', padWas = '';
+  const latch = {}, keys = new Set(), fingers = new Map(); // finger id -> { on: button name }, or on the stick { left, ox, oy: its middle, kx, ky: the knob, steer, gas, brake }
+  let layer = null, boxes = [], pad = null, live = false, downWas = '', padWas = '';
 
   X.taken = name => { latch[name] = false; settle(); };
-  X.inputOn = on => { live = on; if (!on) { fingers.clear(); keys.clear(); for (const n of NAMES) latch[n] = false; } if (on) X.measure(); settle(); };
+  X.inputOn = on => { live = on; if (on) goes(); if (!on) { fingers.clear(); keys.clear(); for (const n of NAMES) latch[n] = false; } if (on) X.measure(); settle(); };
 
   // Where the buttons are. Only looked up when the layout can have changed, never while driving.
   X.measure = () => {
     if (!layer) return;
     boxes = [...layer.querySelectorAll('[data-pad]')].filter(b => b.offsetWidth && !b.closest('[hidden]')).map(b => { const w = b.offsetWidth, r = place(b); return { b, name: b.dataset.pad, x: r[0] + w / 2, y: r[1] + b.offsetHeight / 2, r: w / 2 }; });
-    const l = boxes.find(b => b.name === 'left'), r = boxes.find(b => b.name === 'right'); mid = l && r ? (l.x + r.x) / 2 : innerWidth * .16;
-    const s = layer.querySelector('.slide'); if (s && s.offsetWidth) { const p = place(s), k = Math.min(innerWidth / 128, innerHeight / 80); pad = { el: s, knob: s.querySelector('.knob'), hints: s.querySelectorAll('.hint'), w: s.offsetWidth / 2, h: s.offsetHeight / 2, x: p[0] + s.offsetWidth / 2, y: p[1] + s.offsetHeight / 2, r: 8 * k, k }; } else pad = null;
+    const s = layer.querySelector('.slide'); if (s && s.offsetWidth) { const p = place(s), k = Math.min(innerWidth / 128, innerHeight / 80); pad = { el: s, knob: s.querySelector('.knob'), w: s.offsetWidth / 2, h: s.offsetHeight / 2, x: p[0] + s.offsetWidth / 2, y: p[1] + s.offsetHeight / 2, r: 7 * k, k }; } else pad = null;
   };
   const place = b => { let x = 0, y = 0; for (; b && b !== document.body; b = b.offsetParent) { x += b.offsetLeft; y += b.offsetTop; } return [x, y]; }; // unmoved by press animations
 
   // The button under a finger: the nearest edge wins, with room to spare around each.
   function under(x, y, was) {
     const slop = innerHeight * .085; let best = null, bd = slop;
-    for (const b of boxes) { if (b.name === 'left' || b.name === 'right' || b.b.classList.contains('gone')) continue; const d = Math.hypot(x - b.x, y - b.y) - b.r - (b.name === was ? 6 : 0); if (d < bd) { bd = d; best = b.name; } }
+    for (const b of boxes) { if (b.b.classList.contains('gone')) continue; const d = Math.hypot(x - b.x, y - b.y) - b.r - (b.name === was ? 6 : 0); if (d < bd) { bd = d; best = b.name; } }
     return best;
   }
   function follow(id, x, y, start) {
     let f = fingers.get(id);
-    if (!f) { if (!start) return; f = { on: null, steer: 0, left: x < innerWidth * .4, gas: false }; fingers.set(id, f); if (f.left && pad) grab(f, x, y); }
+    if (!f) { if (!start) return; f = { on: null, steer: 0, left: x < innerWidth * .4 }; fingers.set(id, f); if (f.left && pad) grab(f, x, y); }
     if (f.left) {
-      if (pad && f.ox !== undefined) {
-        const m = pad.r; let dx = x - f.ox; if (Math.abs(dx) > m * 1.35) { f.ox = x - Math.sign(dx) * m * 1.35; dx = x - f.ox; } // the pad comes along with a long slide, so turning back is instant
-        const v = clamp(dx / m, -1, 1), a = Math.max(0, Math.abs(v) - .1) / .9; f.steer = Math.sign(v) * Math.pow(a, 1.25); f.kx = clamp(dx, -m, m);
-        if (y < f.oy) { f.oy = y; f.room = room(y); } const pull = f.room; let dy = y - f.oy; if (dy > pull * 1.5) { f.oy = y - pull * 1.5; dy = pull * 1.5; } f.brake = dy > pull * (f.brake ? .55 : 1); f.ky = clamp(dy / pull, 0, 1) * 1.6 * pad.k; // pulled down: the brake. It lets go halfway back up
-      } else f.steer = x < mid + (f.steer < 0 ? 8 : f.steer > 0 ? -8 : 0) ? -1 : 1;
+      if (!pad || f.ox === undefined) return; const m = pad.r; let dx = x - f.ox, dy = y - f.oy, d = Math.hypot(dx, dy);
+      if (d > m * 1.3) { const k = 1 - m * 1.3 / d; f.ox += dx * k; f.oy += dy * k; dx = x - f.ox; dy = y - f.oy; d = m * 1.3; } // the stick comes along with a long push, so turning back is instant
+      const v = clamp(dx / m / .85, -1, 1), a = Math.max(0, Math.abs(v) - .12) / .88, up = d ? -dy / d : 0, k = Math.min(1, m / (d || 1));
+      f.steer = Math.sign(v) * Math.pow(a, 1.25); f.brake = d > m * .3 && up < (f.brake ? -.3 : -.5); f.gas = !f.brake && d > m * .2; f.kx = dx * k; f.ky = dy * k; // pulled back: slower. Pushed any other way, so round a corner too: go
       return;
     }
-    const on = under(x, y, f.on); if (on !== f.on) { f.on = on; if (on in input || on === 'fire0' || on === 'fire1') press(on); if (on === 'gas') f.gas = true; } // a thumb that slid off the gas keeps it pressed
+    const on = under(x, y, f.on); if (on !== f.on) { f.on = on; if (on in input || on === 'fire0' || on === 'fire1') press(on); }
   }
-  // A thumb lands on the slide pad. On the pad itself, off its middle: it steers at once. Anywhere else the pad comes to the thumb.
+  // A thumb lands on the stick: its middle stays where it is, so it answers at once. Beside it: the stick comes to the thumb.
   function grab(f, x, y) {
-    const on = Math.abs(x - pad.x) < pad.w && Math.abs(y - pad.y) < pad.h + 3 * pad.k; f.ox = on && Math.abs(x - pad.x) > 3 * pad.k ? pad.x : on ? x : clamp(x, 8.5 * pad.k, innerWidth * .4);
-    f.oy = y; f.room = room(y);
+    const on = Math.hypot(x - pad.x, y - pad.y) < pad.w + 2 * pad.k; f.ox = on ? pad.x : clamp(x, 8 * pad.k, innerWidth * .4); f.oy = on ? pad.y : Math.min(y, innerHeight - 3 * pad.k);
   }
-  const room = y => clamp((innerHeight - y) * .6, 2 * pad.k, 5.4 * pad.k); // how far down is the brake: less when the thumb is near the edge of the glass
+  // With all the help the truck drives by itself; everyone else pushes the stick.
+  const goes = () => { if (typeof App === 'undefined' || !App.me) return; const all = App.me.help.steer === 2; if (App.me.help.autogas !== all) App.set('autogas', all); };
   function press(n) { if (NAMES.includes(n)) latch[n] = true; }
 
   // Everything held, from fingers and keys, into the plain numbers the game reads.
   function settle() {
-    let left = keys.has('left'), right = keys.has('right'), steer = (right ? 1 : 0) - (left ? 1 : 0), brake = keys.has('brake'), gas = keys.has('gas'), sf = null; const on = {};
+    let steer = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0), brake = keys.has('brake'), gas = keys.has('gas'), sf = null; const on = {};
     for (const n of keys) on[n] = true;
-    for (const f of fingers.values()) { if (f.left) { steer = f.steer; sf = f; if (f.brake) brake = true; if (!pad) { left = steer < 0; right = steer > 0; } } if (f.on) on[f.on] = true; if (f.gas) gas = true; }
-    if (on.brake) brake = true;
+    for (const f of fingers.values()) { if (f.left) { steer = f.steer; sf = f; if (f.brake) brake = true; if (f.gas) gas = true; } if (f.on) on[f.on] = true; }
     const auto = typeof App === 'undefined' || !App.me || App.me.help.autogas !== false;
-    input.steer = live ? steer : 0; input.brake = live && brake; input.gas = live && (gas || auto);
+    input.steer = live ? steer : 0; input.brake = live && brake; input.gas = live && !brake && (gas || auto);
     input.fire[0] = live && !!(on.fire0 || latch.fire0); input.fire[1] = live && !!(on.fire1 || latch.fire1); input.special = live && !!(on.special || latch.special); input.crate = live && !!(on.crate || latch.crate);
     if (!layer) return;
-    if (left) on.left = true; if (right) on.right = true; if (gas && !auto) on.gas = true;
     const sig = boxes.map(b => (on[b.name] ? 1 : 0)).join(''); if (sig !== downWas) { downWas = sig; for (const b of boxes) b.b.classList.toggle('down', !!on[b.name]); }
     if (pad) {
-      const k = pad.k, x = sf && sf.ox !== undefined ? sf.ox - pad.x : 0, y = sf && sf.oy !== undefined ? clamp(sf.oy - pad.y, -innerHeight, innerHeight - pad.y - pad.h - 3.7 * k) : 0, kx = sf ? sf.kx || 0 : steer * pad.r, sig = `${x | 0},${y | 0},${kx | 0},${sf ? sf.ky | 0 : 0},${!!sf}${brake}`;
-      if (sig !== padWas) { padWas = sig; pad.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; pad.knob.style.transform = `translate(${kx.toFixed(1)}px,${(sf ? sf.ky || 0 : 0).toFixed(1)}px)`; const off = Math.max(0, pad.w - pad.x - x + k); for (const q of pad.hints) q.style.transform = off ? `translateX(${off.toFixed(1)}px)` : ''; pad.el.classList.toggle('held', !!sf); pad.el.classList.toggle('braking', live && brake); }
+      const x = sf && sf.ox !== undefined ? sf.ox - pad.x : 0, y0 = sf && sf.oy !== undefined ? sf.oy - pad.y : 0, y = Math.min(y0, innerHeight - pad.y - pad.h - pad.k), kx = sf ? sf.kx || 0 : steer * pad.r, ky = sf ? (sf.ky || 0) + y0 - y : brake ? pad.r : keys.has('gas') ? -pad.r : 0, sig = `${x | 0},${y | 0},${kx | 0},${ky | 0},${!!sf}${brake}${gas}`;
+      if (sig !== padWas) { padWas = sig; pad.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; pad.knob.style.transform = `translate(${kx.toFixed(1)}px,${ky.toFixed(1)}px)`; pad.el.classList.toggle('held', !!sf); pad.el.classList.toggle('braking', live && brake); pad.el.classList.toggle('going', live && gas && !brake); if (live && gas) pad.el.classList.remove('idle'); }
     }
   }
 
