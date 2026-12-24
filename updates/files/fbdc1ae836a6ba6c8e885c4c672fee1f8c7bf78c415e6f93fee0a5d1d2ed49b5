@@ -22,6 +22,8 @@ const Link = {
   asking: null,      // the tablet we asked, or that asked us
   met: false,        // both have said hi
   auto: false,       // looking for the pal without having been asked to
+  want: null,        // the key of a game we were invited to
+  expect: null,      // the tablet we invited: it comes in without being asked about
   left: false,       // someone left on purpose: leave each other alone until a tap, or the next time the game is opened
   sent: [], got: 0,
 
@@ -32,9 +34,9 @@ const Link = {
     return id;
   },
 
-  begin(role, name) {
+  begin(role, name, invited) {      // invited: { id, key }, see js/invite.js
     const { pal } = this;
-    this.start({ role, name, key: role === 'guest' ? null : pal && pal.role === 'host' ? pal.key : newKey() });
+    this.start({ role, name, expect: invited ? invited.id : null, key: role === 'guest' ? null : invited ? invited.key : pal && pal.role === 'host' ? pal.key : newKey() });
   },
   // From the home screen. Forced by a tap on the pal's name.
   seek(forced) {
@@ -46,7 +48,7 @@ const Link = {
   },
   start(o) {
     clearTimeout(this.until);
-    Object.assign(this, { peer: null, who: '', down: false, asking: null, met: false, auto: false }, o);
+    Object.assign(this, { peer: null, who: '', down: false, asking: null, met: false, auto: false, expect: null }, o);
     this.search();
   },
   // Stop looking for the pal: the player is doing something else.
@@ -63,7 +65,7 @@ const Link = {
     App.looking();
   },
   get tag() {
-    return `${this.name}|${this.key}|${LINK_VERSION}${this.role === 'guest' ? '|' + this.id : ''}`;
+    return `${this.name}|${this.key}|${LINK_VERSION}${this.role === 'guest' ? `|${this.id}|${Invite.me}` : ''}`;
   },
   search() {
     this.trying = false;
@@ -113,10 +115,10 @@ const Link = {
   // From Link.java. What the screens need to know goes on to App: found, gone, asked, linked, trouble, lost, back, message.
   event(e) {
     if (!this.role) return;
-    const [name, key, version, id] = String(e.name || '').split('|'), same = +version === LINK_VERSION, { pal } = this;
+    const [name, key, version, id, tablet] = String(e.name || '').split('|'), same = +version === LINK_VERSION, { pal } = this;
     if (e.e === 'found') {
       if (!key || this.peer && !this.down) return;
-      if (!this.down && !this.auto) return App.found({ id: e.id, name, key, same, pal: same && !!pal && pal.role === 'guest' && key === pal.key });
+      if (!this.down && !this.auto) return App.found({ id: e.id, name, key, same, pal: same && (this.want ? key === this.want : !!pal && pal.role === 'guest' && key === pal.key) });
       if (key !== this.key || this.trying) return;
       if (!same) { if (this.auto) App.old(name); return; }
       this.trying = true;
@@ -129,7 +131,7 @@ const Link = {
       else if (this.down || !ours || this.asking || this.peer) AndroidLink.reject(e.id);
       else {
         this.asking = { id: e.id, name, who: id };
-        if (id && pal && pal.role === 'host' && id === pal.id) AndroidLink.accept(e.id);
+        if ((id && pal && pal.role === 'host' && id === pal.id) || (tablet && tablet === this.expect)) AndroidLink.accept(e.id);
         else App.asked(name);
       }
     } else if (e.e === 'linked') {

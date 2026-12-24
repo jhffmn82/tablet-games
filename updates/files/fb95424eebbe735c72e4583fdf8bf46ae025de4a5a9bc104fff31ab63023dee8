@@ -97,9 +97,42 @@ const App = {
   // The tablet we played with last: the game starts by itself once both are on this screen.
   looking() {
     const box = $('.pal'), { pal } = Link;
-    if (!box || !pal || !Link.on) return;
-    box.innerHTML = Link.auto ? `<span class="dots">Looking for ${esc(pal.name)}'s tablet</span><small>${esc(pal.name)} needs to have Doodle Heat open too.</small>` : `<button class="btn" id="pal">Play with ${esc(pal.name)}</button>`;
+    if (!box || !Link.on || (!pal && !Invite.on)) return;
+    const find = Invite.on ? '<button class="btn" id="find">Find players</button>' : '';
+    if (pal && Link.auto) box.innerHTML = `<span><span class="dots">Looking for ${esc(pal.name)}'s tablet</span><small>${Invite.on ? 'Or invite them:' : `${esc(pal.name)} needs to have Doodle Heat open too.`}</small></span>${find}`;
+    else box.innerHTML = (pal ? `<button class="btn" id="pal">Play with ${esc(pal.name)}</button>` : '') + find;
     this.on('#pal', () => { Link.seek(true); this.looking(); });
+    this.on('#find', () => this.find());
+  },
+
+  // ---- Who has this game nearby? Their tablet answers even if the game is closed there (js/invite.js).
+
+  find() {
+    this.show('find', `<div class="sheet"><h2>Find players</h2><div class="people"></div><p class="soft" id="state"></p>
+      <div class="row"><button class="btn" id="back">Back</button><button class="btn sun" id="again" hidden>Try again</button></div></div>`);
+    this.on('#back', () => this.leave());
+    this.on('#again', () => { $('#again').hidden = true; Invite.find(); });
+    Invite.find();
+  },
+  people() {            // Invite's list changed
+    const box = $('.people');
+    if (!box) return;
+    box.innerHTML = Invite.people.map((p, i) => {
+      const say = { asking: `Inviting ${esc(p.name)}`, got: `${esc(p.name)}'s tablet is showing it`, coming: `${esc(p.name)} is coming!`, no: `${esc(p.name)} can't play right now` }[p.state];
+      return `<div class="person"><span class="${/asking|got/.test(p.state) ? 'dots' : ''}">${say || esc(p.name)}</span>${p.state && p.state !== 'no' ? '' : `<button class="btn sun" data-i="${i}" ${Invite.busy ? 'disabled' : ''}>Invite</button>`}</div>`;
+    }).join('');
+    this.on('.person button', b => Invite.invite(Invite.people[b.dataset.i]));
+    if (Invite.trouble) { this.state(TROUBLE[Invite.trouble] || TROUBLE.other); $('#again').hidden = false; }
+    else if (Invite.busy) this.state('The game starts when they join.');
+    else if (Invite.people.length) this.state(Invite.notes ? '' : 'To get invitations yourself, allow notifications for Doodle Heat in the tablet\'s settings.');
+    else this.state(Invite.slow ? 'Nobody yet. On the other tablet, turn on Bluetooth and open Doodle Heat once.' : 'Looking for tablets with Doodle Heat', !Invite.slow);
+  },
+  // They said yes to an invitation, perhaps before the page was ready.
+  accept({ key, name }) {
+    if (!Saved.get('name', '')) return this.home();
+    const talking = Link.peer;          // to someone else: give the goodbye a moment to go out
+    this.leave();
+    setTimeout(() => { Link.want = key; this.join(name); }, talking ? 500 : 0);
   },
   old(name) {
     const el = $('.news');
@@ -138,6 +171,7 @@ const App = {
       const n = $('#who').value.replace(/[|]/g, '').trim();
       if (!n) return;
       Saved.set('name', n);
+      Invite.ready(true);
       Sound.start();
       this.home();
     });
@@ -155,8 +189,8 @@ const App = {
     this.on('#again', () => this.look('host'));
     this.look('host');
   },
-  join() {
-    this.show('join', `<div class="sheet"><h2>Join a game</h2><div class="found"></div><p class="soft" id="state"></p>
+  join(host) {
+    this.show('join', `<div class="sheet"><h2>${host ? `Joining ${esc(host)}` : 'Join a game'}</h2><div class="found"></div><p class="soft" id="state"></p>
       <div class="row"><button class="btn" id="back">Back</button><button class="btn sun" id="again" hidden>Try again</button></div></div>`);
     this.on('#back', () => this.leave());
     this.on('#again', () => this.look('guest'));
@@ -215,6 +249,7 @@ const App = {
   },
   trouble(why, code) {
     over.hidden = true;
+    if (this.screen === 'find') return Invite.failed(why);
     if (this.screen === 'host' && why === 'refused') return this.state('Waiting for the other tablet to join', true);
     if (this.screen !== 'host' && this.screen !== 'join') return;
     this.near = [];
@@ -223,6 +258,8 @@ const App = {
     $('#again').hidden = false;
   },
   linked() {
+    Invite.stop();
+    Link.want = null;
     if (Link.role === 'host') {
       const m = { t: 'start', game: 0, each: Saved.get('each', 3), secs: Saved.get('secs', 90) };
       Link.send(m);
@@ -238,6 +275,8 @@ const App = {
   leave(news) {
     Voice.stop();
     Game.stop();
+    Invite.stop();
+    Link.want = null;
     Link.end();
     this.home(news);
   },
@@ -689,6 +728,7 @@ document.addEventListener('visibilitychange', () => {
   if (Game.on && Link.peer) Link.send({ t: 'away', on: document.hidden });
   if (document.hidden) { if (Game.on && !Game.drawing) Game.hush(); else Voice.stop(); }
   else if (Voice.state !== 'ready') Voice.check();
+  if (App.screen === 'find' && !Invite.busy) { if (document.hidden) Invite.stop(); else Invite.find(); }
   if (App.screen !== 'home') return;
   if (document.hidden) { hidden = Date.now(); Link.rest(); }
   else if (over.hidden) {
@@ -709,3 +749,5 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 App.home();
 Voice.check();
+Invite.ready(false);
+Invite.opened();

@@ -60,6 +60,7 @@ final class Link {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private final Ears ears;        // listening for guesses
+    private final Invites invites;  // finding players and inviting them
     private Runnable waiting;       // what to start once the permission question is answered
     private String peer;            // the endpoint we're connected to
     private boolean hosting, shut;
@@ -71,6 +72,7 @@ final class Link {
         this.web = web;
         nearby = Nearby.getConnectionsClient(activity.getApplicationContext());
         web.addJavascriptInterface(new Page(), "AndroidLink");
+        invites = new Invites(activity, web);
         ears = new Ears(activity, web);
     }
 
@@ -102,7 +104,11 @@ final class Link {
         begin(start);
     }
 
+    /** The game was opened, perhaps by tapping an invitation. */
+    void opened(Intent i) { invites.opened(i); }
+
     void answered() {
+        invites.answered();
         ears.answered();
         Runnable start = waiting;
         waiting = null;
@@ -266,6 +272,7 @@ final class Link {
 
     void shutdown() {
         if (shut) return;
+        invites.shutdown();
         ears.shutdown();
         reset();
         shut = true;

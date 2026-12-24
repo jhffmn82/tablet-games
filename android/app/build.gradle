@@ -9,7 +9,7 @@ android {
     defaultConfig {
         minSdk 24
         targetSdk 34
-        versionCode 2
+        versionCode 2       // a game with a versionCode of its own below has had a newer app since
         versionName '1.1'
         resValue 'string', 'site', 'https://jhffmn82.github.io/tablet-games/'     // where updates come from
     }
@@ -26,14 +26,16 @@ android {
 
     flavorDimensions 'game'
     productFlavors {
-        hangman { applicationId 'com.hoffman.mortalhangman';     manifestPlaceholders = [label: 'Mortal Hangman', turn: 'fullUser']; resValue 'string', 'game', 'hangman' }
+        hangman { versionCode 3; versionName '1.2'; applicationId 'com.hoffman.mortalhangman';     manifestPlaceholders = [label: 'Mortal Hangman', turn: 'fullUser']; resValue 'string', 'game', 'hangman' }
         pelts   { applicationId 'com.hoffman.cozypelts';         manifestPlaceholders = [label: 'Cozy Pelts', turn: 'fullUser']; resValue 'string', 'game', 'pelts' }
         canada  { applicationId 'com.hoffman.canadianhealthcare'; manifestPlaceholders = [label: 'Canadian Healthcare', turn: 'sensorLandscape']; resValue 'string', 'game', 'canada' }
-        doodle  { applicationId 'com.hoffman.doodleheat';        manifestPlaceholders = [label: 'Doodle Heat', turn: 'sensorLandscape']; resValue 'string', 'game', 'doodle' }
+        doodle  { versionCode 3; versionName '1.2'; applicationId 'com.hoffman.doodleheat';        manifestPlaceholders = [label: 'Doodle Heat', turn: 'sensorLandscape']; resValue 'string', 'game', 'doodle' }
         math    { applicationId 'com.hoffman.shouldalistened';   manifestPlaceholders = [label: 'Shoulda Listened', turn: 'fullUser']; resValue 'string', 'game', 'math' }
     }
     // Hangman and Doodle Heat link two tablets (src/hangman, src/doodle); the other games play alone.
     sourceSets {
+        hangman.java.srcDir 'src/together/java'
+        doodle.java.srcDir 'src/together/java'
         pelts.java.srcDir 'src/alone/java'
         canada.java.srcDir 'src/alone/java'
         math.java.srcDir 'src/alone/java'

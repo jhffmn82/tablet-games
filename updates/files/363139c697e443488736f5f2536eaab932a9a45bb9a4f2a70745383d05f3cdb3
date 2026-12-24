@@ -32,6 +32,8 @@ const Link = {
   asking: null,      // the tablet we asked, or that asked us and got a yes
   met: false,        // both have said hi
   auto: false,       // looking for the pal without having been asked to
+  want: null,        // the key of a fight we were invited to
+  expect: null,      // the tablet we invited: it comes in without being asked about
   left: false,       // someone left on purpose: leave each other alone until a tap, or the next time the game is opened
   theirPick: null,
   theirPause: false,
@@ -54,9 +56,9 @@ const Link = {
     return id;
   },
 
-  begin(role) {
+  begin(role, invited) { // invited: { id, key }, see js/invite.js
     const { pal } = this;
-    this.start({ role, key: role === 'guest' ? null : pal && pal.role === 'host' ? pal.key : newKey() });
+    this.start({ role, expect: invited ? invited.id : null, key: role === 'guest' ? null : invited ? invited.key : pal && pal.role === 'host' ? pal.key : newKey() });
   },
   // From the title and the lobby. Forced by a tap on 2 TABLETS.
   seek(forced) {
@@ -68,7 +70,7 @@ const Link = {
   },
   start(o) {
     clearTimeout(this.until);
-    Object.assign(this, { peer: null, who: '', down: false, asking: null, met: false, auto: false }, o);
+    Object.assign(this, { peer: null, who: '', down: false, asking: null, met: false, auto: false, expect: null }, o);
     this.search();
   },
   // Stop looking for the pal: the player is doing something else.
@@ -83,7 +85,7 @@ const Link = {
   },
 
   get tag() {
-    return `${this.name}|${this.key}|${LINK_VERSION}${this.role === 'guest' ? '|' + this.id : ''}`;
+    return `${this.name}|${this.key}|${LINK_VERSION}${this.role === 'guest' ? `|${this.id}|${Invite.me}` : ''}`;
   },
   search() {
     this.trying = false;
@@ -129,14 +131,14 @@ const Link = {
   // Everything Link.java has to say comes through here.
   event(e) {
     if (!this.role) return;
-    const [name, key, version, id] = String(e.name || '').split('|');
+    const [name, key, version, id, tablet] = String(e.name || '').split('|');
     const same = +version === LINK_VERSION;
     const { pal } = this;
     const { scene } = Game;
     if (e.e === 'found') {
       if (!key || (this.peer && !this.down)) return;
       if (!this.down && !this.auto) {
-        if (scene.found) scene.found({ id: e.id, name, key, same, pal: same && !!pal && pal.role === 'guest' && key === pal.key });
+        if (scene.found) scene.found({ id: e.id, name, key, same, pal: same && (this.want ? key === this.want : !!pal && pal.role === 'guest' && key === pal.key) });
         return;
       }
       if (key !== this.key || this.trying) return;
@@ -154,12 +156,13 @@ const Link = {
       const who = { id: e.id, name, who: id };
       if (this.down && ours && id === this.who) AndroidLink.accept(e.id);
       else if (this.down || !ours || this.asking || this.peer) AndroidLink.reject(e.id);
-      else if (id && pal && pal.role === 'host' && id === pal.id) this.accept(who);
+      else if ((id && pal && pal.role === 'host' && id === pal.id) || (tablet && tablet === this.expect)) this.accept(who);
       else if (scene.asked) scene.asked(who);
       else { // someone new, while looking for the pal: the host's screen asks about them
         this.auto = false;
         clearTimeout(this.again);
         clearTimeout(this.until);
+        Invite.stop();
         Game.show(new HostScreen(scene.opts, who));
       }
     } else if (e.e === 'linked') {
@@ -205,6 +208,8 @@ const Link = {
     clearTimeout(this.until);
     Saved.set('pal', { role: this.role, name: this.peer, key: this.key, id: this.who });
     Saved.set('quiet', false);
+    this.want = null;
+    Invite.stop();
     Game.myPause = false;
     Sound.stopMusic();
     Sound.play('select');
@@ -339,7 +344,7 @@ class NameScreen extends LinkScene {
   onKey(k) {
     if (/^[A-Z]$/.test(k) && this.name.length < 10) { this.name += k; Sound.play('cursor'); }
     else if (k === 'Backspace') this.name = this.name.slice(0, -1);
-    else if (k === 'Enter' && this.name) { Saved.set('name', this.name); Game.show(new Lobby(this.opts)); }
+    else if (k === 'Enter' && this.name) { Saved.set('name', this.name); Invite.ready(true); Game.show(new Lobby(this.opts)); }
   }
   back() {
     if (Link.name) Game.show(new Lobby(this.opts));
@@ -359,6 +364,14 @@ class Lobby extends LinkScene {
     this.title = 'TWO TABLETS';
   }
   buttons() {
+    if (Invite.on) {
+      return [
+        { r: { x: 50, y: 70, w: 300, h: 44 }, label: 'FIND PLAYERS', sub: 'INVITE SOMEONE NEARBY', size: 17, go: () => Game.show(new FindScreen(this.opts)) },
+        { r: { x: 50, y: 124, w: 144, h: 44 }, label: 'START A FIGHT', sub: `WORDS: ${wordLevel(this.opts.words).name}`, size: 13, go: () => Game.show(new HostScreen(this.opts)) },
+        { r: { x: 206, y: 124, w: 144, h: 44 }, label: 'JOIN A FIGHT', sub: 'AFTER THE OTHER STARTS', size: 13, go: () => Game.show(new JoinScreen(this.opts)) },
+        { r: { x: 110, y: 184, w: 180, h: 30 }, label: `NAME: ${Link.name}`, size: 11, go: () => Game.show(new NameScreen(this.opts)) },
+      ];
+    }
     return [
       { r: { x: 50, y: 74, w: 300, h: 44 }, label: 'START A FIGHT', sub: `YOU PICK THE WORDS: ${wordLevel(this.opts.words).name}`, size: 17, go: () => Game.show(new HostScreen(this.opts)) },
       { r: { x: 50, y: 130, w: 300, h: 44 }, label: 'JOIN A FIGHT', sub: 'AFTER THE OTHER TABLET STARTS ONE', size: 17, go: () => Game.show(new JoinScreen(this.opts)) },
@@ -405,6 +418,7 @@ class SearchScreen extends LinkScene {
     Sound.play('buzz');
   }
   back() {
+    Link.want = null;
     Link.end();
     Game.show(new Lobby(this.opts));
   }
@@ -467,9 +481,9 @@ class HostScreen extends SearchScreen {
 }
 
 class JoinScreen extends SearchScreen {
-  constructor(opts) {
+  constructor(opts, host) {
     super(opts);
-    this.title = 'JOIN A FIGHT';
+    this.title = host ? `JOINING ${host.toUpperCase()}` : 'JOIN A FIGHT';
     this.role = 'guest';
     this.hosts = [];
   }
@@ -501,11 +515,52 @@ class JoinScreen extends SearchScreen {
   waiting(ctx) {
     if (this.pending) {
       text(ctx, `ASKING ${this.pending.name}${this.dots()}`, W / 2 - 60, 112, { size: 14, color: 'gold' });
-      text(ctx, 'SOMEONE HAS TO TAP YES ON THE OTHER TABLET.', W / 2, 140, { size: 8, align: 'center', color: '#e0cfae' });
+      text(ctx, Link.want ? 'THE FIGHT IS ABOUT TO START.' : 'SOMEONE HAS TO TAP YES ON THE OTHER TABLET.', W / 2, 140, { size: 8, align: 'center', color: '#e0cfae' });
     } else if (!this.hosts.length) {
       text(ctx, `LOOKING FOR A FIGHT${this.dots()}`, W / 2 - 84, 110, { size: 14, color: 'gold' });
       text(ctx, 'ON THE OTHER TABLET, TAP 2 TABLETS, THEN START A FIGHT.', W / 2, 140, { size: 8, align: 'center', color: '#e0cfae' });
       text(ctx, 'IT CAN TAKE HALF A MINUTE.', W / 2, 153, { size: 8, align: 'center', color: '#e0cfae' });
     }
+  }
+}
+
+// Who has this game nearby? Their tablet answers even if the game is closed there (js/invite.js).
+class FindScreen extends LinkScene {
+  constructor(opts) {
+    super(opts);
+    this.title = 'FIND PLAYERS';
+  }
+  enter() {
+    super.enter();
+    Invite.find();
+  }
+  failed(why) {
+    Invite.failed(why);
+  }
+  back() {
+    Invite.stop();
+    Link.end();
+    Game.show(new Lobby(this.opts));
+  }
+  buttons() {
+    if (Invite.trouble) return [{ r: { x: 110, y: 150, w: 180, h: 40 }, label: 'TRY AGAIN', size: 15, go: () => Invite.find() }];
+    return Invite.people.slice(-3).map((p, i) => {
+      const name = p.name.toUpperCase();
+      const label = { asking: `INVITING ${name}`, got: `${name}'S TABLET SHOWS IT`, coming: `${name} IS COMING!`, no: `${name} CAN'T RIGHT NOW` }[p.state] || `INVITE ${name}`;
+      return { r: { x: 60, y: 74 + i * 50, w: 280, h: 42 }, label, sub: p.state === 'no' ? 'TAP TO ASK AGAIN' : '', size: 16, dim: Invite.busy && !p.state, go: !Invite.busy && (() => Invite.invite(p)) };
+    });
+  }
+  body(ctx) {
+    const say = (l, y, o) => text(ctx, l, W / 2, y, { size: 8, align: 'center', color: '#e0cfae', ...o });
+    const dots = '.'.repeat(1 + (Math.floor(this.t * 2) % 3));
+    if (Invite.trouble) (LINK_TROUBLE[Invite.trouble] || LINK_TROUBLE.other).forEach((l, i) => say(l, 96 + i * 16, { size: 11, color: '#ffb0a0' }));
+    else if (Invite.busy) say('THE FIGHT STARTS WHEN THEY JOIN.', 234);
+    else if (!Invite.people.length) {
+      text(ctx, `LOOKING FOR PLAYERS${dots}`, W / 2 - 84, 110, { size: 14, color: 'gold' });
+      if (Invite.slow) {
+        say('NOBODY YET. ON THE OTHER TABLET, TURN ON BLUETOOTH', 140);
+        say('AND OPEN MORTAL HANGMAN ONCE.', 153);
+      }
+    } else if (!Invite.notes) say("TO GET INVITED YOURSELF, ALLOW NOTIFICATIONS FOR MORTAL HANGMAN IN THE TABLET'S SETTINGS.", 234, { size: 6.5 });
   }
 }

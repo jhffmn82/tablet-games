@@ -57,7 +57,9 @@ def files(game):
 def app_version(game=None):
     if game in OWN:
         return UNPACKED[game][1]
-    return int(re.search(r'versionCode (\d+)', (HERE / 'android/app/build.gradle').read_text(encoding='utf-8'))[1])
+    gradle = (HERE / 'android/app/build.gradle').read_text(encoding='utf-8')
+    own = game and re.search(rf'^\s+{game}\s+\{{ versionCode (\d+)', gradle, re.M)
+    return int((own or re.search(r'versionCode (\d+)', gradle))[1])
 
 
 def published(game):

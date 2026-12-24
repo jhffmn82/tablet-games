@@ -19,6 +19,7 @@ project with a flavor per game. The games themselves live in their own repos.
 - `window.__back()`: a game defines it to handle Android's back button, and returns false when there's nowhere to go back to. Then a second press leaves the app.
 - `visibilitychange`: when the app goes to the background the page is hidden. The games pause, go quiet and save.
 - `AndroidLink`: only in Mortal Hangman and Doodle Heat, whose flavors have their own `Link.java` and permissions. It connects two tablets with Nearby Connections; the other games get the empty one in `src/alone`.
+- `AndroidInvite`: in the same two games, from `src/together`. **Find players** calls out over Bluetooth LE, and a tablet that has the game answers even if the game is closed there. An invitation is a notification; tapping it opens the game and joins. Android listens for these by itself (a scan with a `PendingIntent`), so nothing of ours keeps running. It needs Android 12, and the game opened once on that tablet with a player's name in it.
 - `AndroidEars`: only in Doodle Heat (`Ears.java`). It listens for spoken guesses.
 - `speechSynthesis`: Android's WebView has none, so `assets/speech.js` provides one that uses the tablet's voice.
 
@@ -33,9 +34,10 @@ To send out a change to a game:
 
     python tools/publish.py hangman
 
-To send out a change to the apps themselves (`android/`), raise `versionCode` in `android/app/build.gradle`, then:
+To send out a change to the apps themselves (`android/`), raise `versionCode` in `android/app/build.gradle`: the game's own one, or the one they share if it matters to all of them. Then:
 
-    python tools/publish.py --apps
+    python tools/publish.py hangman --apps     # only this game asks to be installed again
+    python tools/publish.py --apps             # all of them
 
 Android won't let an app replace itself quietly, so the old ones show a message that leads to the install page.
 

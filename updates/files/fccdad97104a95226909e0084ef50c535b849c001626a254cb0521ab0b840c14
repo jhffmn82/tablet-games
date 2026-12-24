@@ -76,6 +76,8 @@ const Game = {
 
   toTitle(news) {
     Sound.stopMusic();
+    Invite.stop();
+    Link.want = null;
     Link.end();
     const { words, level } = this.scene.opts || {};
     this.show(new Title(this.scene.opts && !this.scene.opts.link ? { words, level } : {}, news));
@@ -192,6 +194,10 @@ async function boot() {
   document.addEventListener('visibilitychange', () => {
     Sound.sleep(document.hidden);
     if (document.hidden && Game.scene instanceof Fight && Game.scene.state !== 'over') Game.pause(true);
+    if (Game.scene instanceof FindScreen && !Invite.busy) {
+      if (document.hidden) Invite.stop();
+      else Invite.find();
+    }
     if (!(Game.scene instanceof Title || Game.scene instanceof Lobby)) return;
     if (document.hidden) { hidden = Date.now(); Link.rest(); }
     else {
@@ -201,6 +207,8 @@ async function boot() {
   });
 
   Game.show(new Title());
+  Invite.ready(false);
+  Invite.opened();
   let last = performance.now();
   const loop = now => {
     const dt = Math.min(0.05, (now - last) / 1000) * SPEED;

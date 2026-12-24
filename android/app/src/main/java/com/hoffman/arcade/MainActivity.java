@@ -200,6 +200,14 @@ public class MainActivity extends Activity {
         root.addView(web, 0);
         hideBars();
         web.loadUrl(HOME);
+        link.opened(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        if (link != null && web != null) link.opened(i);
     }
 
     private void close() {

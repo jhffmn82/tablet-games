@@ -3,7 +3,8 @@
 
     python tools/publish.py hangman         # patch one game: the apps pick it up the next time they open online
     python tools/publish.py                 # all of them (the ones that didn't change are left alone)
-    python tools/publish.py --apps          # also new apps, after a change in android/: raise versionCode first
+    python tools/publish.py hangman --apps  # also a new app for it, after a change in android/: raise its own versionCode first
+    python tools/publish.py --apps          # new apps for all of them: raise the versionCode they share, and drop their own
     python tools/publish.py trucks some.apk         # the trucks: always named, and always taken from inside a finished, tested app
     python tools/publish.py trucks some.apk --apps  # also offer that app itself, after a change in its android/ and versionCode
     python tools/publish.py trucks some.apk --first # put it on the install page for the first time
@@ -75,8 +76,7 @@ def main():
     if own:
         (HERE / 'dist').mkdir(exist_ok=True)
         shutil.copy(apks[0], own_app(own[0]))
-    elif apps:
-        names = shared
+    some = apps and not own and bool(names)      # new apps for only the games that were named
     names = names or shared
     (UPDATES / 'files').mkdir(parents=True, exist_ok=True)
     changed = []
@@ -120,9 +120,9 @@ def main():
         return
     if subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--', 'updates', 'index.html'], cwd=HERE).returncode or subprocess.run(
             ['git', 'ls-files', '--others', '--exclude-standard', 'updates'], cwd=HERE, capture_output=True, text=True).stdout.strip():
-        run('git', 'add', 'updates', 'index.html', *(['icons', 'tools', 'android', 'README.md'] if first and not own else ['icons', 'tools'] if first else []))
+        run('git', 'add', 'updates', 'index.html', *(['icons', 'tools', 'android', 'README.md'] if (first or apps) and not own else ['icons', 'tools'] if first else []))
         run('git', 'commit', '-q', '-m', 'Publish ' + ', '.join(changed or ['the page']), '-m', 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')
-    if own or first:      # the apps first: the lists tell tablets that a newer app is there
+    if own or first or some:      # the apps first: the lists tell tablets that a newer app is there
         run('gh', 'release', 'upload', f'v{app_version()}', *map(str, made), '--clobber')
     elif made:   # a release has every app, because the install links point at the newest one
         made += [own_app(g) for g in OWN if published(g)]

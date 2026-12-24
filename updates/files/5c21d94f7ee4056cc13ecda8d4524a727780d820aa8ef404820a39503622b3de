@@ -1,0 +1,83 @@
+// Finding players nearby and inviting them. The Android app does the talking (Invites.java) and gives the page
+// window.AndroidInvite: tablets call out over Bluetooth, with no internet, and a tablet that has this game answers even if
+// the game is closed there. An invitation shows up on it as a notification; tapping that opens the game and joins.
+// The one who invites hosts, with the key that comes with the invitation. From there on it's js/link.js as always.
+const Invite = {
+  on: !!window.AndroidInvite && AndroidInvite.possible(),
+  me: '',
+  notes: true,       // may this tablet show notifications?
+  people: [],        // { id, name, state: '' | 'asking' | 'got' | 'coming' | 'no' }
+  busy: false,       // someone is invited, and we're waiting for them
+  slow: false,       // looked for a while and found nobody
+  trouble: null,
+
+  // Be findable under this player's name. ask: may bring up Android's questions.
+  ready(ask) {
+    const name = Saved.get('name', '');
+    if (!this.on) return;
+    this.me = AndroidInvite.me();
+    if (name) AndroidInvite.ready(name, ask);
+  },
+  find() {
+    this.ready(false);
+    Object.assign(this, { people: [], busy: false, slow: false, trouble: null });
+    AndroidInvite.find();
+    this.later(20000, () => { this.slow = true; });
+  },
+  invite(p) {
+    if (this.busy) return;
+    for (const q of this.people) q.state = '';
+    p.state = 'asking';
+    this.busy = true;
+    AndroidInvite.invite(p.id);
+    this.later(300000, () => this.over(p, ''));
+  },
+  over(p, state) {   // they said no, or nothing
+    p.state = state;
+    this.busy = false;
+    Link.end();
+    AndroidInvite.find();
+  },
+  failed(why) {      // from Link, while waiting for them
+    if (why === 'refused') return;
+    this.stop();
+    this.trouble = why;
+  },
+  stop() {
+    clearTimeout(this.timer);
+    if (this.on) AndroidInvite.stop();
+    this.busy = false;
+  },
+  later(ms, fn) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { fn(); }, ms);
+  },
+  opened() {
+    const text = this.on && AndroidInvite.opened();
+    if (text) this.accept(JSON.parse(text));
+  },
+
+  // They said yes to an invitation, perhaps before the page was ready.
+  accept({ key, name }) {
+    if (!Link.name) return;
+    const talking = Link.peer; // to someone else: give the goodbye a moment to go out
+    Game.toTitle();
+    setTimeout(() => { Link.want = key; Game.show(new JoinScreen(Game.scene.opts, name)); }, talking ? 500 : 0);
+  },
+
+  event(e) {
+    const p = this.people.find(q => q.id === e.id);
+    if (e.e === 'opened') return this.opened();
+    if (e.e === 'ready') this.notes = e.notes;
+    else if (e.e === 'near') {
+      if (p) { if (!e.name || p.name === e.name) return; p.name = e.name; }
+      else if (e.name) this.people.push({ id: e.id, name: e.name, state: '' });
+    } else if (e.e === 'inviting') { if (this.busy) Link.begin('host', e); }
+    else if (e.e === 'answer') {
+      if (!p || !this.busy || !/asking|got/.test(p.state)) return;
+      if (e.what === 3) this.over(p, 'no');
+      else p.state = e.what === 2 ? 'coming' : 'got';
+    } else if (e.e === 'trouble') { this.stop(); this.trouble = e.why; }
+  },
+};
+window.__invite = e => Invite.event(e);
