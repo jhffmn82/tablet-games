@@ -382,9 +382,9 @@ class Race {
   setUp() {
     this.goal = this.battle && this.cfg.goal !== 'wrecks' && ARENA_GOAL[this.cfg.track] || null; this.hill = this.penguin = this.shower = null; if (!this.goal) return;
     const Q = GOALS[this.goal], c = this.track.cx, at = ([x, y]) => ({ x: x + c, y: y + c }), again = () => { this.pickups.forEach((p, i) => { p.i = i; }); this.tnt = this.pickups.filter(p => p.kind === 'tnt'); };
-    if (this.goal === 'hill') { this.spots = Q.spots.map(at); this.pickups = this.pickups.filter(p => p.kind !== 'tnt' || !this.spots.some(s => hypot(s.x - p.x, s.y - p.y) < Q.r + 1)); again(); this.hill = { ...this.spots[0], r: Q.r, king: -1, left: Q.stay, next: null }; } // no TNT inside a circle
-    else if (this.goal === 'penguin') { this.spots = Q.homes.map(at); this.penguin = { x: 0, y: 0, z: 0, vx: 0, vy: 0, k: -1, shy: -1, until: 0, since: 0, idle: 0, asked: 0 }; this.goHome(this.cfg.seed % this.spots.length); }
-    else { this.spots = Q.spots.map(at); for (const p of this.pickups) if (p.kind === 'coin') p.kind = 'gold'; for (let i = 0; i < Q.loose; i++) this.pickups.push({ kind: 'gold', loose: true, x: c, y: c, z: 1.2, ground: 0, off: 1e9, hold: 0 }); again(); this.rainAt = Q.first; }
+    if (this.goal === 'hill') { this.spots = (this.track.def.spots || Q.spots).map(at); this.pickups = this.pickups.filter(p => p.kind !== 'tnt' || !this.spots.some(s => hypot(s.x - p.x, s.y - p.y) < Q.r + 1)); again(); this.hill = { ...this.spots[0], r: Q.r, king: -1, left: Q.stay, next: null }; } // no TNT inside a circle
+    else if (this.goal === 'penguin') { this.spots = (this.track.def.homes || Q.homes).map(at); this.penguin = { x: 0, y: 0, z: 0, vx: 0, vy: 0, k: -1, shy: -1, until: 0, since: 0, idle: 0, asked: 0 }; this.goHome(this.cfg.seed % this.spots.length); }
+    else { this.spots = (this.track.def.spots || Q.spots).map(at); for (const p of this.pickups) if (p.kind === 'coin') p.kind = 'gold'; for (let i = 0; i < Q.loose; i++) this.pickups.push({ kind: 'gold', loose: true, x: c, y: c, z: 1.2, ground: 0, off: 1e9, hold: 0 }); again(); this.rainAt = Q.first; }
   }
   goHome(i) { const p = this.penguin, s = this.spots[i]; Object.assign(p, { x: s.x, y: s.y, z: this.track.height(s.x, s.y), vx: 0, vy: 0, k: -1, idle: 0, shy: -1 }); }
 

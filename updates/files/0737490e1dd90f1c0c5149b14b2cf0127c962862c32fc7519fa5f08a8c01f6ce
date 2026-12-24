@@ -6,7 +6,7 @@ const App = {
   key: 'rumble-trucks' + (new URLSearchParams(location.search).get('pad') || ''),
   load() {
     let s = null; try { s = JSON.parse(localStorage.getItem(this.key)); } catch (e) { /* first time, or damaged */ }
-    this.save = { people: {}, camp: { best: {}, tries: {} }, sound: { music: .6, effects: .9 }, skill: 'easy', ...s };
+    this.save = { people: {}, camp: { best: {}, tries: {} }, sound: { music: .6, effects: .9 }, skill: 'easy', pals: { role: null, guests: {} }, ...s };
     if (this.save.me) { const fresh = newProfile('', ''); this.save.me = { ...fresh, ...this.save.me, help: { ...fresh.help, ...this.save.me.help } }; for (const p of [this.save.me, ...Object.values(this.save.people)]) this.mend(p); }
     this.me = this.save.me || newProfile('', Math.random().toString(36).slice(2, 10)); this.sound = this.save.sound;
   },
@@ -49,8 +49,14 @@ const App = {
   mergeCamp(c) { const m = this.save.camp; for (const t in c.best) m.best[t] = Math.min(m.best[t] || 9, c.best[t]); for (const t in c.tries) m.tries[t] = Math.max(m.tries[t] || 0, c.tries[t]); this.store(); },
 
   // ---- Linking up.
-  host() { this.net.host(this.me); }, look() { this.net.join(this.me); }, connect(id) { this.net.connect(id); }, answer(id, yes) { this.net.answer(id, yes); }, kick(id) { this.net.kick(id); },
-  unlink() { this.net.leave(); this.roster(); UI.refresh(); },
+  host() { this.net.host(this.me); }, look() { this.net.join(this.me); }, connect(id) { this.net.connect(id); }, answer(id, yes) { this.net.answer(id, yes); }, kick(id) { this.net.kick(id); this.store(); },
+  unlink() { if (this.linked) this.apart = true; this.net.leave(); this.roster(); UI.refresh(); },
+  // Take up my old place with the tablets I last played with. Quiet: nothing shows until they're linked. Called by the title screen and on waking up;
+  // not after someone left on purpose, until the game is reopened. asked: the player opened TOGETHER, so what went before doesn't count.
+  again(asked) {
+    const n = this.net, p = this.save.pals; if (asked) this.apart = p.mute = false;
+    if (n.can && p.role && this.me.name && !this.linked && !this.race_ && !this.apart && !p.mute && n.state === 'off' && !document.hidden) p.role === 'host' ? n.host(this.me, true) : n.join(this.me, true);
+  },
   get linked() { return this.net.peers.length > 0; },
   get boss() { return !this.linked || this.net.isHost; }, // does this tablet decide?
   roster() {
@@ -58,24 +64,26 @@ const App = {
     let list = [card(this.me, { host: n.isHost || !this.linked, here: true, ready: this.readies.has(this.me.id) })];
     if (n.isHost) { for (const q of n.peers) { const p = this.save.people[q.pid]; list.push(p ? card(p, { host: false, here: q.up, ready: this.readies.has(q.pid) }) : { id: q.pid, name: q.name, truck: 'rusty', paint: 'stock', level: 1, me: false, host: false, here: q.up, ready: false }); } if (this.linked) n.tell({ t: 'roster', list }); }
     else if (this.linked) list = (this.heardRoster || []).map(q => ({ ...q, me: q.id === this.me.id }));
-    const L = this.link; Object.assign(L, { state: n.state, host: n.isHost, found: n.found, asks: n.asks, trouble: n.trouble, can: n.can, players: list });
+    const L = this.link; Object.assign(L, { state: n.state, host: n.isHost, found: n.found, asks: n.asks, trouble: n.trouble, can: n.can, players: list, pals: !n.auto ? null : n.isHost ? Object.values(n.pals.guests).map(g => g.name).slice(-3) : [n.pals.name] });
   },
 
   wire() {
     this.readies = new Set();
     this.net = new Net({
       change: () => { this.roster(); UI.refresh(); },
-      linked: (p, back) => { this.net.say(p, { t: 'hi', p: this.me, camp: this.save.camp, back }); if (this.net.isHost && back) { this.returned(p); if (this.race_) this.net.hide(); } if (!back) Snd.play('open'); this.unlost(); },
+      linked: (p, back) => { this.apart = this.save.pals.mute = false; this.store(); this.net.say(p, { t: 'hi', p: this.me, camp: this.save.camp, back, ...(this.net.isHost ? { pass: this.net.pals.guests[p.pid].pass } : {}) }); if (this.net.isHost && back) { this.returned(p); if (this.race_) this.net.hide(); } if (!back) Snd.play('open'); this.unlost(); },
       lost: p => { if (this.race_ && !this.race_.over) this.missing(); },
-      gone: (p, kicked) => { this.readies.delete(p.pid); if (!this.net.isHost) { if (this.race_ || this.asked) { this.drop(); UI.go('title', { news: `${p.name} LEFT` }); } } else if (this.race_ && !this.race_.over) { this.release(p.pid); this.unlost(); } },
+      gone: (p, kicked, soon) => { this.readies.delete(p.pid); if (!this.net.isHost) { this.apart = !soon; if (kicked) { this.save.pals.role = null; this.store(); } if (this.race_ || this.asked) { this.drop(); UI.go('title', soon ? {} : { news: `${p.name} LEFT` }); } if (soon) this.again(); } else if (this.race_ && !this.race_.over) { this.release(p.pid); this.unlost(); } },
+      mute: why => { this.store(); if (UI.screen === 'link') { this.net.trouble = why; this.roster(); UI.refresh(); } else this.hint = why === 'bluetooth'; },
       message: (p, m) => this.heard(p, m), wave: (p, u) => this.waved(p, u),
     });
-    window.__link = e => this.net.hear(e);
+    this.net.pals = this.save.pals; window.__link = e => this.net.hear(e);
   },
 
   heard(p, m) {
     const host = this.net.isHost;
     if (m.t === 'hi' || m.t === 'me') {
+      if (m.pass && !host) Object.assign(this.save.pals, { role: 'guest', pid: p.pid, name: m.p.name, pass: m.pass });
       this.mend(m.p); p.name = m.p.name; const mine = this.save.people[m.p.id];
       // Whichever copy of a player's things has earned more is the newer one: nothing earned is ever lost.
       if (m.t === 'hi') { if (mine && mine.earned > m.p.earned) this.net.say(p, { t: 'yours', p: mine }); else this.save.people[m.p.id] = m.p; this.mergeCamp(m.camp); if (host) this.net.tell({ t: 'camp', camp: this.save.camp }); }
@@ -99,7 +107,7 @@ const App = {
 
   // ---- Starting a race. The host asks, everyone says ready, everyone loads, then it goes.
   race(cfg) {
-    if (!this.boss) return;
+    if (!this.boss) return; if (!this.linked && this.net.state !== 'off') this.net.rest(); // alone: nobody drops in
     const people = 1 + this.net.peers.length;
     this.asked = { laps: 3, skill: this.save.skill, rivals: FIELD - people, ...cfg, seed: Math.floor(Math.random() * 1e9) }; this.asked.rivals = clamp(this.asked.rivals, 0, FIELD - people); if (this.asked.teams) this.asked.rivals = FIELD - people;
     this.readies = new Set([this.me.id]);
@@ -145,7 +153,7 @@ const App = {
   recount() { this.clockIs = null; if (this.race_ && this.live && this.race_.time > 0) this.hold = 3; }, // 3, 2, 1 before moving again
   // Don't wait: the computer drives for whoever is missing. On a tablet that lost its host, carry on alone.
   playOn() { const r = this.race_; if (!r) return; if (this.net.isHost) { for (const p of this.net.peers) if (!p.up) { p.away = true; this.release(p.pid); } } else { this.net.leave(); r.host = true; r.trucks.forEach(t => { if (!t.mine) r.own(t.k, true); }); } this.lostAt = 0; UI.cover(null); if (this.net.isHost) this.net.tell({ t: 'wait', names: null }); this.recount(); },
-  quit() { const linked = this.linked; if (this.net.isHost && linked) return this.home(); if (linked && this.net.isHost) this.net.tell({ t: 'home' }); else if (linked) this.net.leave(); this.drop(); UI.go('title'); },
+  quit() { const linked = this.linked; if (this.net.isHost && linked) return this.home(); if (linked && this.net.isHost) this.net.tell({ t: 'home' }); else if (linked) this.unlink(); this.drop(); UI.go('title'); },
   home() { this.asked = null; this.drop(); UI.go('title'); if (this.net.isHost && this.net.state !== 'off') this.net.host(this.me); if (this.linked && this.net.isHost) this.net.tell({ t: 'home' }); },
   drop(quiet) { if (this.race_) { this.race_.track.free(Eng); this.race_ = null; } this.live = false; this.paused = null; this.lostAt = 0; this.gap = null; this.hold = 0; Snd.engines([], false); UI.cover(null); if (!quiet) Snd.music('menu'); },
 

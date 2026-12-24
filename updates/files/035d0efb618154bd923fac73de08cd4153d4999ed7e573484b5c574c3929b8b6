@@ -16,7 +16,7 @@ var UIX = window.UIX || {};
 
   // --- title
   S.title = {
-    open(d) { if (d.news) X.toast(esc(d.news)); },
+    open(d) { if (d.news) X.toast(esc(d.news)); setTimeout(() => App.again(), 600); }, // back with the others, if they're near
     html: () => {
       const on = X.linked(), guest = X.guest(), n = everyone().length;
       return `<div class="logo">${X.img('logo')}</div>
@@ -56,7 +56,7 @@ var UIX = window.UIX || {};
   };
   let how = 'host';
   const seat = (p, kick) => `<div class="seat${p.me ? ' me' : ''}${p.here === false ? ' away' : ''}">${X.truckImg(p.truck || 'rusty')}${tag(esc(p.name), p.me ? 'me' : '')}${kick && !p.me ? `<div class="btn red kick" data-do="kick" data-a="${esc(p.id)}">${X.CROSS}</div>` : ''}</div>`;
-  S.link = { back: 'leaveLink', html: () => {
+  S.link = { back: 'leaveLink', open() { how = 'again'; App.again(true); }, html: () => {
     const l = App.link, list = everyone(), on = list.length > 1; let b = '';
     const radar = (pic, words, small) => `<div class="radar"><i></i><i></i><i></i>${X.img(pic)}</div><h2 class="t">${words}</h2><p>${small}</p>`;
     if (!l.can) b = `<div class="big-pic">${X.img('n-link')}</div><h2 class="t">ONLY IN THE APP</h2>`;
@@ -64,7 +64,8 @@ var UIX = window.UIX || {};
     else if (on) {
       const lost = l.state === 'lost', seats = list.map(p => seat(p, l.host)).join('') + (l.host && list.length < 4 ? `<div class="seat empty">${l.state === 'hosting' ? '<i class="dots3"><u></u><u></u><u></u></i><small>TAP JOIN</small>' : `<div class="btn blue sq more" data-do="host"><b class="t">+</b></div>`}</div>` : '');
       b = `<div class="seats">${seats}</div>${lost ? `<h2 class="t">LOOKING FOR ${hostName()}...</h2><p>Hold the tablets close.</p>` : ''}<div class="row">${lost ? '' : X.btn('menu', 'GO!', { color: 'green', cls: 'big', main: true })}${X.btn('unlink', '', { color: 'red', svg: X.CROSS, cls: 'big' })}</div>`;
-    } else if (l.state === 'hosting' || l.state === 'linked') b = radar('n-link', `${me()}'S GAME`, 'Other tablets: tap JOIN');
+    } else if (l.pals) b = radar('n-look', `LOOKING FOR ${names(l.pals)}...`, 'Open the game on both tablets.') + `<div class="row">${X.btn('host', 'HOST', { color: 'green', icon: 'n-flags', cls: 'big' })}${X.btn('look', 'JOIN', { color: 'blue', icon: 'n-look', cls: 'big' })}</div>`; // by itself; the buttons are for someone new
+    else if (l.state === 'hosting' || l.state === 'linked') b = radar('n-link', `${me()}'S GAME`, 'Other tablets: tap JOIN');
     else if (l.state === 'looking') b = l.found.length ? `<h2 class="t">TAP A GAME</h2><div class="found">${l.found.slice(0, 4).map(f => `<div class="btn green big" data-do="connect" data-a="${esc(f.id)}">${X.img('n-link')}<span class="t">${esc(f.name)}'S GAME</span></div>`).join('')}</div>` : radar('n-look', 'LOOKING...', 'Other tablet: tap HOST');
     else if (l.state === 'asking') b = radar('n-link', 'ASKING...', 'They tap YES');
     else if (l.state === 'lost') b = radar('n-look', 'LOOKING...', 'Hold the tablets close.') + `<div class="row">${X.btn('unlink', '', { color: 'red', svg: X.CROSS, cls: 'big' })}</div>`;
@@ -72,7 +73,7 @@ var UIX = window.UIX || {};
     return `${X.back('leaveLink')}<div class="sheet linksheet"><h1>${X.gold('PLAY TOGETHER')}</h1>${b}</div>`;
   } };
   Object.assign(X.act, {
-    host() { how = 'host'; App.host(); X.redraw(); }, look() { how = 'look'; App.look(); X.redraw(); }, retry() { how === 'host' ? App.host() : App.look(); X.redraw(); },
+    host() { how = 'host'; App.host(); X.redraw(); }, look() { how = 'look'; App.look(); X.redraw(); }, retry() { how === 'again' ? App.again(true) : how === 'host' ? App.host() : App.look(); X.redraw(); },
     connect(id) { App.connect(id); X.redraw(); }, answer(a) { const [id, y] = a.split('|'); App.answer(id, y === 'yes'); UI.refresh(); }, unlink() { X.tally = {}; App.unlink(); X.redraw(); }, kick(id) { App.kick(id); X.redraw(); },
     leaveLink() { if (!X.linked()) App.unlink(); home(); }, menu: home,
   });

@@ -6,26 +6,35 @@
 // wave(): the newest positions; if one is late or lost the next is better, and when the radio is slow, fewer are sent.
 // Two tablets must play by the same rules. Raise this when a change to the rules, the trucks, the tracks or the messages would make an old
 // and a new version drift apart (data, sim, race, tracks, net); leave it alone for looks, sounds and words, so tablets that updated on different days can still play.
-const LINK_VERSION = 3;
+const LINK_VERSION = 4;
+// Tablets that have played together find each other again by themselves. pals, kept in the save: { role: 'host' | 'guest' | null, for a guest
+// its host's { pid, name, pass }, for a host guests: { pid: { name, pass } }, mute }. The pass is a secret the host gave that guest over the
+// link: whoever knows it comes in without the YES question. auto: this tablet is looking (or findable) on its own, nobody tapped anything.
 class Net {
-  constructor(on) { this.on = on; this.peers = []; this.state = 'off'; this.isHost = false; this.found = []; this.asks = []; this.trouble = null; }
+  constructor(on) { this.pals = { role: null, guests: {} }; this.auto = false; this.on = on; this.peers = []; this.state = 'off'; this.isHost = false; this.found = []; this.asks = []; this.trouble = null; }
 
   get can() { return !!window.AndroidLink; }
   static clean(n) { return String(n).replace(/[|\s]+/g, ' ').trim().slice(0, 12); }
 
   // name|player id|game key|link version: enough to know each other again after a dropout.
   tag(me, key) { return `${Net.clean(me.name)}|${me.id}|${key}|${LINK_VERSION}`; }
-  static read(s) { const [name, pid, key, v] = String(s || '').split('|'); return { name, pid, key, same: +v === LINK_VERSION }; }
+  // Asking to come in adds: my pass, a number for this visit (a restarted game counts its messages from the start again), and whether a person asked.
+  asking(key) { const p = this.pals; return `${this.tag(this.me, key)}|${p.role === 'guest' && p.pid === this.hostPid ? p.pass : ''}|${this.run}|${this.auto ? 'auto' : ''}`; }
+  static read(s) { const [name, pid, key, v, pass, run, auto] = String(s || '').split('|'); return { name, pid, key, same: +v === LINK_VERSION, pass, run, auto: auto === 'auto' }; }
+  static secret(n) { let s = ''; while (s.length < n) s += Math.random().toString(36).slice(2); return s.slice(0, n); }
 
-  host(me) { if (!this.isHost || this.state === 'off') { this.quiet(); this.isHost = true; this.key = Math.random().toString(36).slice(2, 7); } this.me = me; this.trouble = null; this.state = this.peers.length ? 'linked' : 'hosting'; this.open = true; AndroidLink.host(this.tag(me, this.key)); this.on.change(); }
-  join(me) { this.quiet(); this.isHost = false; this.me = me; this.state = 'looking'; this.trouble = null; AndroidLink.join(); this.on.change(); }
-  connect(id) { const f = this.found.find(q => q.id === id); if (!f) return; if (!f.same) { AndroidLink.stop(); return this.fail('version'); } this.key = f.key; this.hostPid = f.pid; this.state = 'asking'; AndroidLink.connect(id, this.tag(this.me, f.key)); clearTimeout(this.giveUp); this.giveUp = setTimeout(() => { if (this.state === 'asking') this.fail('other'); }, 30000); this.on.change(); }
+  host(me, auto = false) { if (!this.isHost || this.state === 'off') { this.quiet(); this.isHost = true; this.key = Math.random().toString(36).slice(2, 7); } this.me = me; this.auto = auto; this.trouble = null; this.state = this.peers.length ? 'linked' : 'hosting'; this.open = true; AndroidLink.host(this.tag(me, this.key)); this.on.change(); }
+  join(me, auto = false) { this.quiet(); this.isHost = false; this.me = me; this.auto = auto; this.run = Net.secret(4); this.tries = 0; this.state = 'looking'; this.trouble = null; AndroidLink.join(); if (auto) this.retry(45000); this.on.change(); }
+  // Stop looking or being findable, with nobody linked.
+  rest() { this.quiet(); AndroidLink.stop(); this.on.change(); }
+  connect(id) { const f = this.found.find(q => q.id === id); if (!f) return; if (!f.same) { AndroidLink.stop(); return this.fail('version'); } this.key = f.key; this.hostPid = f.pid; this.state = 'asking'; AndroidLink.connect(id, this.asking(f.key)); clearTimeout(this.giveUp); this.giveUp = setTimeout(() => { if (this.state === 'asking') this.fail('other'); }, 30000); this.on.change(); }
   answer(id, yes) { const a = this.asks.find(q => q.id === id); if (!a) return; this.asks = this.asks.filter(q => q !== a); if (yes && this.peers.length < MAX_PLAYERS - 1) { this.welcome = this.welcome || {}; this.welcome[id] = a; AndroidLink.accept(id); } else AndroidLink.reject(id); this.on.change(); }
-  quiet() { clearTimeout(this.giveUp); clearTimeout(this.again); this.peers = []; this.found = []; this.asks = []; this.welcome = {}; this.state = 'off'; this.open = false; }
+  quiet() { clearTimeout(this.giveUp); clearTimeout(this.again); this.peers = []; this.found = []; this.asks = []; this.welcome = {}; this.state = 'off'; this.open = this.auto = false; }
   hide() { this.open = false; if (this.state !== 'off' && this.isHost && AndroidLink.hide && this.peers.every(p => p.up)) AndroidLink.hide(); }
   leave() { if (this.state === 'off') return; for (const p of this.peers) this.say(p, { t: 'bye' }); this.quiet(); const s = this.stopping = {}; setTimeout(() => { if (this.stopping === s && this.state === 'off') AndroidLink.stop(); }, 400); this.on.change(); }
-  kick(pid) { const p = this.peers.find(q => q.pid === pid); if (!p) return; this.say(p, { t: 'bye', kick: 1 }); this.peers = this.peers.filter(q => q !== p); setTimeout(() => AndroidLink.drop(p.id), 300); this.on.gone(p, true); this.on.change(); }
-  fail(why) { this.trouble = why; if (this.state === 'asking') { this.state = 'looking'; AndroidLink.join(); } this.on.change(); }
+  kick(pid) { const p = this.peers.find(q => q.pid === pid); if (!p) return; this.say(p, { t: 'bye', kick: 1 }); this.peers = this.peers.filter(q => q !== p); if (!this.peers.length) this.state = 'hosting'; delete this.pals.guests[pid]; setTimeout(() => AndroidLink.drop(p.id), 300); this.on.gone(p, true); this.on.change(); }
+  fail(why) { if (this.auto) { clearTimeout(this.giveUp); this.state = 'looking'; this.retry(Math.min(60000, 3000 * 2 ** this.tries++)); return this.on.change(); } // nobody asked for it, so nobody hears about it
+    this.trouble = why; if (this.state === 'asking') { this.state = 'looking'; AndroidLink.join(); } this.on.change(); }
 
   // From Link.java.
   hear(e) {
@@ -33,43 +42,60 @@ class Net {
     const who = Net.read(e.name);
     if (e.e === 'found') {
       if (this.isHost) return;
-      if (this.state === 'lost') { if (who.key === this.key) AndroidLink.connect(e.id, this.tag(this.me, this.key)); return; }
-      this.found = this.found.filter(q => q.id !== e.id && q.pid !== who.pid); this.found.push({ id: e.id, ...who }); this.on.change();
+      if (this.state === 'lost') {
+        if (who.key === this.key) AndroidLink.connect(e.id, this.asking(this.key));
+        else if (who.pid === this.hostPid) { const p = this.peers[0]; this.quiet(); AndroidLink.stop(); this.on.gone(p, false, true); this.on.change(); } // the host's game was closed and opened again: that race is gone, so start over
+        return;
+      }
+      this.found = this.found.filter(q => q.id !== e.id && q.pid !== who.pid); this.found.push({ id: e.id, ...who });
+      if (this.auto && this.state === 'looking' && who.pid === this.pals.pid && who.same) this.connect(e.id); else this.on.change();
     } else if (e.e === 'gone') { this.found = this.found.filter(q => q.id !== e.id); this.on.change(); }
     else if (e.e === 'ask') {
-      const known = this.peers.find(p => p.pid === who.pid);
+      const known = this.peers.find(p => p.pid === who.pid), pal = this.pals.guests[who.pid];
       if (!this.isHost || who.key !== this.key) return AndroidLink.reject(e.id);
       if (!who.same) { AndroidLink.reject(e.id); return; } // that tablet says why
       if (known) { this.welcome[e.id] = { id: e.id, ...who }; return AndroidLink.accept(e.id); } // one of ours coming back
-      if (this.peers.length + this.asks.length >= MAX_PLAYERS - 1 || !this.open) return AndroidLink.reject(e.id);
+      if (this.peers.length + this.asks.length + Object.keys(this.welcome).length >= MAX_PLAYERS - 1 || !this.open) return AndroidLink.reject(e.id);
+      if (pal && who.pass && pal.pass === who.pass) { this.welcome[e.id] = { id: e.id, ...who }; return AndroidLink.accept(e.id); } // played here before
+      if (who.auto) return AndroidLink.reject(e.id); // it remembers us but we don't know it: only a person may ask the YES question
       this.asks.push({ id: e.id, ...who }); this.on.change();
     } else if (e.e === 'linked') {
       if (this.isHost) {
         const w = this.welcome[e.id]; delete this.welcome[e.id]; if (!w) return;
         let p = this.peers.find(q => q.pid === w.pid); const back = !!p;
-        if (!p) this.peers.push(p = this.peer(w.pid, w.name)); this.up(p, e.id); this.state = 'linked'; this.on.linked(p, back);
+        if (!p) this.peers.push(p = this.peer(w.pid, w.name)); else if (p.run !== w.run) Object.assign(p, this.peer(w.pid, w.name)); // its game was restarted: count from the start again
+        p.run = w.run; this.auto = false; const G = this.pals.guests, g = G[w.pid] || { pass: Net.secret(12) }; delete G[w.pid]; G[w.pid] = { ...g, name: w.name }; this.pals.role = 'host'; // the newest last
+        this.up(p, e.id); this.state = 'linked'; this.on.linked(p, back);
       } else {
         let p = this.peers[0]; const back = !!p, h = this.found.find(q => q.pid === this.hostPid) || {}; clearTimeout(this.giveUp); clearTimeout(this.again);
-        if (!p) this.peers.push(p = this.peer(this.hostPid, h.name)); this.up(p, e.id); this.state = 'linked'; this.trouble = null; this.on.linked(p, back);
+        if (!p) this.peers.push(p = this.peer(this.hostPid, h.name || this.pals.name)); this.auto = false; this.up(p, e.id); this.state = 'linked'; this.trouble = null; this.on.linked(p, back);
       }
       this.on.change();
     } else if (e.e === 'lost') {
       const p = this.peers.find(q => q.id === e.id) || (e.id === undefined ? this.peers[0] : null); if (p) this.down(p);
       this.asks = this.asks.filter(q => q.id !== e.id); this.on.change();
     } else if (e.e === 'msg') { const p = this.peers.find(q => q.id === e.id) || this.peers[0]; let m; try { m = JSON.parse(e.d); } catch (x) { return; } if (p) this.receive(p, m); }
-    else if (e.e === 'refused') { if (this.state === 'lost') this.retry(1500); else if (!this.isHost) this.fail('refused'); }
-    else if (e.e === 'error') { if (this.state === 'lost' || (this.isHost && this.peers.length)) this.retry(2500); else { this.trouble = e.why || 'other'; if (this.state === 'asking') this.state = 'looking'; this.on.change(); } }
+    else if (e.e === 'refused') { if (this.isHost) delete this.welcome[e.id]; if (this.state === 'lost') this.retry(1500); else if (!this.isHost) this.fail('refused'); }
+    else if (e.e === 'error') {
+      const ours = ['bluetooth', 'permission', 'location', 'play'].includes(e.why); // Android asked the player something: don't ask again and again
+      if (this.state === 'lost' || (this.isHost && this.peers.length)) this.retry(ours ? 9000 : 2500);
+      else if (this.auto && ours) { this.rest(); this.pals.mute = true; this.on.mute(e.why); }
+      else if (this.auto) this.isHost ? this.retry(10000) : this.fail('other');
+      else { this.trouble = e.why || 'other'; if (this.state === 'asking') this.state = 'looking'; this.on.change(); } }
   }
 
   peer(pid, name) { return { pid, name, up: false, sent: [], n: 0, got: 0, q: 0, qGot: 0, qAt: 0, echo: 0, times: new Map(), rtt: 90, heard: performance.now() }; }
-  up(p, id) { p.id = id; p.up = true; p.heard = performance.now(); p.times.clear(); p.echo = p.q; this.raw(p, { y: p.got }); }
+  up(p, id) { p.id = id; p.up = true; p.away = false; p.heard = performance.now(); p.times.clear(); p.echo = p.q; this.raw(p, { y: p.got }); }
   down(p) {
     if (!p.up) return; p.up = false; p.lostAt = performance.now();
     if (!this.isHost) { this.state = 'lost'; this.retry(300); } else AndroidLink.host(this.tag(this.me, this.key)); // stay findable for them
     this.on.lost(p);
   }
   // Look for the host again, and start over now and then in case the search got stuck.
-  retry(ms) { clearTimeout(this.again); this.again = setTimeout(() => { if (this.isHost) { if (this.peers.some(p => !p.up)) AndroidLink.host(this.tag(this.me, this.key)); } else if (this.state === 'lost') { AndroidLink.join(); this.retry(20000); } }, ms); }
+  retry(ms) { clearTimeout(this.again); this.again = setTimeout(() => {
+    if (document.hidden) return this.retry(1500);
+    if (this.isHost) { if (this.auto || this.peers.some(p => !p.up)) AndroidLink.host(this.tag(this.me, this.key)); } else if (this.state === 'lost') { AndroidLink.join(); this.retry(20000); } else if (this.auto && this.state === 'looking') { this.found = []; AndroidLink.join(); this.retry(45000); }
+  }, ms); }
 
   raw(p, m) { if (p.up) AndroidLink.send(p.id, JSON.stringify(m)); }
   say(p, m) { const s = { s: ++p.n, m }; if (!p.sent.length) p.owed = performance.now(); p.sent.push(s); this.raw(p, { ...s, a: p.got }); }
@@ -94,7 +120,7 @@ class Net {
     }
     if (m.s !== p.got + 1) { if (m.s > p.got && now - (p.begged || 0) > 300) { p.begged = now; this.raw(p, { y: p.got }); } return; } // a repeat, or a gap: ask again
     p.got = m.s;
-    if (m.m.t === 'bye') { this.peers = this.peers.filter(q => q !== p); if (!this.isHost) this.quiet(), AndroidLink.stop(); this.on.gone(p, !!m.m.kick); this.on.change(); return; }
+    if (m.m.t === 'bye') { this.peers = this.peers.filter(q => q !== p); if (!this.isHost) this.quiet(), AndroidLink.stop(); else if (!this.peers.length) this.state = 'hosting'; this.on.gone(p, !!m.m.kick); this.on.change(); return; }
     this.on.message(p, m.m);
   }
 

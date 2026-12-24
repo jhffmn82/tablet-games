@@ -17,7 +17,7 @@ if (parent !== window && /[?&]pad=/.test(location.search)) {
   heard('chip', (t, k) => k && Snd.tell('chip', k)); heard('paint', () => Snd.tell('paint')); heard('fit', (t, i, g) => g && Snd.tell('fit'));
   const go = UI.go; UI.go = function (to, data) { const was = UI.screen, r = go.call(this, to, data); if (to !== was) { if (to === 'title') setTimeout(() => Snd.tell('title'), 60); if (to === 'garage') Snd.tell('garage'); } return r; };
   const wake = () => Snd.wake(); for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchend']) window.addEventListener(e, wake, { capture: true, passive: true });
-  document.addEventListener('visibilitychange', () => { Snd.hush(document.hidden); if (document.hidden) { App.pause(); App.store(); } App.was = 0; });
+  document.addEventListener('visibilitychange', () => { Snd.hush(document.hidden); if (document.hidden) { App.pause(); App.store(); if (App.net.auto) App.net.rest(); } else { App.again(); if (App.hint) { App.hint = false; UIX.toast('TAP TOGETHER TO LINK'); } } App.was = 0; });
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); App.store(); setTimeout(() => location.reload(), 500); });
   for (const e of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(e, q => q.preventDefault());
   window.__back = () => !!(UI.back && UI.back());
