@@ -1,0 +1,237 @@
+// A small WebGL2 renderer: one sun with real shadows, soft sky light, fog, and everything drawn in batches.
+//
+//   const eng = new Engine(canvas);
+//   const mesh = eng.mesh(shape);                    // once
+//   eng.begin(camera, env);                          // every frame
+//   eng.draw(mesh, matrix, { paint: [r, g, b] });    // any number of times
+//   eng.end();
+//
+// camera: { eye, at, up: [0, 0, 1], fov: radians, near, far }
+// env:    { sun: [x, y, z] towards the sun, sunColor, sky, ground, fog, fogNear, fogFar, shadow: 0..1 how dark }
+// Shaders of your own (terrain): eng.program(vs, fs) with GLSL.common / GLSL.light, drawn through eng.custom(fn).
+
+const GLSL = {
+  common: `#version 300 es
+precision highp float; precision highp sampler2DShadow;
+uniform mat4 uVP, uShadowVP; uniform vec3 uEye, uSun, uSunColor, uSky, uGround, uFog; uniform vec4 uFogRange; // near, far, shadow strength, time
+`,
+  // vec3 lit(base, normal, world position, gloss, glow): base in screen colour, result ready to write out.
+  light: `
+uniform sampler2DShadow uShadow;
+// The dragon: far too big and too high to see, but its shadow falls on everything. uBeast is its outline from above.
+uniform sampler2D uBeast; uniform vec4 uBeastAt, uBeastHow; // where and which way (cos, sin); 1 / half length, how dark, wing spread, sway
+float beast(vec3 w) {
+  if (uBeastHow.y <= 0.) return 0.;
+  vec2 d = w.xy - uBeastAt.xy, q = vec2(dot(d, uBeastAt.zw), d.y * uBeastAt.z - d.x * uBeastAt.w) * uBeastHow.x;
+  if (max(abs(q.x), abs(q.y)) > 1.2) return 0.;
+  q.y -= sin(q.x * 3.6 + uBeastHow.w) * .07 * smoothstep(.15, 1., abs(q.x)); float a = abs(q.y); a = a < .1 ? a : .1 + (a - .1) / uBeastHow.z;
+  return textureLod(uBeast, vec2(q.x * .5 + .5, a), 0.).r * uBeastHow.y;
+}
+float shade(vec3 w, vec3 n) {
+  vec4 p = uShadowVP * vec4(w + n * .06, 1.); vec3 s = p.xyz * .5 + .5; s.z -= .0012;
+  vec2 e = smoothstep(vec2(1.), vec2(.9), abs(p.xy)); float edge = e.x * e.y;
+  vec2 t = vec2(.75) / vec2(textureSize(uShadow, 0));
+  float v = texture(uShadow, s + vec3(t.x, t.y, 0)) + texture(uShadow, s + vec3(-t.x, t.y, 0)) + texture(uShadow, s + vec3(t.x, -t.y, 0)) + texture(uShadow, s + vec3(-t.x, -t.y, 0));
+  return mix(1. - (1. - v * .25) * edge * uFogRange.z, -.14, beast(w));
+}
+vec3 fogged(vec3 c, vec3 w) { float d = distance(w, uEye); return mix(c, uFog, smoothstep(uFogRange.x, uFogRange.y, d)); }
+vec3 lit(vec3 base, vec3 n, vec3 w, float gloss, float glow) {
+  vec3 b = base * base, v = normalize(uEye - w);
+  float d = max(dot(n, uSun), 0.) * shade(w, n);
+  vec3 c = b * (uSunColor * d + mix(uGround, uSky, n.z * .5 + .5));
+  float h = max(dot(n, normalize(uSun + v)), 0.);
+  c += uSunColor * gloss * d * (pow(h, 48.) * .9 + pow(h, 8.) * .12);
+  c += uSky * gloss * .35 * pow(1. - max(dot(n, v), 0.), 3.);
+  c = mix(c, b * 1.6 + .02, glow);
+  return fogged(sqrt(c), w);
+}`,
+};
+
+class Engine {
+  constructor(canvas, o = {}) {
+    const gl = canvas.getContext('webgl2', { antialias: o.antialias !== false, alpha: false, powerPreference: 'high-performance', desynchronized: false });
+    if (!gl) throw new Error('This browser has no WebGL 2');
+    this.canvas = canvas; this.gl = gl; this.scale = o.scale || 1; this.time = 0;
+    this.lit = this.program(`
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNorm; layout(location=2) in vec4 aCol; layout(location=3) in vec4 aMat;
+layout(location=4) in vec4 iX; layout(location=5) in vec4 iY; layout(location=6) in vec4 iZ; layout(location=7) in vec4 iPaint; layout(location=8) in vec4 iFx;
+out vec3 vW, vN, vC; out vec4 vM; out vec4 vFx;
+void main() {
+  vec4 p = vec4(aPos, 1.); vec3 w = vec3(dot(iX, p), dot(iY, p), dot(iZ, p));
+  // The inverse-transpose for a squashed truck: the cross products of the rows.
+  mat3 c = mat3(cross(iY.xyz, iZ.xyz), cross(iZ.xyz, iX.xyz), cross(iX.xyz, iY.xyz));
+  vN = vec3(dot(c[0], aNorm), dot(c[1], aNorm), dot(c[2], aNorm)); vW = w; vM = aMat; vFx = iFx;
+  vC = mix(aCol.rgb, aCol.rgb * iPaint.rgb, aMat.z);
+  gl_Position = uVP * vec4(w, 1.);
+}`, `
+in vec3 vW, vN, vC; in vec4 vM; in vec4 vFx; out vec4 o; // vFx: tint rgb (screen colour) and how much, alpha in uAlpha
+uniform float uAlpha;
+void main() {
+  vec3 n = normalize(vN); vec3 base = mix(vC, vFx.rgb, clamp(vFx.a, 0., 1.));
+  vec3 c = lit(base, n, vW, vM.x, max(vM.y, clamp(vFx.a - 1., 0., 1.)));
+  o = vec4(c, uAlpha);
+}`);
+    this.depth = this.program(`
+layout(location=0) in vec3 aPos; layout(location=4) in vec4 iX; layout(location=5) in vec4 iY; layout(location=6) in vec4 iZ;
+void main() { vec4 p = vec4(aPos, 1.); gl_Position = uShadowVP * vec4(dot(iX, p), dot(iY, p), dot(iZ, p), 1.); }`, `void main() {}`);
+    this.batches = new Set(); this.customs = [];
+    this.setShadow(o.shadow === undefined ? 2048 : o.shadow); this.drawBeast();
+    gl.enable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST);
+  }
+
+  // Shadow map size: 2048, 1024, or 0 for none.
+  setShadow(size) {
+    const gl = this.gl;
+    if (this.shadowTex) { gl.deleteTexture(this.shadowTex); gl.deleteFramebuffer(this.shadowFb); }
+    this.shadowSize = size;
+    const t = this.shadowTex = gl.createTexture(), s = size || 1;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT16, s, s);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    this.shadowFb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0);
+    gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // Both shaders get GLSL.common in front; the fragment shader also gets GLSL.light.
+  program(vs, fs) {
+    const gl = this.gl, p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, GLSL.common + vs], [gl.FRAGMENT_SHADER, GLSL.common + GLSL.light + fs]]) {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + '\n' + src.split('\n').map((l, i) => `${i + 1} ${l}`).join('\n'));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {};
+    for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const a = gl.getActiveUniform(p, i), n = a.name.replace('[0]', ''); u[n] = gl.getUniformLocation(p, a.name); }
+    return { p, u };
+  }
+
+  // A Shape (or anything with pack()) on the GPU. alpha below 1: see-through, drawn after everything solid.
+  // cast: false keeps it out of the shadow map.
+  mesh(shape, o = {}) {
+    const gl = this.gl, d = shape.pack(), vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, d.verts, gl.STATIC_DRAW);
+    const attr = (l, n, type, norm, off) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, type, norm, 24, off); };
+    attr(0, 3, gl.FLOAT, false, 0); attr(1, 3, gl.BYTE, true, 12); attr(2, 4, gl.UNSIGNED_BYTE, true, 16); attr(3, 4, gl.UNSIGNED_BYTE, true, 20);
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, d.index, gl.STATIC_DRAW);
+    const inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+    for (let k = 0; k < 5; k++) { gl.enableVertexAttribArray(4 + k); gl.vertexAttribPointer(4 + k, 4, gl.FLOAT, false, 80, k * 16); gl.vertexAttribDivisor(4 + k, 1); }
+    gl.bindVertexArray(null);
+    return { vao, vb, ib, inst, n: d.index.length, type: d.index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, radius: d.radius, lo: d.lo, hi: d.hi, alpha: o.alpha === undefined ? 1 : o.alpha, cast: o.cast !== false && (o.alpha === undefined || o.alpha === 1), data: new Float32Array(20 * 4), count: 0, room: 0 };
+  }
+  free(m) { const gl = this.gl; this.batches.delete(m); gl.deleteVertexArray(m.vao); for (const b of [m.vb, m.ib, m.inst]) gl.deleteBuffer(b); }
+
+  // A repeating picture for your own shaders. source: canvas, or an image from a data: address (file:// pictures taint WebGL).
+  texture(source, o = {}) {
+    const gl = this.gl, t = gl.createTexture(), wrapMode = o.clamp ? gl.CLAMP_TO_EDGE : gl.REPEAT;
+    gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, !!o.flip); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (source.data) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, source.width, source.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, source.data);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapMode); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapMode);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    if (o.mip === false) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    else { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
+    return t;
+  }
+
+  // Match the canvas to its size on the page. scale below 1 trades sharpness for speed.
+  resize(dpr = window.devicePixelRatio || 1) {
+    const c = this.canvas, w = Math.max(2, Math.round(c.clientWidth * dpr * this.scale)), h = Math.max(2, Math.round(c.clientHeight * dpr * this.scale));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  }
+
+  begin(cam, env) {
+    this.cam = cam; this.env = env;
+    const w = this.canvas.width, h = this.canvas.height;
+    this.view = M4.look(cam.eye, cam.at, cam.up || [0, 0, 1]);
+    this.vp = M4.mul(M4.persp(cam.fov || .7, w / h, cam.near || 1, cam.far || 400), this.view);
+    // The shadow map follows what the camera looks at, moving in whole texels so edges don't crawl.
+    const size = cam.shadowSize || 90, sun = V3.norm(env.sun), up = Math.abs(sun[2]) > .95 ? [0, 1, 0] : [0, 0, 1];
+    const lv = M4.look(V3.mul(sun, 80), [0, 0, 0], up), c = M4.apply(lv, cam.shadowAt || cam.at), step = size / (this.shadowSize || 1);
+    const snap = M4.move(-Math.round(c[0] / step) * step, -Math.round(c[1] / step) * step, -c[2] - 80);
+    this.shadowVP = M4.chain(M4.ortho(size, size, 10, 150), snap, lv);
+    this.sun = sun;
+  }
+
+  // o.paint: the truck's colour; o.tint [r, g, b, amount]: wash the whole thing with a colour (amount 1..2 also glows).
+  draw(mesh, m, o) {
+    if (mesh.count === mesh.room) { mesh.room = Math.max(4, mesh.room * 2); const d = new Float32Array(20 * mesh.room); d.set(mesh.data.subarray(0, Math.min(mesh.data.length, d.length))); mesh.data = d; }
+    const d = mesh.data, k = mesh.count++ * 20, p = o && o.paint, t = o && o.tint;
+    d[k] = m[0]; d[k + 1] = m[4]; d[k + 2] = m[8]; d[k + 3] = m[12]; d[k + 4] = m[1]; d[k + 5] = m[5]; d[k + 6] = m[9]; d[k + 7] = m[13]; d[k + 8] = m[2]; d[k + 9] = m[6]; d[k + 10] = m[10]; d[k + 11] = m[14];
+    if (p) { d[k + 12] = p[0]; d[k + 13] = p[1]; d[k + 14] = p[2]; } else d[k + 12] = d[k + 13] = d[k + 14] = 1;
+    d[k + 15] = 1;
+    if (t) { d[k + 16] = t[0]; d[k + 17] = t[1]; d[k + 18] = t[2]; d[k + 19] = t[3]; } else d[k + 16] = d[k + 17] = d[k + 18] = d[k + 19] = 0;
+    this.batches.add(mesh);
+  }
+
+  // fn(pass) with pass 'shadow' | 'solid' | 'glass': draw with your own program. Call eng.use(program) first.
+  custom(fn) { this.customs.push(fn); }
+
+  use(prog) {
+    const gl = this.gl, u = prog.u, e = this.env, v3 = (n, v) => u[n] && gl.uniform3fv(u[n], v);
+    gl.useProgram(prog.p);
+    if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, this.vp);
+    if (u.uShadowVP) gl.uniformMatrix4fv(u.uShadowVP, false, this.shadowVP);
+    v3('uEye', this.cam.eye); v3('uSun', this.sun); v3('uSunColor', e.sunColor || [1, 1, 1]); v3('uSky', e.sky || [.4, .5, .6]); v3('uGround', e.ground || [.2, .2, .2]); v3('uFog', e.fog || [.6, .7, .8]);
+    if (u.uFogRange) gl.uniform4f(u.uFogRange, e.fogNear || 80, e.fogFar || 200, this.shadowSize ? (e.shadow === undefined ? .8 : e.shadow) : 0, this.time);
+    if (u.uShadow) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.uniform1i(u.uShadow, 7); gl.activeTexture(gl.TEXTURE0); }
+    if (u.uBeast) { const b = this.beast; gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.beastTex || this.drawBeast()); gl.uniform1i(u.uBeast, 6); gl.activeTexture(gl.TEXTURE0); gl.uniform4f(u.uBeastAt, b ? b.x : 0, b ? b.y : 0, b ? Math.cos(b.h) : 1, b ? Math.sin(b.h) : 0); gl.uniform4f(u.uBeastHow, 1 / (b ? b.half : 1), b ? b.dark : 0, b ? b.spread : 1, b ? b.sway : 0); }
+  }
+
+  // The dragon's outline: nose at the right, one half only (the other is its mirror). Set eng.beast = { x, y, h, half, dark, spread, sway } to show it.
+  drawBeast() {
+    const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d', { willReadFrequently: true }); c.fillStyle = '#000'; c.fillRect(0, 0, S, S); c.fillStyle = '#fff'; c.filter = 'blur(3px)';
+    const X = x => (x * .5 + .5) * S, Y = y => y * S, path = p => { c.beginPath(); p.forEach(q => q.length === 2 ? c.lineTo(X(q[0]), Y(q[1])) : c.quadraticCurveTo(X(q[0]), Y(q[1]), X(q[2]), Y(q[3]))); c.closePath(); c.fill(); };
+    path([[.97, -.02], [.96, .03], [.88, .045], [.83, .075], [.74, .15], [.755, .085], [.7, .06], [.62, .035], [.5, .042], [.4, .07], [.25, .105, .05, .1], [-.12, .085, -.3, .05], [-.55, .025, -.8, .012], [-.84, .05], [-.88, .085], [-.99, 0], [-.99, -.02]]); // head with swept horns, neck, body, tail with its spade
+    path([[.36, .04], [.42, .2, .56, .42], [.62, .43], [.56, .47], [.46, .7, .1, .97], [.14, .8, -.06, .74], [.08, .62, -.2, .52], [.0, .42, -.26, .27], [-.06, .22, -.16, .04]]); // wing: claw at the wrist, three scallops behind
+    path([[-.1, .06], [-.2, .15], [-.31, .17], [-.25, .13], [-.33, .12], [-.24, .08], [-.22, .04]]); // hind foot
+    const gl = this.gl, t = this.beastTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t;
+  }
+
+  run(meshes, prog) {
+    const gl = this.gl;
+    for (const m of meshes) {
+      if (prog.u.uAlpha) gl.uniform1f(prog.u.uAlpha, m.alpha);
+      gl.bindVertexArray(m.vao); gl.drawElementsInstanced(gl.TRIANGLES, m.n, m.type, 0, m.count);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  end() {
+    const gl = this.gl, all = [...this.batches];
+    for (const m of all) { gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, m.data.subarray(0, m.count * 20), gl.DYNAMIC_DRAW); }
+    gl.disable(gl.BLEND); gl.depthMask(true);
+    if (this.shadowSize) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFb); gl.viewport(0, 0, this.shadowSize, this.shadowSize); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4);
+      this.use(this.depth); this.run(all.filter(m => m.cast), this.depth);
+      for (const f of this.customs) f('shadow');
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    const f = this.env.fog || [.6, .7, .8]; gl.clearColor(f[0], f[1], f[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    this.use(this.lit); this.run(all.filter(m => m.alpha === 1), this.lit);
+    for (const c of this.customs) c('solid');
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    const glass = all.filter(m => m.alpha < 1);
+    if (glass.length) { this.use(this.lit); this.run(glass, this.lit); }
+    for (const c of this.customs) c('glass');
+    gl.disable(gl.BLEND); gl.depthMask(true);
+    for (const m of all) m.count = 0;
+    this.batches.clear(); this.customs.length = 0;
+  }
+
+  // World point to page pixels, for labels: [x, y], or null behind the camera.
+  toScreen(p) {
+    const q = M4.apply(this.vp, p);
+    return q[3] <= 0 ? null : [(q[0] / q[3] * .5 + .5) * this.canvas.clientWidth, (.5 - q[1] / q[3] * .5) * this.canvas.clientHeight];
+  }
+}

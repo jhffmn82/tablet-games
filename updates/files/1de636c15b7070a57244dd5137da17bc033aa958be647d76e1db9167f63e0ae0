@@ -1,0 +1,108 @@
+// What the ringside announcer can say, by moment. audio.js brings this file in and picks a line; every line is one recording
+// (snd-voice-*.js, same names and order). Add a line at the END of its list, then run the recording tool again.
+// Rules: short and wild. Six words or so. Fine for a 7-year-old, nobody's real name, no real announcer's catchphrases.
+Sound.LINES = {
+  // --- the countdown and the basics
+  three: ['THREE!'], two: ['TWO!'], one: ['ONE!'], go: ['GO GO GO!'],
+  welcome: ['Welcome to RUMBLE TRUCKS!', 'RUMBLE! TRUUUCKS!', 'Wakey wakey! RUMBLE TRUCKS!'],
+  start: ['And they are OFF!', 'Mud! Metal! MAYHEM!', 'Smash time!', 'Chaos! I LOVE chaos!', 'Run, you big potatoes!', 'Hold on to your underpants!'],
+  grid: ['Rev it! REV IT!', 'I can smell the bumpers!', 'Buckle up, buttercup!', 'My tummy is rumbling!', 'Louder! LOUDER!'],
+  // --- where you are
+  lead: ['NEW LEADER!', 'Number ONE, baby!', 'Eat my dust bunnies!', 'Bye-bye, slowpokes!', 'King of the road!', 'Zoom! Top dog!', 'Smell ya later!', 'Who is the boss? YOU!'],
+  lost: ['Hey! Give it back!', 'You got ROBBED!', 'Get back there!', 'Oh, FIDDLESTICKS!', 'Thief! TRUCK THIEF!'],
+  up: ['Passed ya!', 'Beep beep, turtle!', 'See ya, slowpoke!', 'Outta my way!', 'Zoop! Right by!', 'Later, potato!', 'Excuse YOU!'],
+  second: ['So close! SO CLOSE!', 'Second! Bite his bumper!'],
+  last: ['Last? LAST?!', 'Grandma is faster!', 'Are you parked?', 'Wake UP, sleepy truck!', 'Snails are passing you!'],
+  comeback: ['COMEBACK! COMEBACK!', 'Zero to HERO!', 'From dirt to GLORY!'],
+  lap: ['Again! AGAIN!', 'I am so dizzy!', 'Another lap! Wahoo!'],
+  final: ['FINAL LAP!', 'Final lap! FLOOR IT!', 'Last lap! GO BANANAS!', 'Final lap! No potty breaks!'],
+  neck: ['Bumper to bumper!', 'Too close! TOO CLOSE!', 'Kiss! Kiss! Kiss!'],
+  wrong: ['WRONG WAY!', 'Other way, noodle!', 'Where are you GOING?', 'Turn around, silly goose!'],
+  crane: ['Up you go, big baby!', 'Truck delivery!', 'Wheee! Do it again!'],
+  // --- finishing
+  p1: ['FIRST PLACE! YEAAAH!', 'Winner winner, TRUCKER DINNER!', 'CHAMPION! WOOOO!', 'YOU WIN! Kiss the truck!', 'Number one! Do the wiggle!'],
+  p2: ['SECOND PLACE! So close!', 'Second! Shiny silver!', 'Second place! High five!'],
+  p3: ['THIRD PLACE! Yahoo!', 'Third! I will TAKE it!', 'Bronze! Like my tan!'],
+  p4: ['Blame the squirrel!', 'Next time: MORE smashing!', 'We need a bigger truck!', 'Oopsie daisy!'],
+  // --- you got somebody
+  hit: ["OOOH! That's GOTTA HURT!", 'Right in the BUMPER!', 'BAM! Night night!', 'Right in the TOOTSIES!', 'Oh, my BUTT!', 'That left a DENT!', 'BONK! Hahaha!', 'Somebody call his MOMMY!', 'Kapow! Right in the kisser!', 'Down goes the TRUCK!', 'Ouchie wowchie!', 'Right in the TAILPIPE!', 'Do it AGAIN!', 'Boom goes the bumper!', 'He is seeing BIRDIES!', 'Smack! What a WHOPPER!', 'Whoopsie! HAHAHA!', 'Did you hear that CRUNCH?', 'His headlights fell OUT!', 'Right in the lunchbox!', 'That was RUDE! I love it!', 'Sit DOWN, sir!'],
+  double: ['DOUBLE BONK!', 'Two for one!', 'Bonk! BONK!'],
+  triple: ['TRIPLE HIT!', 'Bonk! Bonk! BONK!', 'Hat trick! Hold my HAT!'],
+  rampage: ['RAMPAGE!', 'Somebody STOP this truck!', 'Total! Truck! TROUBLE!', 'He has gone BONKERS!'],
+  revenge: ['REVENGE! Sweet, stinky revenge!', 'Payback, baby!', 'Told ya so!'],
+  'hit-tomato': ['SPLAT! Hold the lettuce!', 'Ketchup FACE!', 'He got SAUCED!', 'Pass the spaghetti!'],
+  'hit-popcorn': ['Extra BUTTER!', 'Popcorn up the NOSE!', 'Pop pop POW!'],
+  'hit-snowball': ['TRUCK-SICLE!', 'Frozen BUTT!', 'Chill OUT, buddy!'],
+  'hit-gloves': ['Knuckle SANDWICH!', 'POW! Right in the door!', 'Knock knock! FIST!', 'Down for his NAP!'],
+  'hit-jack': ['BOING! Bye-bye!', 'Up, up, and OUCH!', 'Say hi to the BIRDS!'],
+  'hit-rocket': ['KABOOM!', 'Boom! Toasty BUNS!', 'Fire in the PANTS!'],
+  'hit-zap': ['ZAP! Crispy critter!', 'Extra CRISPY!', 'Hello, crazy HAIR!', 'Bzzzt! Bacon!'],
+  'hit-melon': ['MELON HEAD!', 'SPLOOSH! Fruit salad!', 'Seeds in my TEETH!'],
+  'hit-oil': ['Slippy! SLIDEY!', 'Wheee! SPLAT!', 'He is a BALLERINA!'],
+  'hit-tacks': ['Pssst! FLAT!', 'Tacks in the TUSHY!', 'Toot toot! Flat tire!'],
+  'hit-gum': ['STICKY! ICKY!', 'Bubble TROUBLE!', 'Somebody CHEWED that!'],
+  'hit-bale': ['HAY! Watch it!', 'Moo! That was LUNCH!', 'Straw in his UNDIES!'],
+  'hit-hook': ['GOTCHA!', 'Get over here, FISHY!', 'Hook, line, and STINKER!'],
+  'hit-shrink': ['TEENY TINY!', 'Aww! Itty bitty TRUCK!', 'Squeak squeak! HAHA!'],
+  'hit-freeze': ['BRAIN FREEZE!', 'Brrr! Chilly BUNS!', 'Sprinkles in his PANTS!'],
+  'hit-chomp': ['CHOMP! Yum yum!', 'He ATE him!', 'Tastes like CHICKEN!', 'Nom nom nom! BURP!'],
+  'hit-stop': ['STOP! Potty break!', 'Red light! GOTCHA!', 'Freeze, mister!'],
+  'hit-stomp': ['STOMP! From the TOP ROPE!', 'Royal BUTT DROP!', 'The king sat on him!'],
+  'hit-squash': ['PANCAKE! Get the syrup!', 'SQUISH! Like a BUG!', 'Flat as a FLAPJACK!', 'He is a PIZZA now!'],
+  'hit-ram': ['CRUNCH!', 'BODY SLAM!', 'Bumper BUTT!', 'Move it, MEATBALL!'],
+  // --- somebody got you
+  ouch: ['Oof! Right in the BUNS!', 'OW! My everything!', 'Hey! Who threw THAT?', 'Owie, owie, OWIE!', 'I want my MOMMY!', 'My eyebrows fell off!', 'That tickled! NOT!', 'Get him! GET HIM!', 'Ow! Right in the pickle!', 'You gonna TAKE that?', 'Kiss it better!', 'My wig! MY WIG!'],
+  'ouch-tomato': ['You are a PIZZA!', 'Ewww! Tomato BOOGERS!'], 'ouch-snowball': ['You are a SNOWMAN!', 'My nose is an ICICLE!'], 'ouch-gum': ['Stuck! STUCK! Yuck!'], 'ouch-squash': ['You are a PANCAKE!', 'Hello from down HERE!'], 'ouch-shrink': ['You are a BABY truck!', 'Hello! I am TINY!'], 'ouch-jack': ['I can see my HOUSE!'], 'ouch-zap': ['My hair is on SIDEWAYS!'], 'ouch-chomp': ['Hey! He BIT us!'], 'ouch-tacks': ['Flippy floppy FLAT!'], 'ouch-oil': ['Wheee! I feel SICK!'],
+  // --- wrecks
+  wreck: ['WRECKED!', 'Down for the COUNT!', 'Kaput! TOAST!', 'He is a PUZZLE now!', 'Clean up, aisle FIVE!', 'It is raining BUTT bolts!', 'Smashed POTATOES!', 'Bye-bye, WHEELS!', 'Crash! Bang! TOOT!', 'One, two, three, OUT!'],
+  wrecked: ['We lost the WHEELS!', 'My PANTS fell off!', 'I need more TAPE!', 'Humpty DUMPTY!', 'Has anyone seen my DOOR?'],
+  rebuilt: ['I LIVE!', 'Good as NEW! Kinda!', 'Tape! Glue! GO!', 'He is ALIVE!', 'Found my pants!'],
+  // --- keeping safe
+  block: ['BLOCKED!', 'NICE block!', 'Nope! NOPE! NOPE!', 'Return to SENDER!', 'Denied, stinky!'],
+  popped: ['Bubble BUTT saves the day!', 'Pop! Missed me!'], swat: ['What a WHACK!', 'Bad ball! BAD BALL!'],
+  // --- using things
+  'use-nitro': ['NITRO! Wahoo!', 'Fire BURPS!', 'Hot sauce GO!'], 'use-jet': ['JET! My WIG!', 'I believe I can FLYYY!'], 'use-mega': ['BIG! BIGGER! BIGGEST!', 'Fee! Fi! Fo! TRUCK!', 'He ate his BROCCOLI!'], 'use-dome': ['Nah nah! Cannot touch ME!'], 'use-iron': ['CAN OF WHOOPS!', 'Clang clang! MOVE!'], 'use-smoke': ['Pee-YEW! Who tooted?', 'STINKY! STINKY! STINKY!', 'It was the DOG!', 'Silent but DEADLY!'], 'use-wash': ['Scrub that BUTT!', 'Rub-a-dub TRUCK!'], 'use-repair': ['Fix it, robot! FIX IT!'], 'use-decoy': ['Two of them? TWO?!', 'Fooled ya, noodle!'], 'use-tennis': ['Tennis, ANYONE?'], 'use-hover': ['Look, Ma! No WHEELS!'], 'use-claws': ['Itchy? SCRATCHY!'], 'use-spring': ['BOINGY BOINGY!'], 'use-magnet': ['Come to PAPA!'], 'use-hook': ['Here, fishy FISHY!'], 'use-melon': ['INCOMING! FRUIT!'], 'use-rocket': ['ROCKETS! RUN!'], 'use-bales': ['No parking! HAHA!'], 'use-shrink': ['Itsy bitsy TIME!'], 'use-mirror': ['Ooh, hello HANDSOME!'],
+  // --- specials
+  'use-wind': ['Grandpa woke UP!', 'Coughy, coughy, ZOOM!'], 'use-hop': ['Hoppity HOP!', 'Bug on the LOOSE!'], 'use-freeze': ['ICE CREAM ATTACK!'], 'use-chomp': ['He is HANGRY!'], 'use-stop': ['Hold it! HOLD IT!'], 'use-stomp': ['Look OUT below!'],
+  // --- the wild crates and the rivals' specials
+  'use-ride': ['Ride it, COWBOY!', 'Yee-HAW! Hot SEAT!'], 'use-thunder': ['THUNDER TOOTS!', 'KRAKOOM! Sorry, everybody!'], 'use-tiny': ['Everybody TINY!', 'Ant trucks! ANT TRUCKS!'], 'use-piano': ['Heads up! PIANO!', 'Who ordered a PIANO?', 'Heads up! Piano!'], 'use-meteors': ['The sky is FALLING!', 'Hot ROCKS! RUN!'], 'use-ufo': ['ALIENS! Hi, ALIENS!', 'Beep boop! UFO!'], 'use-twister': ['Hold on to your WIG!', 'TWISTER! Cows incoming!', 'Here comes a twister!'], 'use-duck': ['Release the DUCK!', 'QUACK ATTACK!', 'Is that a DUCK?'], 'use-disco': ['DISCO TIME!', 'Shake that BUMPER!', 'Everybody DANCE!'], 'use-charge': ['CHAAARGE!', 'Bonk EVERYBODY!'], 'use-gold': ['GOLDEN BUNS!', 'So shiny! SO RICH!'],
+  'use-honk': ['HONK! My EARS!'], 'use-fort': ['PILLOW FORT! No grown-ups!'], 'use-poof': ['Where did he GO?', 'POOF! Ta-da!'], 'use-grab': ['TENTACLES! EWWW!'], 'use-storm': ['SNOWBALL FIGHT!'], 'use-boom': ['Uh-oh! BADA BOOM!', 'KABOOM! KABOOM! KABOOM!'],
+  'hit-thunder': ['Toasted BUNS!', 'KRAKOOM! Crispy!'], 'hit-piano': ['PLONK! Nice TUNE!', 'He is FLAT! B FLAT!'], 'hit-meteor': ['Space ROCK! OUCH!', 'KABLAM! Hot potato!'], 'hit-ufo': ['Bye! Write to us!', 'Aliens took his PANTS!', "They've been abducted!"], 'hit-twister': ['Round and round! BLEH!', 'He is so DIZZY!'], 'hit-duck': ['QUACKED him!', 'Beaten by a DUCK!'], 'hit-disco': ['He cannot stop DANCING!', 'Boogie, BUMPER BUTT!'], 'hit-ride': ['Special DELIVERY!', 'Cowboy KABOOM!'], 'hit-tnt': ['TNT! Tushies Nearly Toasted!', 'Who left THAT there?'], 'hit-honk': ['Honked into NEXT WEEK!'], 'hit-grab': ['Tickle ATTACK!'], 'hit-boom': ['BADA BOOM! HAHA!'],
+  'ouch-thunder': ['My hair is SMOKING!'], 'ouch-piano': ['I have piano TEETH!', 'Do! Re! OW!'], 'ouch-meteor': ['A rock! From SPACE!'], 'ouch-ufo': ['Put me DOWN, aliens!'], 'ouch-twister': ['I am gonna BARF!'], 'ouch-duck': ['A duck! A DUCK got us!'], 'ouch-disco': ['My feet will not STOP!'], 'ouch-tnt': ['Who put THAT there?'], 'ouch-honk': ['My EARS fell off!'], 'ouch-grab': ['Eww! It TICKLES!'], 'ouch-boom': ['My eyebrows! AGAIN!'],
+  // The user's own line, word for word: Snd.say('dragon', 3). The clean one is a spare and is never played.
+  dragon: ['DID HE JUST SUMMON A GOD DAMN DRAGON!'], 'dragon-clean': ['DID HE JUST SUMMON A GOSH DARN DRAGON!'],
+  'hit-dragon': ["He's on FIRE!", 'Hot, hot, HOT!', 'Extra crispy TRUCK!', 'Marshmallows, ANYONE?'], 'ouch-dragon': ['Hot, hot, HOT!', 'My BUNS are burning!', 'Stop, drop, and ROLL!'],
+  'hit-burn': ['Hot BUNS!', 'Toasty TUSHY!'], 'hit-spin': ['Round and ROUND!', 'He is so DIZZY now!'], 'hit-pop': ['WHEEE! Bye!'], 'hit-fling': ['Yeet! YEEEET!'], 'hit-bump': ['BONK!'], 'ouch-burn': ['Ooh! Hot SEAT!'], 'ouch-fling': ['I am a BIRDIE!'], 'ouch-spin': ['Too much SPINNY!'],
+  // --- pick-ups and flying
+  crate: ['Ooh! PRESENTS!', 'Gimme gimme GIMME!', 'Is it a PUPPY?'], 'got-battery': ['ZOOMIES!'], 'got-wrench': ['Boo-boo all BETTER!'], 'got-coins': ['MONEY SHOWER!', 'Pizza for EVERYBODY!'], coins: ['Cha-ching! CHA-CHING!', 'I am RICH! RICH!'],
+  air: ['BIG AIR!', 'Flying POTATO!', 'WHEEEEEE!', 'Chickens cannot do THAT!', 'Look, a TRUCK bird!', 'I dropped my SANDWICH!'], thud: ['My BUTT bones!', 'SPLAT! Ta-da!', 'Kaboom! Nailed it!'],
+  chat: ['I love TRUCKS!', 'My mustache is TINGLING!', 'Who took my SANDWICH?', 'I am wearing TWO hats!', 'Is that a CHICKEN?', 'BANANAS! Totally BANANAS!', 'I just tooted! Sorry!', 'I swallowed a BUG!', 'Do the wiggle! WIGGLE WIGGLE!', 'I spilled my lemonade!', 'Woo! I need a potty break!', 'My pants are on BACKWARDS!'],
+  // --- battle and teams
+  battle: ['BATTLE TIME!', 'SMASH! BASH! CRASH!', 'Release the BUMPERS!'], minute: ['One minute left! PANIC!'], ten: ['TEN SECONDS! AAAH!'], time: ["TIME'S UP!", 'Ding ding! No more BONKING!'], top: ['TOP BONKER!', 'Boss of the BONK!'],
+  team: ['TEAM UP!', 'Truck BUDDIES!', 'Double TROUBLE!'], together: ['Best buddies! AWW!', 'Hold hands! Hold BUMPERS!'],
+  // --- trucks
+  'truck-rusty': ['RUSTY! Creaky and SNEAKY!', 'RUSTY! He smells like SOCKS!'], 'truck-dunebug': ['DUNE BUG! Bzzz! ZOOM!', 'DUNE BUG! Tiny but SPICY!'], 'truck-scoop': ['BIG SCOOP! Extra SPRINKLES!', 'BIG SCOOP! Lick THIS!'], 'truck-trex': ['T-WRECKS! Tiny arms! BIG TOOTS!', 'T-WRECKS! ROAAAR!'], 'truck-recess': ['RECESS! No HOMEWORK!', 'RECESS! Honk HONK!'], 'truck-king': ['KING CRUSH! Kiss the TIRES!', 'KING CRUSH! Royal PAIN!'],
+  'truck-couch': ['COUCH CRUSHER! Take a SEAT!'], 'truck-goose': ['THE HONKER! HONK HONK!'], 'truck-cow': ['MOO WAGON! MOOOO!'], 'truck-squid': ['FISH TANK! Blub BLUB!'], 'truck-yeti': ['SNOW BEAST! Hairy and SCARY!'], 'truck-boom': ['THE KABOOM! Uh-oh! LIT FUSE!'],
+  // --- the garage
+  garage: ['MONSTER GARAGE!', 'Do not lick the paint!'], buytruck: ['NEW TRUCK! AAAH!', 'It is YOURS! Hug it!', 'BIG keys! BIG TRUCK!'], fit: ['Bolted ON!', 'Ooh! That looks MEAN!', 'Clonk! Beautiful!'], broke: ['No money! Only LINT!', 'Your piggy is HUNGRY!'],
+  buygear: ['NEW TOY! NEW TOY!', 'Ooh! Shiny SHINY!', 'Gimme! I wanna push it!'], max: ['MAXED OUT! WOOOO!', 'Too much POWER! HAHAHA!'],
+  paint: ['Ooh la LA!', 'Fancy PANTS!', 'So PRETTY! So MEAN!'],
+  'part-engine': ['More VROOM!', 'VROOM VROOM, baby!', 'It ate its SPINACH!'], 'part-gears': ['Zero to ZOOM!', 'Fast! Like a scared CAT!', 'Hold my HAT!'], 'part-wheels': ['Big stinky FEET!', 'New SHOES!', 'Sticky like BOOGERS!'], 'part-chassis': ['Truck MUSCLES!', 'So STRONG! Grrr!', 'Carry my GRANDMA!'], 'part-hull': ['Go on! HIT me!', 'Tough as old TOAST!', 'Buns of STEEL!'], 'part-shocks': ['Bouncy BUTT!', 'Boing! BOING!', 'Jiggle JIGGLE!'], 'part-core': ['More ZAP!', 'Batteries! NOM NOM!', 'No more NAPS!'], 'part-horn': ['Extra SPECIAL SAUCE!', 'Ooh! Do the THING!', 'Bigger! LOUDER!'],
+  'chip-start': ['ROCKET START! Bye!'], 'chip-greedy': ['MINE! MINE! MINE!'], 'chip-feather': ['Light as a TOOT!'], 'chip-mudder': ['Mud BATH! Yippee!'], 'chip-lucky': ['Lucky UNDERPANTS!'], 'chip-bully': ['Bumper BONKER!'], 'chip-thrifty': ['Cheap! CHEAP! CHEAP!'], 'chip-medic': ['Band-aids for BUMPERS!'],
+  'gear-tomato': ['TOMATO BLASTER! Splat!'], 'gear-popcorn': ['POPCORN POPPER! Pop pop!'], 'gear-oil': ['OIL CAN! Whoopsie!'], 'gear-tacks': ['TACKS! Mind your TUSHY!'], 'gear-snowball': ['SNOWBALL CANNON! Brrr!'], 'gear-gloves': ['BOXING GLOVES! Bonk bonk!'], 'gear-jack': ['JACK IN THE BOX! BOO!'], 'gear-gum': ['GUM TRAP! Eww! Used!'], 'gear-rocket': ['BOTTLE ROCKETS! KABOOM!'], 'gear-zap': ['ZAP COIL! Do NOT lick it!'], 'gear-melon': ['MELON MORTAR! Fruity!'], 'gear-bales': ['BALE WALL! Hay! HAY!'],
+  'gear-bubble': ['BUBBLE! Blub!'], 'gear-smoke': ['STINK CLOUD! Pffft!'], 'gear-wash': ['CAR WASH! Tickles!'], 'gear-mirror': ['MIRROR SHIELD! Hello, gorgeous!'], 'gear-repair': ['REPAIR BOT! Beep boop!'], 'gear-decoy': ['BALLOON BUDDY! Squeaky!'], 'gear-dome': ['FORCE DOME! Go AWAY!'], 'gear-iron': ['IRON HIDE! Clang!'], 'gear-tennis': ['TENNIS BOT! Whack!'],
+  'gear-nitro': ['NITRO! Rocket TOOTS!'], 'gear-spring': ['SPRINGS! Boingy!'], 'gear-magnet': ['COIN MAGNET! Gimme!'], 'gear-hook': ['GRAPPLE HOOK! Yoink!'], 'gear-claws': ['MONSTER CLAWS! Rawr!'], 'gear-hover': ['HOVER PADS! Floaty!'], 'gear-jet': ['JET ENGINE! Oh BOY!'], 'gear-mega': ['MEGA SIZE! With FRIES!'], 'gear-shrink': ['SHRINK RAY! Eep!'],
+  // --- places
+  dust: ['THE DUST BOWL CUP!'], frost: ['THE FROSTBITE CUP!'], melt: ['THE MELTDOWN CUP!'], pit: ['THE DUST PIT! Achoo!'], rink: ['THE ICE RINK! Slippy!'], caldera: ['THE CALDERA! Hot BUNS!'],
+  ranch: ['ROOKIE RANCH! Yee-HAW!'], cactus: ['CACTUS CANYON! Do NOT sit!'], washboard: ['WASHBOARD FLATS! B-b-b-bumpy!'], boulder: ['BOULDER BOWL! DUCK!'], snowball: ['SNOWBALL SPEEDWAY! Brrr!'], penguin: ['PENGUIN CROSSING! Waddle waddle!'], lake: ['CRACKED LAKE! Uh-oh!'], avalanche: ['AVALANCHE ALLEY! Shhh! AAAH!'], lavaloop: ['LAVA LOOP! Hot hot HOT!'], geyser: ['GEYSER GULCH! Wet PANTS!'], stomper: ['STOMPER WORKS! Mind your NOGGIN!'], kaboom: ['MOUNT KABOOM! AAAAAH!'],
+  // --- afterwards
+  prize: ['You won a NEW TRUCK!', 'NEW TRUCK! And it is FREE!'], challenge: ['CHALLENGE COMPLETE!', 'You DID it! Challenge SMASHED!'],
+  cup: ['YOU WIN THE CUP!', 'TROPHY! Lick it! No, DON\'T!'], end: ['CHAMPION OF THE WORLD!'], level: ['LEVEL UP!', 'Level up! Flex those BUMPERS!'], unlock: ['NEW STUFF!', 'Ooh! What is THAT?'], stars: ['THREE STARS!', 'Star! Star! STAR!'],
+};
+// A gag straight after a certain line: 'moment.number' (from 0).
+Sound.AFTER = {
+  'use-thunder.0': 'joke-toot', 'use-duck.1': 'duck', 'use-gold.0': 'joke-giggle', 'use-twister.1': 'horn-cow', 'hit-piano.1': 'joke-rimshot', 'hit-twister.0': 'joke-burp', 'hit-duck.1': 'duck', 'hit-tnt.0': 'joke-toot', 'hit-ufo.1': 'joke-giggle', 'ouch-twister.0': 'joke-burp', 'use-poof.0': 'cluck', 'hit-disco.1': 'joke-toot',
+  'chat.4': 'joke-chicken', 'chat.6': 'joke-toot', 'chat.7': 'joke-burp', 'chat.8': 'joke-duck', 'chat.11': 'joke-giggle', 'use-smoke.0': 'joke-toot', 'use-smoke.2': 'joke-toot', 'use-smoke.3': 'joke-toot', 'hit-chomp.3': 'joke-burp', 'hit-chomp.2': 'joke-chicken', 'hit.4': 'joke-toot', 'hit.19': 'joke-honk',
+  'hit-tomato.0': 'joke-rimshot', 'hit-bale.0': 'joke-rimshot', 'hit-bale.1': 'horn-cow', 'hit-gloves.0': 'joke-rimshot', 'hit-hook.2': 'joke-rimshot', 'hit-oil.2': 'joke-giggle', 'hit-shrink.2': 'joke-duck', 'hit-tacks.2': 'joke-toot', 'wreck.9': 'joke-rimshot', 'wreck.8': 'joke-toot', 'ouch.8': 'joke-honk', 'ouch.11': 'joke-scream', 'wrong.3': 'horn-goose', 'last.4': 'joke-trombone',
+  'air.3': 'joke-chicken', 'air.4': 'horn-goose', 'thud.0': 'joke-toot', 'broke.0': 'joke-trombone', 'chip-feather.0': 'joke-toot', 'gear-nitro.0': 'joke-toot', 'gear-smoke.0': 'joke-toot', 'gear-decoy.0': 'joke-duck', 'part-chassis.2': 'joke-giggle', 'part-shocks.0': 'boing', 'part-shocks.1': 'boing', 'truck-trex.0': 'joke-toot', 'truck-rusty.1': 'joke-rimshot', 'truck-cow.0': 'horn-cow', 'truck-goose.0': 'horn-goose', 'truck-couch.0': 'joke-rimshot', 'start.5': 'joke-party', 'p4.0': 'joke-giggle',
+};

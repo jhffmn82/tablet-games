@@ -1,0 +1,295 @@
+// What the player sees of a race: the camera, the trucks and everything flying about, and the noises that go with it.
+class View {
+  constructor(eng, sound) { this.eng = eng; this.sound = sound; this.puffs = new Puffs(eng); this.clock = 0; this.marks = []; this.debris = []; this.arcs = []; this.arms = []; this.ropes = []; this.flies = []; this.tv = null; this.bolts = []; this.waits = []; this.fires = []; this.trauma = 0; this.rush = 0; }
+
+  open(race) {
+    this.race = race; this.track = race.track; this.marks.length = this.debris.length = this.arcs.length = this.arms.length = this.ropes.length = this.flies.length = 0; this.tv = null; this.tvBad = -9; this.slams = null; this.bolts.length = this.waits.length = this.fires.length = this.puffs.p.length = 0; this.cam = null; this.trauma = this.rush = 0; this.flashed = 0; this.boomed = {}; this.said = {}; this.counted = 4;
+    this.dust = { dust: ['#d99a5f', '#c98648'], frost: ['#f4f8ff', '#d5e6f5'], melt: ['#4b4450', '#6a5a5c'] }[this.track.cup] || ['#d9b48a', '#c98648'];
+  }
+
+  camera(dt, help) {
+    const r = this.race, t = r.player || r.trucks[0], sky = help && help.camera === 'sky', c = this.cam || (this.cam = { x: t.x, y: t.y, z: t.z, h: t.h, zoom: 1 });
+    const moving = t.speed > 4, way = moving && !t.fx.spin ? turnTo(t.h, Math.atan2(t.vy, t.vx), t.speed > 8 ? .35 : .1) : t.fx.spin ? c.h : t.h;
+    c.h = turnTo(c.h, way, ease(t.fx.spin ? 1 : 4.2, dt)); c.x = t.x; c.y = t.y; c.z += (t.z - c.z) * ease(6, dt);
+    c.zoom += (1 + clamp(t.speed / 27, 0, 1.4) * .16 + (t.fx.mega ? .25 : 0) - c.zoom) * ease(2, dt);
+    // Shaking: trauma adds up and dies away, and the shake is its square, so little knocks stay little. Smooth waves, not
+    // random jumps: it feels heavy and looks the same at any frame rate. Rushing widens the view.
+    this.trauma = Math.max(0, Math.min(1, this.trauma) - dt * 1.25); const q = this.trauma * this.trauma, w = (a, b) => Math.sin(this.clock * a + b) * .6 + Math.sin(this.clock * a * 1.7 + b * 2) * .4, jx = w(41, 0) * q * 1.5, jy = w(37, 2) * q * 1.5, jz = w(47, 4) * q * 1.3, roll = w(29, 1) * q * .075;
+    const go = t.fx.ride ? 1 : t.fx.jet ? .75 : t.fx.nitro ? .55 : t.fx.pad || t.fx.wind || t.fx.mini ? .35 : 0; this.rush += (go - this.rush) * ease(go > this.rush ? 7 : 2.5, dt);
+    let eye, at;
+    if (sky) { const lx = t.vx * .28, ly = t.vy * .28; c.lx = (c.lx || 0) + (lx - (c.lx || 0)) * ease(2.5, dt); c.ly = (c.ly || 0) + (ly - (c.ly || 0)) * ease(2.5, dt); at = [c.x + c.lx, c.y + c.ly, c.z]; eye = [at[0], at[1] - 15 * c.zoom, c.z + 34 * c.zoom]; }
+    else { const C = Math.cos(c.h), S = Math.sin(c.h), b = 14.5 * c.zoom, f = 8.5; at = [c.x + C * f, c.y + S * f, c.z + .5]; eye = [c.x - C * b, c.y - S * b, c.z + 15.5 * c.zoom]; }
+    // Before the start: sweep in from high above the whole track.
+    const k = smooth(-6.4, -3.2, r.time); if (k < 1) { const W = this.track.size[0], H = this.track.size[1], a = (1 - k) * 1.6 + c.h, far = [W / 2 - Math.cos(a) * W * .5, H / 2 - Math.sin(a) * W * .5, W * .55], q = k * k; eye = far.map((v, i) => lerp(v, eye[i], q)); at = [W / 2, H / 2, 0].map((v, i) => lerp(v, at[i], q)); }
+    eye[0] += jx; eye[1] += jy; eye[2] += jz; at[0] += jx * .4; at[1] += jy * .4; at[2] -= jz * .5;
+    return { eye, at, up: sky ? [0, 0, 1] : [-Math.sin(c.h) * roll, Math.cos(c.h) * roll, 1], fov: .8 + this.rush * .17 + q * .03, near: 2, far: 420, shadowSize: 78, shadowAt: k < .7 ? at : [t.x + Math.cos(c.h) * 14, t.y + Math.sin(c.h) * 14, t.z] };
+  }
+
+  frame(dt, help) {
+    const r = this.race, eng = this.eng, notes = r.takeNotes(); this.clock += dt; eng.time = Math.max(0, r.time);
+    for (const n of notes) this.note(n);
+    for (const t of r.trucks) this.trail(t, dt);
+    for (const q of [...this.waits]) if ((q.t -= dt) <= 0) { this.waits.splice(this.waits.indexOf(q), 1); q.fn(); }
+    this.wild(dt);
+    this.puffs.update(dt);
+    const cam = this.camera(dt, help); eng.begin(cam, this.track.env); this.track.trucks = r.trucks; this.track.draw(eng, Math.max(0, r.time), cam);
+    if (this.marks.length) { this.track.marks(eng, this.marks); this.marks = []; }
+    for (const t of r.trucks) this.truck(t);
+    const near = (x, y) => Math.abs(x - cam.at[0]) < 75 && Math.abs(y - cam.at[1]) < 75;
+    for (const p of r.pickups) if (p.off <= r.time && !(p.hold > r.time) && near(p.x, p.y)) Trucks.thing(p.kind, p.x, p.y, p.ground + p.z, 0, 1, this.clock + p.i * .37);
+    for (const s of r.shots) if (!(s.wait > 0) && s.kind !== 'duck' && s.kind !== 'twister' && s.kind !== 'dragon') { Trucks.thing({ popcorn: 'corn' }[s.kind] || s.kind, s.x, s.y, s.z, s.h, 1, s.age, { pitch: 0 }); if (s.kind === 'rocket') this.puffs.add(s.x - Math.cos(s.h), s.y - Math.sin(s.h), s.z, { kind: 'spark', color: Math.random() < .5 ? '#ffd23e' : '#ff7a2e', size: .55, life: .3, grow: -.8 }), this.puffs.add(s.x - Math.cos(s.h), s.y - Math.sin(s.h), s.z, { color: '#e8e0e8', size: .35, grow: 1.4, life: .5, a: .5 }); if (s.kind === 'melon') this.puffs.add(s.ax, s.ay, this.track.height(s.ax, s.ay) + .25, { kind: 'ring', flat: true, color: '#ff3b30', size: 5.4, once: true, a: .7 }); if (s.kind === 'snowball' && Math.random() < .5) this.puffs.add(s.x, s.y, s.z, { color: '#ffffff', size: .3, life: .4, a: .7 }); }
+    for (const d of r.drops) { if (d.sprung) d.sprung += dt; if (near(d.x, d.y)) this.lay(d); }
+    this.strings(dt);
+    this.debris = this.debris.filter(d => { d.life -= dt; d.vz -= G * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; const g = this.track.height(d.x, d.y) + .3; if (d.z < g) { d.z = g; d.vz *= -.45; d.vx *= .7; d.vy *= .7; } d.turn += d.spin * dt; Trucks.thing(d.kind || 'debris', d.x, d.y, d.z, d.turn, Math.min(1, d.life * 2) * (d.big || 1), this.clock + (d.seed || 0), { seed: d.seed, paint: d.paint }); return d.life > 0; });
+    this.arcs = this.arcs.filter(a => { a.life -= dt; const p = r.trucks[a.a], q = r.trucks[a.b]; for (let i = 0; i <= 10; i++) { const f = i / 10, w = Math.sin(f * Math.PI) * 1.2; this.puffs.add(lerp(p.x, q.x, f) + (Math.random() - .5) * w, lerp(p.y, q.y, f) + (Math.random() - .5) * w, lerp(p.z + 3, q.z + 1.5, f) + (Math.random() - .5) * w, { kind: 'spark', color: Math.random() < .5 ? '#c58bff' : '#7de3ff', size: .55, life: .06 }); } return a.life > 0; });
+    this.arms = this.arms.filter(a => { a.life -= dt; const p = r.trucks[a.a], q = r.trucks[a.b], reach = Math.sin(clamp(1 - a.life / .5, 0, 1) * Math.PI); for (let i = 0; i <= 14; i++) { const f = i / 14 * reach, s = Math.sin(f * 7 + this.clock * 14) * .8; this.puffs.add(lerp(p.x, q.x, f), lerp(p.y, q.y, f), lerp(p.z + 2.4, q.z + 1.6, f) + s, { color: '#ff8a2e', size: .55 - f * .28, once: true, a: 1 }); } return a.life > 0; });
+    this.puffs.draw(); eng.end(); this.telly(dt);
+    if (UI.rumble) UI.rumble(this.trauma * this.trauma); if (UI.speed) UI.speed(clamp(this.rush * 1.05 + Math.max(0, (r.player || r.trucks[0]).speed - 30) * .02, 0, 1));
+    this.hum(dt);
+  }
+
+  // Something lying on the road.
+  lay(d) {
+    const r = this.race; if (d.kind === 'duck') { Trucks.thing('duck', d.x, d.y, d.z, d.h + Math.PI, 1.26 * Math.min(1, d.life * 2), this.clock, { sit: true, since: r.time - d.born, hit: d.hit === undefined ? undefined : r.time - d.hit }); return; }
+    const flat = d.kind === 'oil' || d.kind === 'gum', q = { oil: 'puddle' }[d.kind] || d.kind; Trucks.thing(q, d.x, d.y, d.z + (flat ? .06 : 0), d.h, Math.min(1, (r.time - d.born) * 5) * (flat || d.kind === 'tacks' ? d.r / 2.6 : 1), this.clock, { sprung: Math.min(1, (d.sprung || 0) * 5), truck: d.truck, paint: d.paint });
+  }
+  // The grapple's chain, and coins on their way to whoever is getting them.
+  strings(dt) {
+    const r = this.race, P = this.puffs, chain = (p, x, y, z) => { const a = [p.x + Math.cos(p.h) * 2, p.y + Math.sin(p.h) * 2, p.z + 1.8], n = Math.min(26, Math.round(hypot(x - a[0], y - a[1]) / .8)); for (let i = 0; i <= n; i++) { const f = i / (n || 1); P.add(lerp(a[0], x, f), lerp(a[1], y, f), lerp(a[2], z, f) - Math.sin(f * Math.PI) * .5, { kind: 'chip', color: i % 2 ? '#e6eaf2' : '#59606e', size: i % 2 ? .3 : .22, turn: i * .8, once: true }); } };
+    for (const s of r.shots) if (s.kind === 'hook') chain(r.trucks[s.by], s.x, s.y, s.z);
+    this.ropes = this.ropes.filter(o => { o.life -= dt; const q = r.trucks[o.b]; if (!q.out) chain(r.trucks[o.a], q.x, q.y, q.z + 1.5); return o.life > 0; });
+    this.flies = this.flies.filter(f => { if ((f.wait -= dt) > 0) return true; f.t += dt / f.secs; const t = r.trucks[f.k], u = Math.min(1, f.t), e = u * u; Trucks.thing(f.kind, lerp(f.x, t.x, e), lerp(f.y, t.y, e), lerp(f.z, t.z + 1.8, e) + Math.sin(u * Math.PI) * f.up, 0, 1.1 - .4 * u, this.clock + f.wait); if (u >= 1) P.add(t.x, t.y, t.z + 2, { kind: 'star', color: f.kind === 'cell' ? '#4fc4ff' : '#ffd23e', size: .5, life: .3, vz: 3 }); return u < 1; });
+  }
+  // n coins (or one cell) leave a place and fly to truck k.
+  pay(n, x, y, z, k, kind = 'coin', wide = 1.6) { for (let i = 0; i < n && this.flies.length < 30; i++) this.flies.push({ kind, x: x + (Math.random() - .5) * wide, y: y + (Math.random() - .5) * wide, z: z + Math.random(), k, t: 0, wait: i * .06, secs: n > 1 ? .55 : .32, up: n > 1 ? 3.5 : 1 }); }
+
+  // ---- GOTCHA TV: whoever I hit where I can't see it (and whoever got me from out of sight) comes up in a small picture for two seconds.
+  onPage(t, low = .87) { const s = this.eng.vp && this.eng.toScreen([t.x, t.y, t.z + 1.5]), c = this.eng.canvas; return !!s && s[0] > c.clientWidth * .02 && s[0] < c.clientWidth * .98 && s[1] > c.clientHeight * .03 && s[1] < c.clientHeight * low; }
+  gotcha(k, kind, bad) {
+    const r = this.race, t = r.trucks[k], now = this.tv; if (!t || typeof Learn === 'undefined' || !Learn.telly || App.grade >= 2 || r.battle && bad || this.onPage(t)) return;
+    if (bad && (this.clock - this.tvBad < 6 || now) || now && now.t < (now.bad ? .5 : 1.1)) return; if (bad) this.tvBad = this.clock;
+    this.tv = { k, kind, bad, t: 0, secs: bad ? 1.7 : 2.1, h: t.h + (k % 2 ? .75 : -.75), name: t.name };
+  }
+  telly(dt) {
+    const v = this.tv, r = this.race, eng = this.eng; if (typeof Learn === 'undefined' || !Learn.telly) return; if (v) { v.t += dt; if (v.t > v.secs || r.over) this.tv = null; } const box = Learn.telly(this.tv); if (!this.tv || !box) return;
+    const t = r.trucks[v.k], T = this.track, d = 8.6 + 1.5 * t.scale, ex = t.x + Math.cos(v.h) * d, ey = t.y + Math.sin(v.h) * d, near = q => Math.abs(q.x - t.x) < 26 && Math.abs(q.y - t.y) < 26;
+    eng.inset({ eye: [ex, ey, Math.max(T.height(ex, ey) + 3.2, t.z + 5.4)], at: [t.x, t.y, t.z + 1.4], fov: .8, near: .8, far: 58 }, { ...T.env, fogNear: 26, fogFar: 55 }, box, () => {
+      T.draw(eng, Math.max(0, r.time), eng.cam); for (const q of r.trucks) if (near(q) && q.view && q.view.truck) { Trucks.draw(q.view); this.carry(q); }
+      for (const q of r.drops) if (near(q)) this.lay(q); for (const s of r.shots) if (!(s.wait > 0) && near(s) && s.kind !== 'dragon' && s.kind !== 'twister') Trucks.thing({ popcorn: 'corn' }[s.kind] || s.kind, s.x, s.y, s.z, s.h, 1, s.age, { pitch: 0 }); this.puffs.draw();
+    });
+  }
+  // What hangs over a truck.
+  carry(t) {
+    const fx = t.fx, C = this.clock; if (fx.lift) Trucks.thing('ufo', t.x, t.y, t.z + 5.4 + Math.sin(C * 5) * .25, C * 2, 1, C); if (fx.disco) Trucks.thing('disco', t.x, t.y, t.z + 6.6, C * 2, 1, C);
+    if (fx.halt) { const e = this.eng.cam.eye; Trucks.thing('sign', t.x, t.y, t.z + 3.1 + Math.abs(Math.sin(C * 9)) * .35, Math.atan2(e[1] - t.y, e[0] - t.x), 1.15, C); }
+  }
+
+  truck(t) {
+    const fx = t.fx, pose = t.view || (t.view = {});
+    Object.assign(pose, { truck: t.kind, paint: t.own.paint, x: t.x, y: t.y, z: t.z + (t.dip || 0) * .5 + (t.fx.ride ? 1.6 : 0), h: t.h, pitch: t.pitch, roll: t.roll, steer: t.steer * .5, spin: t.spin, susp: t.susp, squash: t.sq, gear: t.own.gear, plus: t.plus, fire: t.fired, aim: 0, fx: { ...fx, frozen: fx.freeze, shield: fx.bubble, chomp: t.specialAge < 1 && TRUCKS[t.kind].special === 'chomp' ? 1 - t.specialAge : 0, ...(t.specialAge < .8 ? { [TRUCKS[t.kind].special + (TRUCKS[t.kind].special === 'chomp' || TRUCKS[t.kind].special === 'stop' || TRUCKS[t.kind].special === 'fort' ? '_' : '')]: .8 - t.specialAge } : {}), stop: t.specialAge < 1.4 && TRUCKS[t.kind].special === 'stop' ? 1.4 - t.specialAge : 0 }, hurt: 1 - t.hull / t.stats.hull, t: this.clock, ghost: t.immune > 0 && !HARDFX.some(f => fx[f]) && !fx.tiny && !fx.stuck && !fx.chill && !fx.flat && Math.floor(this.clock * 12) % 2 === 0 });
+    t.big = (t.big || 1) + (t.scale - (t.big || 1)) * .15; pose.scale = t.big;
+    pose.tint = t.flash > 0 ? [1, 1, 1, Math.min(.55, t.flash * 2.2)] : fx.chill ? [.6, .85, 1, .45] : fx.stall ? [.75, .55, 1, Math.random() * .7] : fx.iron ? [.2, .23, .3, .74] : fx.charge ? [1, .95, .4, .18 + .16 * Math.sin(this.clock * 22)] : fx.lift ? [.5, 1, .5, .4] : fx.stuck ? [1, .42, .74, .5] : t.goo && fx.slow ? [...t.goo, .42] : null; if (t.goo && !fx.slow) t.goo = null; if (t.flash > 0) t.flash -= .016;
+    Trucks.draw(pose); this.carry(t);
+  }
+
+  // Dust, tyre marks and flames behind a truck.
+  trail(t, dt) {
+    if (t.out) return;
+    const P = this.puffs, c = Math.cos(t.h), s = Math.sin(t.h), v = t.speed, fx = t.fx, back = 1.7, on = t.mine ? t.on : this.track.surface(t.x, t.y), far = this.cam && (Math.abs(t.x - this.cam.x) > 60 || Math.abs(t.y - this.cam.y) > 60);
+    if (far) return;
+    const color = on === 'mud' ? '#5b3a22' : on === 'water' ? '#bfe6f5' : on === 'ice' ? '#e8f6ff' : on === 'snow' ? '#ffffff' : pick(this.dust);
+    t.puffed = (t.puffed || 0) + v * dt * (1 + t.skid * .22); if (!t.air && v > 5 && t.puffed > 2.1) { t.puffed = 0; const q = t.puffSide = -(t.puffSide || 1), j = () => Math.random() - .5; P.add(t.x - c * back - s * q * 1.15 + j() * .5, t.y - s * back + c * q * 1.15 + j() * .5, t.z + .35, { vx: t.vx * .18 + j() * 2.4, vy: t.vy * .18 + j() * 2.4, vz: 1.4 + Math.random() * 1.6, size: .5 + Math.random() * .3 + Math.min(.4, t.skid * .05), grow: 1.7, life: .5 + Math.random() * .35, a: .62, color, drag: 1.6, spin: j() * 2 }); }
+    if (!t.air && v > 10 && (on === 'mud' || t.skid > 6) && Math.random() < dt * 30) P.add(t.x - c * back, t.y - s * back, t.z + .4, { kind: 'chip', vx: t.vx * .2 + (Math.random() - .5) * 6, vy: t.vy * .2 + (Math.random() - .5) * 6, vz: 4 + Math.random() * 3, fall: 18, size: .1 + Math.random() * .1, life: .7, color, spin: 9 });
+    t.inked = (t.inked || 0) + v * dt; if (!t.air && t.inked > .55) { t.inked = 0; const a = clamp(.1 + t.skid * .05 + (on === 'mud' ? .2 : 0), 0, .6); if (this.marks.length < 60) for (const q of [1, -1]) this.marks.push({ x: t.x - c * 1.5 - s * q * 1.12, y: t.y - s * 1.5 + c * q * 1.12, h: Math.atan2(t.vy, t.vx), w: .62, l: .8, kind: 'tread', a }); }
+    if (fx.nitro || fx.jet || fx.mini || fx.pad || fx.wind) for (let i = 0; i < 2; i++) P.add(t.x - c * 2.5 + (Math.random() - .5), t.y - s * 2.5 + (Math.random() - .5), t.z + 1.1, { kind: 'spark', color: fx.mini ? '#7dd8ff' : Math.random() < .5 ? '#ffb02e' : '#ff5a1e', size: fx.jet ? .9 : .6, grow: -1.4, life: .28, vx: t.vx * .3, vy: t.vy * .3 });
+    if (fx.smoke && Math.random() < dt * 30) P.add(t.x + (Math.random() - .5) * 4, t.y + (Math.random() - .5) * 4, t.z + 1 + Math.random(), { color: pick(['#9ac24a', '#b9d66a', '#7fa83a']), size: 1.2, grow: 1.4, life: .9, a: .6, vz: .6 });
+    const R = w => (Math.random() - .5) * w;
+    if (fx.repair && Math.random() < dt * 13) P.add(t.x + R(3), t.y + R(3), t.z + 2.4, { kind: 'plus', color: '#4fe56b', size: .6, life: .8, vz: 3.4, vx: t.vx * .8, vy: t.vy * .8, turn: R(.4) });
+    if (fx.iron && Math.random() < dt * 26) P.add(t.x + R(3), t.y + R(3), t.z + 1 + Math.random() * 2, { kind: 'spark', color: pick(['#ffffff', '#bcd4ff', '#ffe08a']), size: .55, life: .2, vx: t.vx, vy: t.vy });
+    if (fx.stuck && Math.random() < dt * 26) P.add(t.x + R(3), t.y + R(3), t.z + .5 + Math.random(), { kind: 'splat', color: pick(['#ff7ac0', '#ff9ad2', '#f55aa8']), size: .5, life: .6, vz: 2.5, fall: 9, vx: t.vx * .3, vy: t.vy * .3 });
+    if (t.goo && fx.slow && Math.random() < dt * 18) P.add(t.x + R(2.6), t.y + R(2.6), t.z + 2, { kind: 'splat', color: t.gooey, size: .34, life: .6, fall: 12, vx: t.vx * .6, vy: t.vy * .6 });
+    if (fx.flat && Math.random() < dt * 30) { const q = Math.random() < .5 ? 1 : -1, w = Math.random() < .5 ? 1.5 : -1.5; P.add(t.x + c * w - s * q * 1.3, t.y + s * w + c * q * 1.3, t.z + .3, Math.random() < .55 ? { kind: 'spark', color: '#ffd23e', size: .5, life: .3, vx: t.vx * .3 + R(8), vy: t.vy * .3 + R(8), vz: 4, fall: 16 } : { color: '#ffffff', size: .35, grow: 1.6, life: .4, a: .7, vx: R(7), vy: R(7), vz: 1 }); }
+    if (fx.claws && !t.air && v > 6 && Math.random() < dt * 34) { const q = Math.random() < .5 ? 1.3 : -1.3; P.add(t.x - c * 1.6 - s * q, t.y - s * 1.6 + c * q, t.z + .3, { kind: 'chip', color, size: .2 + Math.random() * .22, life: .7, vx: t.vx * .25 + R(6), vy: t.vy * .25 + R(6), vz: 6 + Math.random() * 4, fall: 22, spin: 9 }); }
+    if (fx.hover) for (const w of [1.5, -1.5]) for (const q of [1.2, -1.2]) P.add(t.x + c * w - s * q, t.y + s * w + c * q, t.z - .35, { kind: 'ring', flat: true, color: '#c58bff', size: .75 + .3 * Math.sin(this.clock * 16 + w), once: true, a: .95 });
+    if (fx.magnet) { const u = this.clock * 1.6 % 1; P.add(t.x, t.y, t.z + .3, { kind: 'ring', flat: true, color: '#59d9ff', size: 1.5 + 9 * (1 - u), once: true, a: .7 * u }); }
+    if (fx.wash && Math.random() < dt * 40) P.add(t.x + (Math.random() - .5) * 3, t.y + (Math.random() - .5) * 3, t.z + 1.5, { color: '#dff6ff', size: .4, grow: .4, life: .6, vz: 1.5, a: .85 });
+    if ((fx.stall || fx.squash || fx.spin) && Math.random() < dt * 9) { const a = this.clock * 7; P.add(t.x + Math.cos(a) * 1.6, t.y + Math.sin(a) * 1.6, t.z + 3.2, { kind: 'star', color: '#ffd93e', size: .42, life: .45, spin: 5 }); }
+    if (t.hull < t.stats.hull * .35 && Math.random() < dt * 11) P.add(t.x + c * 1.4, t.y + s * 1.4, t.z + 2, { color: '#3a3538', size: .4, grow: 1.3, life: .9, vz: 2.4, a: .6 });
+    if (t.near && Math.random() < dt * 8) P.add(t.x + (Math.random() - .5) * 2, t.y + (Math.random() - .5) * 2, t.z + 2, { kind: 'spark', color: '#59d9ff', size: .3, life: .4, vz: 2 });
+  }
+
+  // Something happened: show it, sound it, and for our own truck say it.
+  note(n) {
+    this.sound.report?.(n, this.race);
+    const r = this.race, P = this.puffs, t = r.trucks[n.k], me = n.k === r.me, S = this.sound, loud = t ? this.near(t.x, t.y) : n.x !== undefined ? this.near(n.x, n.y) : 1, shout = (w, k) => UI.shout(w, k);
+    const jolt = v => { if (me) { this.jolt(v); if (v > .9 && navigator.vibrate) navigator.vibrate(Math.min(180, v * 70)); } };
+    switch (n.n) {
+      case 'use': S.play(n.g, loud); if (me && MY_WORD[n.g]) this.word(MY_WORD[n.g], t.x, t.y, t.z + 4, L_COLOR[n.g] || '#ffd23e', .75);
+        if (n.g === 'wind' || n.g === 'repair') { this.mended(t); if (n.g === 'wind') this.dustRing(t.x, t.y, t.z, 1.2); } if (n.g === 'spring' || n.g === 'hop') { this.dustRing(t.x, t.y, t.z, 1); P.add(t.x, t.y, t.z + .3, { kind: 'ring', flat: true, color: '#8bff6a', size: 1, grow: 20, life: .4 }); }
+        if (n.g === 'gold') this.pay(12, t.x + Math.cos(t.h) * 9, t.y + Math.sin(t.h) * 9, t.z + 7, n.k, 'coin', 12); if (n.g === 'charge' || n.g === 'fort') this.mended(t); if (GEAR[n.g] && GEAR[n.g].kind === 'weapon') { const m = Race.muzzle(t, n.g); P.burst(5, ...m, 3, { size: .4, grow: 1, life: .3, color: '#ffffff', a: .7 }); }
+        if (n.g === 'stomp') this.waits.push({ t: SPECIALS.stomp.delay, fn: () => { P.add(t.x, t.y, t.z + .3, { kind: 'ring', flat: true, color: '#ffd23e', size: 1, grow: 26, life: .42 }); this.quake(t.x, t.y, 1.6); this.dustRing(t.x, t.y, t.z, 1.6); this.word('STOMP!', t.x, t.y, t.z + 3, '#ffd23e', 1.4); this.sound.play('boom', loud); } });
+        if (n.g === 'honk') for (let i = 0; i < 3; i++) this.waits.push({ t: .01 + i * .09, fn: () => P.add(t.x + Math.cos(t.h) * (4 + i * 3), t.y + Math.sin(t.h) * (4 + i * 3), t.z + 1.6, { kind: 'ring', color: '#fff0a8', size: 1.2 + i, grow: 9, life: .4 }) });
+        if (n.g === 'fort') P.burst(22, t.x, t.y, t.z + 1.5, 6, i => ({ kind: 'chip', color: pick(['#ffffff', '#ffe3f0', '#fff6da']), size: .26, life: 1.3, fall: 5, drag: 1.5, spin: 5 }));
+        if (n.g === 'boom') { this.kaboom(t.x - Math.cos(t.h) * 3, t.y - Math.sin(t.h) * 3, t.z, 1.4, 'BADA BOOM!'); jolt(2); }
+        if (n.i === 'crate') this.opened(n.g, t, me, loud);
+        if (n.g === 'grab') for (const o of r.trucks) if (o !== t && hypot(o.x - t.x, o.y - t.y) < 26 && Math.abs(wrap(Math.atan2(o.y - t.y, o.x - t.x) - t.h)) < .9) this.arms.push({ a: t.k, b: o.k, life: .5 });
+        if (n.g === 'freeze' || n.g === 'stop' || n.g === 'shrink' || n.g === 'zap') P.add(t.x, t.y, t.z + .4, { kind: 'ring', flat: true, color: { freeze: '#9fe4ff', stop: '#ff4a3a', shrink: '#8bff6a', zap: '#c58bff' }[n.g], size: 1, grow: { freeze: 30, stop: 32, shrink: 52, zap: 28 }[n.g], life: .5 });
+        break;
+      case 'hit': t.flash = .3; if (GOO[n.kind]) t.gooey = GOO[n.kind], t.goo = rgb(GOO[n.kind]); if (n.kind === 'hook' && n.by >= 0) this.ropes.push({ a: n.by, b: n.k, life: .9 }); if ((n.kind === 'chomp' || n.kind === 'ufo') && n.by >= 0 && loud) this.pay(n.kind === 'ufo' ? CRATES.ufo.coins : SPECIALS.chomp.coins, t.x, t.y, t.z + 2.5, n.by); if (me && n.by >= 0 && n.by !== r.me) this.gotcha(n.by, n.kind, true); this.splat(t, n.kind); S.play('hit-' + (HITS[n.kind] ? n.kind : 'spin'), loud); if (n.kind === 'zap' && n.by >= 0) this.arcs.push({ a: n.by, b: n.k, life: .3 }); jolt(1 + (HITS[n.kind] ? HITS[n.kind].hurt : 8) * .045); if (n.kind === 'thunder') { this.bolts.push({ k: n.k, life: .34 }); this.quake(t.x, t.y, 1.2); this.flash('#dfe8ff', .55, loud); S.play('thunder', loud); } if (n.kind === 'melon' || n.kind === 'ride') this.kaboom(t.x, t.y, t.z, .7); if (n.kind === 'dragon') { S.play('ablaze', loud); this.kaboom(t.x, t.y, t.z, .8, null, { calm: true }); } if (HITS[n.kind]) { const big = HITS[n.kind].hurt >= 14 || HITS[n.kind].stun === 'lift'; if (me) shout(HITS[n.kind].say, 'bad'); else if (n.by === r.me || big) this.word(HITS[n.kind].say, t.x, t.y, t.z + 3.4, L_COLOR[n.kind] || '#ffd23e', big ? 1 : .7); } break;
+      case 'scored': if (n.k === r.me && n.on !== r.me) { if (n.how === 'hurt' || n.how === 'wreck') this.gotcha(n.on, n.kind); const o = r.trucks[n.on]; if (n.how !== 'hurt' || this.near(o.x, o.y) < .3) shout(n.how === 'hurt' ? HITS[n.kind].say : n.how === 'wreck' ? `WRECKED ${o.name}!` : 'BLOCKED!', n.how === 'hurt' || n.how === 'wreck' ? 'good' : 'info'); } break;
+      case 'quack': S.play('duck', loud); S.play('boing', loud); this.dustRing(n.x, n.y, n.z, 1.1); P.burst(10, t.x, t.y, t.z + 1.5, 7, i => ({ kind: 'star', color: i % 2 ? '#ffd93e' : '#ffffff', size: .4, life: .7, fall: 12, spin: 7 })); if (loud > .5) this.word(me ? 'BOING!' : pick(['BOING!', 'QUACK!', 'SQUEAK!']), n.x, n.y, n.z + 6, '#ffd93e', 1.2); jolt(.7 + n.v * .05); break;
+      case 'steam': P.burst(16, t.x, t.y, t.z + 1, 5, { color: '#ffffff', size: .8, grow: 2.6, life: .9, a: .7, vz: 4 }); S.play('wash', loud); break;
+      case 'poof': this.word('TA-DA!', n.tx, n.ty, n.z + 4, '#c9a8ff', 1.2); for (const [x, y] of [[n.x, n.y], [n.tx, n.ty]]) P.burst(26, x, y, n.z + 1.2, 7, i => ({ kind: i % 3 ? 'puff' : 'star', color: i % 3 ? pick(['#b48bff', '#e8d8ff', '#8b5fe0']) : '#ffe23e', size: .7, grow: 1.6, life: .7, a: .85 })); break;
+      case 'pop': if (me || n.by === r.me) this.word('SAVED!', t.x, t.y, t.z + 4, '#8fe0ff', 1.1); P.burst(14, t.x, t.y, t.z + 1.5, 6, { color: '#bfefff', size: .25, life: .5 }); S.play('popped', loud); break;
+      case 'lost': if (this.clock - (t.lostAt || -9) > 1.5 && (me || loud > .4)) { t.lostAt = this.clock; this.word('LOST YOU!', t.x, t.y, t.z + 4, '#b9d66a', 1.2); } break;
+      case 'block': if (me || n.by === r.me || n.how) this.word(n.how === 'mirror' ? 'RIGHT BACK!' : 'NOPE!', t.x, t.y, t.z + 4, n.how === 'mirror' ? '#e0b8ff' : '#8fe0ff', 1); for (let i = 0; i < 8; i++) P.add(t.x + (Math.random() - .5) * 3, t.y + (Math.random() - .5) * 3, t.z + 2, { kind: 'star', color: '#ffffff', size: .4, life: .4, vz: 5, vx: (Math.random() - .5) * 12, vy: (Math.random() - .5) * 12, spin: 6 }); P.add(t.x, t.y, t.z + 1.5, { kind: 'ring', color: '#8fe0ff', size: 2, grow: 6, life: .3 }); S.play('block', loud); break;
+      case 'burst': this.pow(n.kind, n.x, n.y, n.z, loud); break;
+      case 'splash': P.burst(26, n.x, n.y, n.z + .5, 11, i => ({ kind: i % 3 ? 'splat' : 'chip', color: i % 3 ? '#ff4a5e' : i % 2 ? '#2f8a3a' : '#20242a', size: .5 + Math.random() * .6, life: .8, fall: 20, spin: 6 })); P.add(n.x, n.y, n.z + .3, { kind: 'ring', flat: true, color: '#ff8a96', size: 1, grow: 18, life: .32 }); this.marks.push({ x: n.x, y: n.y, h: Math.random() * TAU, w: 6, l: 6, kind: 'splat', a: .6 }); S.play('splash', loud); this.quake(n.x, n.y, 1.3); this.word('SPLOOSH!', n.x, n.y, n.z + 3, '#ff5a6e', 1.3); break;
+      case 'trip': if (n.kind === 'jack') S.play('boing', loud); if (n.kind === 'bale') { P.burst(18, n.x, n.y, n.z + 1, 7, { kind: 'chip', color: '#e8c24a', size: .2, life: .8, fall: 16, spin: 10 }); S.play('hit-bale', loud); } if (n.kind === 'decoy') { P.burst(20, n.x, n.y, n.z + 1.5, 7, { kind: 'chip', color: '#ff5fa8', size: .22, life: .7, fall: 14, spin: 9 }); S.play('popped', loud); const mine = n.by === r.me && r.trucks[n.by]; if (mine) this.word('FOOLED YOU!', mine.x, mine.y, mine.z + 4, '#ff7ac0', 1.2); else this.word('POP!', n.x, n.y, n.z + 3.5, '#ff7ac0', 1); } break;
+      case 'got': if (t.fx.magnet && (n.kind === 'coin' || n.kind === 'cell') && hypot(n.x - t.x, n.y - t.y) > 2.5) this.pay(1, n.x, n.y, n.z, n.k, n.kind, 0); if (me) S.play('got-' + n.kind, 1); P.burst(6, n.x, n.y, n.z, 3, { kind: 'star', color: { coin: '#ffd23e', cell: '#4fc4ff', crate: '#ff8ad0' }[n.kind] || '#ff9a2e', size: .3, life: .45 }); break;
+      case 'blast': {
+        if (n.kind === 'piano') { this.kaboom(n.x, n.y, n.z, .9, 'PLONK!', { smoke: '#d8c4a0' }); this.scatter(9, n.x, n.y, n.z, i => ({ kind: i ? 'springBit' : 'pianoBits', still: !i })); P.burst(26, n.x, n.y, n.z + 1, 10, i => ({ kind: 'chip', color: i % 3 ? '#fffaf0' : '#1a1820', size: .28, stretch: 2.4, life: 1.3, fall: 18, spin: 9 })); S.play('pianosmash', loud); }
+        else if (n.kind === 'tnt') { this.kaboom(n.x, n.y, n.z, 1.9, 'KABOOM!'); S.play('bigboom', loud); }
+        else { this.kaboom(n.x, n.y, n.z, 1.15, Math.random() < .4 ? 'KABLAM!' : null); S.play('boom', loud); } break; }
+      case 'squeak': S.play('squeak', loud); this.dustRing(n.x, n.y, n.z, .8); this.quake(n.x, n.y, .55); break;
+      case 'wreck': this.kaboom(t.x, t.y, t.z, 1.6, 'KABOOM!'); this.scatter(6, t.x, t.y, t.z, i => ({ kind: ['wheelBit', 'wheelBit', 'doorBit', 'hoodBit', 'springBit', 'wheelBit'][i], paint: t.own.paint })); for (let i = 0; i < 9; i++) { const a = Math.random() * TAU; this.debris.push({ x: t.x, y: t.y, z: t.z + 1.5, vx: Math.cos(a) * 9, vy: Math.sin(a) * 9, vz: 9 + Math.random() * 6, turn: a, spin: 6, seed: i + n.k * 10, life: 2.1 }); } S.play('wreck', loud); S.play('bigboom', loud * .8); jolt(2.6); break;
+      case 'wrecked': if (n.k !== r.me && n.by !== r.me && n.by >= 0 && r.battle) this.feed = `${r.trucks[n.by].name} WRECKED ${t.name}`; break;
+      case 'rebuilt': if (me) S.play('clank', 1); break;
+      case 'land': if (n.v > 5) { P.burst(8, t.x, t.y, t.z + .2, 4 + n.v * .25, { color: pick(this.dust), size: .6, grow: 2, life: .5, a: .6 }); S.play(n.v > 13 ? 'thud' : 'land', loud * clamp(n.v / 14, .2, 1)); if (n.v > 11) { this.dustRing(t.x, t.y, t.z, clamp(n.v / 14, .8, 1.6)); this.quake(t.x, t.y, n.v * .07, me ? 1 : .5); if (me && n.v > 15) this.word('WHAM!', t.x, t.y, t.z + 3.5, '#ffd23e', 1); } jolt(clamp(n.v * .06, 0, 1.2)); } break;
+      case 'bump': S.play('bump', loud * clamp(n.v / 14, .3, 1)); P.burst(4, t.x, t.y, t.z + 1.2, 5, { kind: 'spark', color: '#ffe08a', size: .25, life: .3 }); jolt(.5); break;
+      case 'wall': S.play('wall', loud * clamp(n.v / 16, .2, 1)); jolt(clamp(n.v * .04, 0, .8)); break;
+      case 'boing': if (n.up > 17) { this.kaboom(t.x, t.y, t.z, 1.1, me ? 'WHEEE!' : null); S.play('bigboom', loud); } else { S.play('boing', loud); if (n.up) { this.dustRing(t.x, t.y, t.z, .9); jolt(.6); } } break; // fired from a cannon, or off a spring
+      case 'boost': case 'mini': S.play('nitro', loud * .7); break;
+      case 'swat': S.play('swat', loud); this.word('SWAT!', n.x, n.y, n.z + 2, '#d9ff5a', 1.1); P.burst(12, n.x, n.y, n.z, 5, { kind: 'star', color: '#d9ff5a', size: .3, life: .4 }); break;
+      case 'crane': if (me) S.play('crane', .7); break;
+      case 'lap': if (me) { S.play('lap', 1); shout(n.lap === r.laps - 1 ? 'FINAL LAP!' : `LAP ${n.lap + 1}`, 'info'); } break;
+      case 'done': if (me && r.track.line) for (let i = 0; i < (t.place === 1 ? 14 : 6); i++) this.waits.push({ t: .2 + i * .33, fn: () => { // fireworks over the finish
+        const a = Math.random() * TAU, d = 9 + Math.random() * 12, x = t.x + Math.cos(a) * d, y = t.y + Math.sin(a) * d, z = t.z + 7 + Math.random() * 6, col = pick(['#ff4b3e', '#38a8ff', '#ffd02e', '#59d94f', '#f368ad', '#a06bff']); P.add(x, y, z, { kind: 'spark', color: '#ffffff', size: 4, grow: 6, life: .16 }); P.add(x, y, z, { kind: 'ring', color: col, size: 1, grow: 16, life: .35, a: .7 });
+        for (let j = 0, n = Math.round(26 * this.plenty); j < n; j++) { const b = Math.random() * TAU, e = Math.asin(Math.random() * 2 - 1), v = 9 + Math.random() * 3; P.add(x, y, z, { kind: j % 3 ? 'spark' : 'star', vx: Math.cos(b) * Math.cos(e) * v, vy: Math.sin(b) * Math.cos(e) * v, vz: Math.sin(e) * v, drag: 1.4, fall: 5, size: j % 3 ? .5 : .4, life: 1.1, color: col, spin: 5 }); } S.play('boom', .35); } });
+        if (me) { S.play('finish', 1); P.burst(60, t.x, t.y, t.z + 4, 9, () => ({ kind: 'chip', color: pick(['#ff4b3e', '#38a8ff', '#ffd02e', '#59d94f', '#f368ad']), size: .22, life: 2, fall: 7, drag: 1, spin: 8 })); shout(['1ST!', '2ND!', '3RD!', '4TH', '5TH', '6TH'][t.place - 1], t.place < 4 ? 'good' : 'info'); } break;
+    }
+  }
+  // ---- Going big.
+  jolt(v) { this.trauma = Math.min(1, this.trauma + v * .36); }
+  quake(x, y, v, k = 1) { const c = this.race.player || this.cam || { x, y }, d = hypot(x - c.x, y - c.y); this.jolt(v * k * clamp(1.15 - d / 42, 0, 1)); }
+  flash(color, v, loud) { if (this.clock - (this.flashed || -9) < .4 || loud < .35) return; this.flashed = this.clock; if (UI.flash) UI.flash(color, v * loud); }
+  word(w, x, y, z, color, size) { if (this.clock - (this.worded || -9) < (size >= 1.2 ? .12 : .35)) return; const s = UI.pow && w && this.eng.vp && this.near(x, y) > .3 && this.eng.toScreen([x, y, z]), c = this.eng.canvas; if (s && s[0] > 0 && s[0] < c.clientWidth && s[1] > 0 && s[1] < c.clientHeight * .84) this.worded = this.clock, UI.pow(w, s[0], s[1], { color, size, spin: (Math.random() - .5) * .3 }); }
+  mended(t) { for (let i = 0; i < 9; i++) this.puffs.add(t.x + (Math.random() - .5) * 4, t.y + (Math.random() - .5) * 4, t.z + 1.5 + Math.random() * 2, { kind: 'plus', color: '#4fe56b', size: .5 + Math.random() * .5, life: .7 + Math.random() * .5, vz: 4, vx: t.vx * .9, vy: t.vy * .9, turn: 0 }); }
+  // How much of everything: less when the tablet is struggling.
+  get plenty() { const s = this.eng.scale || 1; return s < .7 ? .5 : s < .85 ? .75 : 1; }
+  dustRing(x, y, z, k) { const n = Math.round(12 * k * this.plenty); for (let i = 0; i < n; i++) { const a = i / n * TAU + Math.random() * .3, v = 9 * k; this.puffs.add(x + Math.cos(a), y + Math.sin(a), z + .3, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 1.2, size: .55 * k, grow: 2.2, life: .55, a: .6, drag: 3, color: pick(this.dust) }); } this.puffs.add(x, y, z + .25, { kind: 'ring', flat: true, color: '#fff2d0', size: 1, grow: 20 * k, life: .3, a: .7 }); }
+  scatter(n, x, y, z, make) { if (this.debris.length > 40) return; for (let i = 0; i < n; i++) { const a = Math.random() * TAU, o = make(i), v = o.still ? 0 : 6 + Math.random() * 7; this.debris.push({ x, y, z: z + (o.still ? .1 : 1.5), vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: o.still ? 0 : 10 + Math.random() * 8, turn: a, spin: o.still ? 0 : 4 + Math.random() * 6, seed: i + Math.floor(Math.random() * 90), life: o.still ? 5 : 2.4, ...o }); } }
+  // The big one: a white-hot heart, balls of fire, black smoke that climbs, streaks, two shock rings, bits, a scorched
+  // road, a shaking screen. And chickens. Nobody knows why.
+  kaboom(x, y, z, k = 1, say, o = {}) {
+    const loud = this.near(x, y); if (loud <= 0) return; const P = this.puffs, m = this.plenty * (loud > .4 ? 1 : .5), R = () => Math.random() - .5, fire = ['#fff3a0', '#ffd23e', '#ff9a2e', '#ff6a1e', '#e8381e'];
+    P.add(x, y, z + 1.4 * k, { kind: 'spark', color: '#fff6c8', size: 5.2 * k, grow: 9, life: .2 }); P.add(x, y, z + 1.2 * k, { kind: 'spark', color: '#ff9a2e', size: 7 * k, grow: 6, life: .34, a: .8 });
+    for (const [c, g, l] of [['#ffffff', 34, .3], ['#ffb02e', 23, .46]]) P.add(x, y, z + .35, { kind: 'ring', flat: true, color: c, size: 1, grow: g * k, life: l }); P.add(x, y, z + 1.5 * k, { kind: 'ring', color: '#fff0c0', size: 1, grow: 15 * k, life: .26, a: .8 });
+    for (let i = 0, n = Math.round(15 * m); i < n; i++) { const a = Math.random() * TAU, v = (3 + Math.random() * 8) * k; P.add(x + R() * k, y + R() * k, z + .8 * k + Math.random() * k, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: (3 + Math.random() * 7) * k, drag: 2.6, size: (.8 + Math.random() * .8) * k, grow: 2.4 * k, life: .42 + Math.random() * .3, color: fire[Math.floor(Math.random() * 5)], a: .96, spin: R() * 4 }); }
+    this.waits.push({ t: .1, fn: () => { for (let i = 0, n = Math.round(9 * m); i < n; i++) P.add(x + R() * 3 * k, y + R() * 3 * k, z + (1 + Math.random() * 2) * k, { vx: R() * 4, vy: R() * 4, vz: 4 + Math.random() * 4 * k, drag: .9, size: (.9 + Math.random() * .7) * k, grow: 1.7 * k, life: .9 + Math.random() * .7, color: o.smoke || pick(['#3a3440', '#4d4550', '#5e5460']), a: .72, spin: R() * 2 }); } });
+    for (let i = 0, n = Math.round(16 * m); i < n; i++) { const a = Math.random() * TAU, v = (11 + Math.random() * 13) * k; P.add(x, y, z + 1, { kind: i % 4 ? 'spark' : 'star', vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: (5 + Math.random() * 11) * k, fall: 22, size: i % 4 ? .34 : .6, life: .75, color: i % 2 ? '#ffd23e' : '#ff7a2e', spin: 6 }); }
+    for (let i = 0, n = Math.round(12 * m); i < n; i++) P.add(x, y, z + .6, { kind: 'chip', vx: R() * 22 * k, vy: R() * 22 * k, vz: (6 + Math.random() * 11) * k, fall: 24, size: .16 + Math.random() * .24, life: 1.1, color: pick([...this.dust, '#4a4048']), spin: 9, floor: z + .1 });
+    this.marks.push({ x, y, h: Math.random() * TAU, w: 6.5 * k, l: 6.5 * k, kind: 'scorch', a: .75 });
+    if (!o.calm && Math.random() < .3 * k) this.scatter(1 + Math.floor(Math.random() * 3), x, y, z, () => ({ kind: 'chicken' })), this.sound.play('cluck', loud);
+    this.quake(x, y, 2.1 * k); if (k > .8) this.flash('#ffcf7a', .5 * Math.min(1, k * .7), loud); if (say) this.word(say, x, y, z + 4 * k, '#ffd23e', Math.min(2, 1.1 * k));
+  }
+  // A crate goes off: what everybody sees at once.
+  opened(g, t, me, loud) {
+    const P = this.puffs; P.burst(Math.round(14 * this.plenty), t.x, t.y, t.z + 3, 8, i => ({ kind: i % 2 ? 'star' : 'chip', color: pick(['#ff4b3e', '#38a8ff', '#ffd02e', '#59d94f', '#f368ad']), size: .4, life: .8, fall: 12, spin: 7 }));
+    if (g === 'gold') for (let j = 0; j < 4; j++) this.waits.push({ t: j * .13, fn: () => P.burst(7, t.x, t.y, t.z + 3, 6, { kind: 'star', color: '#ffd23e', size: .5, life: 1, fall: 14, spin: 5 }) });
+    if (g === 'ride') { this.kaboom(t.x - Math.cos(t.h) * 3, t.y - Math.sin(t.h) * 3, t.z, .9, null, { calm: true }); if (me) this.jolt(1.4); }
+    if (g === 'mega' || g === 'tiny' || g === 'charge' || g === 'disco') { this.dustRing(t.x, t.y, t.z, 1.4); P.add(t.x, t.y, t.z + .4, { kind: 'ring', flat: true, color: { mega: '#ffd23e', tiny: '#8bff6a', charge: '#ffe95a', disco: '#ff5ad8' }[g], size: 1, grow: g === 'tiny' ? 90 : g === 'disco' ? 55 : 30, life: .6 }); if (me || g !== 'charge') this.quake(t.x, t.y, 1.2); }
+    if (g === 'mega') this.sound.play('megagrow', loud);
+    if (g === 'dragon') { this.jolt(1.9); this.sound.play('dragon', 1); if (this.sound.say) this.sound.say('dragon', 2); }
+    if (g === 'thunder') this.flash('#8fa0d8', .35, 1);
+    if (g === 'dragon' && UI.shout) UI.shout('DRAGON!!!', me ? 'good' : 'bad'); else if (!me && UI.shout) { const w = { piano: 'PIANO DROP!', meteors: 'METEORS!', thunder: 'THUNDERSTORM!', duck: 'GIANT DUCK!', twister: 'TORNADO!' }[g]; if (w) UI.shout(w, 'info'); }
+  }
+  // Every frame: the duck, the twister, things on their way down, the UFO, lightning, the disco, and scenery that blows up.
+  wild(dt) {
+    const r = this.race, P = this.puffs, T = this.track, C = this.clock, R = () => Math.random() - .5, near = (x, y) => this.near(x, y) > 0;
+    this.eng.beast = null;
+    for (const s of r.shots) if (s.kind === 'dragon') { // only its shadow, as wide as a stadium, wings beating slowly; the fire lands under its nose
+      const beat = s.age * 1.15 % 1, me = r.player || this.cam, half = 34, x = s.x - Math.cos(s.h) * 5, y = s.y - Math.sin(s.h) * 5, d = hypot(x - me.x, y - me.y), b = this.eng.beast;
+      if (!b || d < b.d) this.eng.beast = { x, y, h: s.h, half, d, dark: Math.min(1, s.age * 3, s.life * 1.2), spread: beat < .4 ? lerp(1.06, .62, smooth(0, .4, beat)) : lerp(.62, 1.06, smooth(.4, 1, beat)), sway: -s.age * 3.2 };
+      if (Math.floor(s.age * 1.15) !== s.beat) { s.beat = Math.floor(s.age * 1.15); this.sound.play('flap', clamp(1.3 - d / 80, 0, 1)); if (d < 45) { this.jolt(1.3); this.dustRing(me.x, me.y, me.z || 0, 2.2); } if (s.fire > .3) this.sound.play('firebreath', this.near(s.x, s.y)); }
+    }
+    for (const s of r.shots) if (near(s.x, s.y)) {
+      if (s.kind === 'duck') { const hop = Math.abs(Math.sin(s.age * 4.6)); Trucks.thing('duck', s.x, s.y, s.z, s.h, 1, s.age, { roll: Math.sin(s.age * 4.6) * .16, pitch: (hop - .5) * .3 }); if (Math.random() < .4) P.add(s.x, s.y, s.z + .3, { size: .7, grow: 2, life: .4, a: .5, color: pick(this.dust) }); }
+      if (s.kind === 'dragon' && s.fire > .1) { // a pillar of fire, out of the sky
+        const g = s.z, c = Math.cos(s.h), q = Math.sin(s.h), hot = ['#fffbd0', '#ffe95a', '#ffd23e', '#ff9a2e', '#ff5a1e', '#e8381e'];
+        P.add(s.x, s.y, g + 23, { kind: 'pillar', turn: 0, size: 23.5, stretch: .16 * s.fire, once: true, a: 1 }); P.add(s.x, s.y, g + 23, { kind: 'pillar', turn: 0, size: 23.5, stretch: .27 * s.fire, once: true, a: .4 });
+        for (let i = 0, n = Math.round(6 * this.plenty * s.fire); i < n; i++) P.add(s.x + R() * 4, s.y + R() * 4, g + 2 + Math.random() * 20, { kind: 'spark', vx: R() * 16 + c * s.v * .5, vy: R() * 16 + q * s.v * .5, vz: -20, size: .45, life: .5, color: pick(hot.slice(1, 4)) });
+        for (let i = 0, n = Math.round(9 * this.plenty * s.fire); i < n; i++) { const a = Math.random() * TAU, v = 9 + Math.random() * 9; P.add(s.x, s.y, g + .7, { vx: Math.cos(a) * v + c * s.v * .4, vy: Math.sin(a) * v + q * s.v * .4, vz: 2 + Math.random() * 5, drag: 2, size: 1.1, grow: 2.4, life: .42, color: pick(hot.slice(2)), a: .9, spin: R() * 6 }); }
+        P.add(s.x, s.y, g + .3, { kind: 'spark', flat: true, color: '#ffb02e', size: 9, once: true, a: .8 });
+        if (hypot(s.x - (s.lx || 0), s.y - (s.ly || 0)) > 3) { s.lx = s.x; s.ly = s.y; this.marks.push({ x: s.x, y: s.y, h: Math.random() * TAU, w: 7, l: 7, kind: 'scorch', a: .5 }); if (this.fires.length < 60) for (let i = 0; i < 3; i++) this.fires.push({ x: s.x + R() * 7, y: s.y + R() * 7, z: g, life: 1.6 + Math.random() * 1.4, size: .6 + Math.random() * .7 }); }
+        this.quake(s.x, s.y, dt * 6);
+      }
+      if (s.kind === 'twister') { // a funnel of spinning dust with things caught in it
+        const g = T.height(s.x, s.y), n = Math.round(9 * this.plenty) + 1; for (let i = 0; i < n; i++) { const u = Math.random(), h = u * 15, a = C * 11 + u * 14 + i * 2.4, w = .5 + u * u * 3.6 + u * .8, lean = Math.sin(C * 2 + u * 2.5) * u * 1.8; P.add(s.x + Math.cos(a) * w + lean, s.y + Math.sin(a) * w, g + h + .4, { vx: -Math.sin(a) * w * 6 + Math.cos(s.h) * s.v, vy: Math.cos(a) * w * 6 + Math.sin(s.h) * s.v, vz: 2, size: .4 + u * .9, grow: .3, life: .16, a: .6, color: i % 3 ? pick(this.dust) : '#8a7f8c' }); }
+        for (let i = 0; i < 4; i++) { const u = (s.age * .4 + i / 4) % 1, a = s.age * 7 + i * 1.9, w = 1.6 + u * 4.4; Trucks.thing(['chicken', 'wheelBit', 'chicken', 'bale'][i], s.x + Math.cos(a) * w, s.y + Math.sin(a) * w, g + 1.5 + u * 11, a * 2, i === 3 ? .6 : 1, s.age + i, { seed: i, paint: 'red' }); }
+        Trucks.thing('twister', s.x, s.y, g, s.age * 3, 1, s.age); P.add(s.x, s.y, g + .25, { kind: 'ring', flat: true, color: '#fff2d0', size: 3.4 + Math.sin(C * 9) * .4, once: true, a: .5 }); this.quake(s.x, s.y, dt * 3.4);
+      }
+    }
+    for (const b of r.blasts) if (near(b.x, b.y)) {
+      const u = b.t, beat = .55 + .35 * Math.sin(C * (u < .6 ? 34 : 16)); if (u < 1.7) { P.add(b.x, b.y, b.z + .22, { kind: 'ring', flat: true, color: '#ff3b30', size: b.r * (1 + Math.max(0, u - .3) * .35), once: true, a: beat }); P.add(b.x, b.y, b.z + .16, { flat: true, color: '#1a1018', size: b.r * clamp(1.05 - u * .5, .2, 1), once: true, a: .42 }); }
+      if (b.kind === 'piano') { if (!b.whistled) { b.whistled = true; this.sound.play('whistle', this.near(b.x, b.y)); } Trucks.thing('piano', b.x, b.y, b.z + 34 * u * u + 7 * u, C * .7, 1.1, C); }
+      else if (u < 1) { const z = b.z + 46 * u, x = b.x - 17 * u, y = b.y + 10 * u; if (!b.whistled) { b.whistled = true; this.sound.play('meteor', this.near(b.x, b.y)); } Trucks.thing('meteor', x, y, z, C * 3, 1, C); P.add(x, y, z, { kind: 'spark', color: '#ffd23e', size: 2.4, life: .1 }); P.add(x + R(), y + R(), z + .6, { vz: 5, size: 1, grow: 1.2, life: .45, color: pick(['#ff9a2e', '#ff6a1e', '#5a4c56']), a: .85 }); }
+    }
+    this.fires = this.fires.filter(f => { f.life -= dt; const k = Math.min(1, f.life) * f.size; if (near(f.x, f.y)) P.add(f.x, f.y, f.z + k * 1.7, { kind: 'flame', turn: 0, size: k * 1.9, stretch: .62, once: true }); return f.life > 0; });
+    for (const t of r.trucks) {
+      if (t.out || !near(t.x, t.y)) continue; const fx = t.fx, c = Math.cos(t.h), s = Math.sin(t.h);
+      if (fx.ablaze) { for (const [l, w, z] of [[-1.3, 0, 2.6], [.2, .5, 1.9], [1.2, -.6, 2.1]]) P.add(t.x + c * l - s * w, t.y + s * l + c * w, t.z + 1.2 + z, { kind: 'flame', turn: 0, size: z * 1.05, stretch: .6, once: true, a: .95 }); for (let i = 0; i < Math.ceil(3 * this.plenty); i++) P.add(t.x + R() * 2.6, t.y + R() * 2.6, t.z + 1.4 + Math.random(), { kind: i ? 'puff' : 'spark', color: pick(['#ffe95a', '#ff9a2e', '#ff5a1e', '#e8381e']), size: .85, grow: -.4, vz: 5, life: .4, a: .92, vx: t.vx * .55, vy: t.vy * .55, spin: R() * 6 }); if (Math.random() < .5) P.add(t.x - c, t.y - s, t.z + 3, { color: '#3a3440', size: .6, grow: 1.8, vz: 4, life: .9, a: .6 }); }
+      if (fx.lift) { const g = T.height(t.x, t.y); for (let i = 0; i < 5; i++) { const u = (C * 1.4 + i / 5) % 1; P.add(t.x, t.y, g + .2 + u * (t.z + 5 - g), { kind: 'ring', flat: true, color: '#7dff8a', size: 3.6 - u * 2, once: true, a: .75 }); } if (Math.random() < .5) P.add(t.x + R() * 4, t.y + R() * 4, g, { kind: 'star', color: '#b8ffbe', vz: 9, size: .35, life: .6, spin: 5 }); }
+      if (fx.disco) { for (let i = 0; i < 7; i++) { const a = C * 1.7 + i * TAU / 7, d = 5 + 4.5 * Math.sin(C * 2.3 + i), x = t.x + Math.cos(a) * (d + 6), y = t.y + Math.sin(a) * (d + 6); P.add(x, y, T.height(x, y) + .2, { flat: true, kind: 'spark', color: ['#ff4bd0', '#4bd0ff', '#ffe23e', '#6bff6a', '#ff7a2e', '#a06bff', '#ff4b4b'][i], size: 3.2, once: true, a: .9 }); } if (Math.random() < .25) P.add(t.x + R() * 9, t.y + R() * 9, t.z + 2, { kind: 'star', color: pick(['#ff4bd0', '#4bd0ff', '#ffe23e', '#6bff6a']), vz: 3, size: .5, life: .7, spin: 4 }); }
+      if (fx.ride) { Trucks.thing('ride', t.x, t.y, t.z + .5, t.h, 1, C, { pitch: t.pitch }); for (let i = 0; i < Math.ceil(4 * this.plenty); i++) P.add(t.x - c * (3.6 + i * .5) + R(), t.y - s * (3.6 + i * .5) + R(), t.z + 1.2 + R() * .6, { kind: 'spark', color: pick(['#fff3a0', '#ffb02e', '#ff5a1e']), size: 1.7 - i * .2, grow: -2.6, life: .34, vx: t.vx * .25, vy: t.vy * .25 }); if (Math.random() < .8) P.add(t.x - c * 5, t.y - s * 5, t.z + 1.2, { size: .9, grow: 2.6, life: .7, a: .6, color: '#efe6ea', vz: 1 }); if (t === r.player) this.trauma = Math.max(this.trauma, .34); }
+      if (t.riding && !fx.ride) this.kaboom(t.x - c * 2, t.y - s * 2, t.z, 1, 'WHEEE!'); t.riding = !!fx.ride;
+      if (fx.charge && Math.random() < dt * 40) P.add(t.x + R() * 4, t.y + R() * 4, t.z + Math.random() * 3.5, { kind: Math.random() < .3 ? 'star' : 'spark', color: '#ffe95a', size: .5, life: .22, vx: R() * 9, vy: R() * 9, vz: 5 });
+    }
+    this.bolts = this.bolts.filter(b => { b.life -= dt; const t = r.trucks[b.k]; let x = t.x, y = t.y; if (Math.random() < .85) for (let i = 0; i < 24; i++) { const z = t.z + 1 + i * 1.5; x += R() * 1.9; y += R() * 1.9; P.add(x, y, z, { kind: 'spark', color: i % 2 ? '#ffffff' : '#9fd0ff', size: 1.5, life: .06 }); } P.add(t.x, t.y, t.z + .3, { kind: 'ring', flat: true, color: '#cfe4ff', size: 3 + (.34 - b.life) * 22, once: true, a: .8 }); return b.life > 0; });
+    if (r.time > 0) for (const h of r.hazards) if (h.hit === 'squash' && h.id !== undefined && h.up !== undefined) { const was = this.slams || (this.slams = {}); if (h.up < .4 && !(was[h.id] > r.time - 1.5)) { was[h.id] = r.time; if (near(h.x, h.y)) { this.quake(h.x, h.y, .9); this.dustRing(h.x, h.y, h.z, 1); } } } // a stomper lands
+    const list = typeof T.booms === 'function' ? T.booms(r.time) : T.booms; if (list && r.time > 0) list.forEach((b, i) => { const n = Math.floor((r.time - (b.t0 || 0)) / b.every); if (n >= 0 && this.boomed[i] !== undefined && this.boomed[i] !== n && near(b.x, b.y)) { this.kaboom(b.x, b.y, b.z || 0, b.size || 1); this.sound.play('boom', this.near(b.x, b.y)); } this.boomed[i] = n; });
+  }
+  splat(t, kind) {
+    const P = this.puffs, L = { tomato: ['#e8261c', '#ff5a3a'], popcorn: ['#fff3c4', '#ffe08a'], snowball: ['#ffffff', '#bfe8ff'], melon: ['#ff4a5e', '#2f8a3a'], oil: ['#1c1a22', '#33303c'], gum: ['#ff7ac0', '#ff9ad2'], burn: ['#ff8a1e', '#ffd23e'], freeze: ['#c5efff', '#ffffff'], tacks: ['#d8dde6', '#ffd23e'], rocket: ['#ff9a2e', '#ff4a8a'] }[kind];
+    if (L) P.burst(12, t.x, t.y, t.z + 1.6, 6, i => ({ kind: i % 2 ? 'splat' : 'puff', color: pick(L), size: .35 + Math.random() * .4, life: .6, fall: 12 }));
+    else P.burst(7, t.x, t.y, t.z + 2, 6, { kind: 'star', color: '#ffd93e', size: .5, life: .5, spin: 4 });
+  }
+  pow(kind, x, y, z, loud) {
+    const P = this.puffs; if (kind === 'rocket') { P.burst(16, x, y, z, 7, i => ({ kind: i % 2 ? 'star' : 'spark', color: pick(['#ffd23e', '#ff5a8a', '#59d9ff', '#8bff6a']), size: .45, life: .5 })); this.kaboom(x, y, z - 1, .55, null, { calm: true }); this.sound.play('boom', loud); }
+    else if (kind === 'duck') { P.burst(18, x, y, z + 2, 9, i => ({ kind: i % 3 ? 'chip' : 'star', color: i % 2 ? '#ffd93e' : '#ff9a2e', size: .4, life: .9, fall: 15, spin: 8 })); this.word('QUACK!', x, y, z + 4, '#ffd93e', 1.3); this.sound.play('duck', loud); }
+    else if (kind === 'twister') this.dustRing(x, y, z, 2);
+    else { const c = { tomato: '#e8261c', popcorn: '#fff3c4', snowball: '#ffffff' }[kind] || '#ffffff'; P.burst(6, x, y, z, 4, { kind: 'splat', color: c, size: .35, life: .4, fall: 12 }); if (kind === 'tomato') { this.marks.push({ x, y, h: Math.random() * TAU, w: 1.6, l: 1.6, kind: 'splat', a: .5 }); this.sound.play('splat', loud * .5); } }
+  }
+  near(x, y) { const c = this.cam || { x, y }; return clamp(1.1 - hypot(x - c.x, y - c.y) / 65, 0, 1); }
+
+  hum(dt) { this.sound.watch?.(this.race); const r = this.race, list = r.trucks.map(t => ({ k: t.k, me: t.k === r.me, v: t.speed / t.stats.top, load: t.air ? 1.25 : 1, boost: !!(t.fx.nitro || t.fx.jet), near: t.out ? 0 : t.k === r.me ? 1 : this.near(t.x, t.y) * .5, skid: t.skid || 0, mass: t.stats.mass, h: t.h, smoke: !!t.fx.smoke })); this.sound.engines(list, r.time > -3.4 && !r.over); }
+
+  // The numbers for the screen.
+  hud() {
+    const r = this.race, t = r.player; if (!t) return null; const p = r.partner(t), gear = [0, 1].map(i => { const g = t.own.gear[i]; return g ? { id: g, plus: t.plus[i], cost: t.cost(i), ready: clamp(1 - t.cool[i] / GEAR[g].wait, 0, 1) } : null; });
+    const teams = r.teams(), T = teams && teams.map(q => ({ name: TEAMS[q.team].name, color: TEAMS[q.team].color, n: q.points, me: q.team === t.team }));
+    return { place: t.place, of: r.trucks.length, lap: Math.min(t.lap + 1, r.laps), laps: r.laps, coins: t.coins, energy: t.energy, energyMax: t.stats.energy, hull: Math.max(0, t.hull), hullMax: t.stats.hull, gear, special: { id: TRUCKS[t.kind].special, name: SPECIALS[TRUCKS[t.kind].special].name, ready: t.charge }, crate: t.rolling > 0 ? 'rolling' : t.crate, time: Math.max(0, t.done || r.time), wrong: t.wrong > .8,
+      dots: r.trucks.map(q => { const [x, y] = this.track.mapXY(q.x, q.y); return { x, y, color: q.who.color, me: q === t, name: q.human ? q.name : null, out: q.out }; }),
+      // Name tags over the other people: where on the page in CSS pixels, and how near (1 close, 0 too far to bother).
+      tags: r.trucks.filter(q => q.human && q !== t && !q.out).map(q => { const s = this.eng.toScreen([q.x, q.y, q.z + 4.4]), d = Math.hypot(q.x - t.x, q.y - t.y); return s && d < 70 ? { k: q.k, name: q.name, color: q.who.color, x: s[0], y: s[1], near: clamp(1.25 - d / 70, 0, 1) } : null; }).filter(Boolean),
+      team: T && { place: T.findIndex(q => q.me) + 1, of: 3, points: T, partner: p && { name: p.name, energy: p.energy / p.stats.energy, near: !!t.near } },
+      battle: r.battle ? { left: Math.max(0, BATTLE_SECS - Math.max(0, r.time)), score: r.trucks.map(q => ({ name: q.name, color: q.who.color, n: q.score || 0, me: q === t })) } : null };
+  }
+}
+const L_COLOR = { tomato: '#ff4a3a', popcorn: '#ffe08a', snowball: '#bfe8ff', zap: '#c58bff', gum: '#ff7ac0', oil: '#8a84a0', melon: '#ff5a6e', freeze: '#bfe8ff', ufo: '#7dff8a', thunder: '#cfe4ff', disco: '#ff5ad8', shrink: '#8bff6a', honk: '#fff0a8' }; // colours of the comic words
+const GOO = { tomato: '#e8261c', popcorn: '#ffe08a', melon: '#ff4a5e', oil: '#2a2630' }; // what stays on a truck that was hit
+// What I shout when I use something whose effect isn't plain to see (14 letters at most).
+const MY_WORD = { oil: 'GLUG GLUG!', tacks: 'TINKLE!', gum: 'PTOO!', jack: 'SURPRISE!', bales: 'THUNK!', decoy: 'BYE, BUDDY!', bubble: 'BLOOP!', smoke: 'PFFFFT!', wash: 'SQUEAKY!', mirror: 'SHINY!', repair: 'FIXED!', iron: 'CLANG!', dome: 'VWOOM!', tennis: 'SERVE!', spring: 'BOING!', magnet: 'COME HERE!', claws: 'GRRRIP!', hover: 'FLOATY!', wind: 'FIXED!', hop: 'BOING!', fort: 'FLUFFY!' };
+// A second small picture of the same moment, over the first. box: where, in parts of the page: [x, y, w, h] from the top left. Uses the shadows already drawn.
+Engine.prototype.inset = function (cam, env, [x, y, w, h], draw) {
+  const gl = this.gl, c = this.canvas, was = { cam: this.cam, env: this.env, view: this.view, vp: this.vp, sun: this.sun, shadowVP: this.shadowVP }, W = Math.round(c.width * w), H = Math.round(c.height * h), X = Math.round(c.width * x), Y = Math.round(c.height * (1 - y - h));
+  try {
+    this.canvas = { width: W, height: H }; this.begin(cam, env); this.shadowVP = was.shadowVP; draw(); const all = [...this.batches];
+    for (const m of all) { gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, m.data.subarray(0, m.count * 20), gl.DYNAMIC_DRAW); }
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(X, Y, W, H); gl.viewport(X, Y, W, H); const f = env.fog || [.6, .7, .8]; gl.clearColor(f[0], f[1], f[2], 1); gl.disable(gl.BLEND); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    this.use(this.lit); this.run(all.filter(m => m.alpha === 1), this.lit); for (const q of this.customs) q('solid');
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); const glass = all.filter(m => m.alpha < 1); if (glass.length) { this.use(this.lit); this.run(glass, this.lit); } for (const q of this.customs) q('glass');
+    gl.disable(gl.BLEND); gl.depthMask(true); for (const m of all) m.count = 0;
+  } finally { this.batches.clear(); this.customs.length = 0; gl.disable(gl.SCISSOR_TEST); this.canvas = c; Object.assign(this, was); }
+};
+const HARDFX = ['lift', 'ablaze', 'spin', 'freeze', 'squash', 'stall', 'halt', 'pop', 'hop'];

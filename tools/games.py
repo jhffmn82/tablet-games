@@ -1,5 +1,5 @@
 """What each game is made of, and the list of its files that the apps update from (see Updates.java)."""
-import hashlib, pathlib, re, time
+import hashlib, pathlib, re, tempfile, time, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 REPOS = HERE.parent
@@ -9,11 +9,35 @@ GAMES = {   # flavor: (repo, folder in it, what the game loads, name of the fini
     'pelts': ('cozy-pelts', 'docs', ['index.html'], 'cozy-pelts.apk'),
     'canada': ('canadian-healthcare', '.', ['index.html', 'art', 'music', 'sfx', 'stills', 'vo'], 'canadian-healthcare.apk'),
     'math': ('shoulda-listened', '.', ['index.html', 'js'], 'shoulda-listened.apk'),
+    'trucks': ('monster-trucks', 'www', ['index.html', 'ui.css', 'js', 'img', 'fonts'], 'rumble-trucks.apk'),
 }
+OWN = {'trucks'}    # has its own Android project and version number, in its own folder. The others share android/ here.
+                    # It is published from inside a finished app, because its folder may be half-changed
+UNPACKED = {}       # game: (folder with the files from inside that app, the app's version number)
+# Goes on the install page the first time the game is published
+CARD = {'trucks': '''  <div class="game"><div class="pic"><img src="icons/trucks.png" alt=""></div><div><h3>Rumble Trucks</h3><p>Monster truck racing with tomato cannons, a giant duck and a dragon. One to four tablets.</p></div>
+    <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/rumble-trucks.apk">Install <small>1 MB</small></a></div>
+'''}
+HOW = {'trucks': '<p>In Rumble Trucks, tap <b>TOGETHER</b> on every tablet. One taps <b>HOST</b>. The others tap <b>JOIN</b> and pick the host\'s name, then the host taps <b>YES</b>.</p>\n'}
+
+
+def unpack(game, apk):
+    to = pathlib.Path(tempfile.mkdtemp(prefix='tablet-games-'))
+    with zipfile.ZipFile(apk) as z:
+        z.extractall(to, [n for n in z.namelist() if n.startswith('assets/')])
+    listed = (to / 'assets/files.txt').read_text(encoding='utf-8').splitlines()
+    www = to / 'assets/www'
+    inside = {f.relative_to(www).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest() for f in www.rglob('*') if f.is_file()}
+    if inside != {l.split(' ', 2)[2]: l.split(' ', 1)[0] for l in listed[2:]}:
+        raise SystemExit(f"{apk}: the files inside don't match its own list")
+    UNPACKED[game] = www, int(listed[1].split()[1])
 
 
 def files(game):
     """{path the game loads it by: where it is on this PC}"""
+    if game in OWN:
+        www = UNPACKED[game][0]
+        return {f.relative_to(www).as_posix(): f for f in sorted(www.rglob('*')) if f.is_file()}
     repo, folder, wanted, _ = GAMES[game]
     src = REPOS / repo / folder
     out = {}
@@ -27,7 +51,9 @@ def files(game):
     return out
 
 
-def app_version():
+def app_version(game=None):
+    if game in OWN:
+        return UNPACKED[game][1]
     return int(re.search(r'versionCode (\d+)', (HERE / 'android/app/build.gradle').read_text(encoding='utf-8'))[1])
 
 
@@ -50,7 +76,7 @@ def listing(game, app=None):
         rows.append(f'{shas[path]} {len(data)} {path}')
     old = published(game)
     if app is None:
-        app = old[1] if old else app_version()
+        app = old[1] if old else app_version(game)
     same = old and old[2] == shas
     build = old[0] if same else max(int(time.strftime('%Y%m%d%H%M%S')), old[0] + 1 if old else 0)
     return shas, '\n'.join([f'build {build}', f'app {app}', *rows]) + '\n'

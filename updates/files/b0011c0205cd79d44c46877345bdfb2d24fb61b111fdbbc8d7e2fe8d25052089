@@ -1,0 +1,118 @@
+// The link between tablets: one host, up to three others, no internet. Android's Link.java finds them and carries text;
+// this keeps it honest. It calls window.AndroidLink.{host, join, connect, accept, reject, send, drop, stop} and hears
+// window.__link({ e: found | gone | ask | linked | refused | lost | msg | error, id, name, d, why }).
+//
+// Two kinds of message. say(): numbered, kept until the other side has it, repeated after a dropout, always in order.
+// wave(): the newest positions; if one is late or lost the next is better, and when the radio is slow, fewer are sent.
+// Two tablets must play by the same rules. Raise this when a change to the rules, the trucks, the tracks or the messages would make an old
+// and a new version drift apart (data, sim, race, tracks, net); leave it alone for looks, sounds and words, so tablets that updated on different days can still play.
+const LINK_VERSION = 1;
+class Net {
+  constructor(on) { this.on = on; this.peers = []; this.state = 'off'; this.isHost = false; this.found = []; this.asks = []; this.trouble = null; }
+
+  get can() { return !!window.AndroidLink; }
+  static clean(n) { return String(n).replace(/[|\s]+/g, ' ').trim().slice(0, 12); }
+
+  // name|player id|game key|link version: enough to know each other again after a dropout.
+  tag(me, key) { return `${Net.clean(me.name)}|${me.id}|${key}|${LINK_VERSION}`; }
+  static read(s) { const [name, pid, key, v] = String(s || '').split('|'); return { name, pid, key, same: +v === LINK_VERSION }; }
+
+  host(me) { if (!this.isHost || this.state === 'off') { this.quiet(); this.isHost = true; this.key = Math.random().toString(36).slice(2, 7); } this.me = me; this.trouble = null; this.state = this.peers.length ? 'linked' : 'hosting'; this.open = true; AndroidLink.host(this.tag(me, this.key)); this.on.change(); }
+  join(me) { this.quiet(); this.isHost = false; this.me = me; this.state = 'looking'; this.trouble = null; AndroidLink.join(); this.on.change(); }
+  connect(id) { const f = this.found.find(q => q.id === id); if (!f) return; if (!f.same) { AndroidLink.stop(); return this.fail('version'); } this.key = f.key; this.hostPid = f.pid; this.state = 'asking'; AndroidLink.connect(id, this.tag(this.me, f.key)); clearTimeout(this.giveUp); this.giveUp = setTimeout(() => { if (this.state === 'asking') this.fail('other'); }, 30000); this.on.change(); }
+  answer(id, yes) { const a = this.asks.find(q => q.id === id); if (!a) return; this.asks = this.asks.filter(q => q !== a); if (yes && this.peers.length < MAX_PLAYERS - 1) { this.welcome = this.welcome || {}; this.welcome[id] = a; AndroidLink.accept(id); } else AndroidLink.reject(id); this.on.change(); }
+  quiet() { clearTimeout(this.giveUp); clearTimeout(this.again); this.peers = []; this.found = []; this.asks = []; this.welcome = {}; this.state = 'off'; this.open = false; }
+  hide() { this.open = false; if (this.state !== 'off' && this.isHost && AndroidLink.hide && this.peers.every(p => p.up)) AndroidLink.hide(); }
+  leave() { if (this.state === 'off') return; for (const p of this.peers) this.say(p, { t: 'bye' }); this.quiet(); const s = this.stopping = {}; setTimeout(() => { if (this.stopping === s && this.state === 'off') AndroidLink.stop(); }, 400); this.on.change(); }
+  kick(pid) { const p = this.peers.find(q => q.pid === pid); if (!p) return; this.say(p, { t: 'bye', kick: 1 }); this.peers = this.peers.filter(q => q !== p); setTimeout(() => AndroidLink.drop(p.id), 300); this.on.gone(p, true); this.on.change(); }
+  fail(why) { this.trouble = why; if (this.state === 'asking') { this.state = 'looking'; AndroidLink.join(); } this.on.change(); }
+
+  // From Link.java.
+  hear(e) {
+    if (this.state === 'off') return;
+    const who = Net.read(e.name);
+    if (e.e === 'found') {
+      if (this.isHost) return;
+      if (this.state === 'lost') { if (who.key === this.key) AndroidLink.connect(e.id, this.tag(this.me, this.key)); return; }
+      this.found = this.found.filter(q => q.id !== e.id && q.pid !== who.pid); this.found.push({ id: e.id, ...who }); this.on.change();
+    } else if (e.e === 'gone') { this.found = this.found.filter(q => q.id !== e.id); this.on.change(); }
+    else if (e.e === 'ask') {
+      const known = this.peers.find(p => p.pid === who.pid);
+      if (!this.isHost || who.key !== this.key) return AndroidLink.reject(e.id);
+      if (!who.same) { AndroidLink.reject(e.id); return; } // that tablet says why
+      if (known) { this.welcome[e.id] = { id: e.id, ...who }; return AndroidLink.accept(e.id); } // one of ours coming back
+      if (this.peers.length + this.asks.length >= MAX_PLAYERS - 1 || !this.open) return AndroidLink.reject(e.id);
+      this.asks.push({ id: e.id, ...who }); this.on.change();
+    } else if (e.e === 'linked') {
+      if (this.isHost) {
+        const w = this.welcome[e.id]; delete this.welcome[e.id]; if (!w) return;
+        let p = this.peers.find(q => q.pid === w.pid); const back = !!p;
+        if (!p) this.peers.push(p = this.peer(w.pid, w.name)); this.up(p, e.id); this.state = 'linked'; this.on.linked(p, back);
+      } else {
+        let p = this.peers[0]; const back = !!p, h = this.found.find(q => q.pid === this.hostPid) || {}; clearTimeout(this.giveUp); clearTimeout(this.again);
+        if (!p) this.peers.push(p = this.peer(this.hostPid, h.name)); this.up(p, e.id); this.state = 'linked'; this.trouble = null; this.on.linked(p, back);
+      }
+      this.on.change();
+    } else if (e.e === 'lost') {
+      const p = this.peers.find(q => q.id === e.id) || (e.id === undefined ? this.peers[0] : null); if (p) this.down(p);
+      this.asks = this.asks.filter(q => q.id !== e.id); this.on.change();
+    } else if (e.e === 'msg') { const p = this.peers.find(q => q.id === e.id) || this.peers[0]; let m; try { m = JSON.parse(e.d); } catch (x) { return; } if (p) this.receive(p, m); }
+    else if (e.e === 'refused') { if (this.state === 'lost') this.retry(1500); else if (!this.isHost) this.fail('refused'); }
+    else if (e.e === 'error') { if (this.state === 'lost' || (this.isHost && this.peers.length)) this.retry(2500); else { this.trouble = e.why || 'other'; if (this.state === 'asking') this.state = 'looking'; this.on.change(); } }
+  }
+
+  peer(pid, name) { return { pid, name, up: false, sent: [], n: 0, got: 0, q: 0, qGot: 0, qAt: 0, echo: 0, times: new Map(), rtt: 90, heard: performance.now() }; }
+  up(p, id) { p.id = id; p.up = true; p.heard = performance.now(); p.times.clear(); p.echo = p.q; this.raw(p, { y: p.got }); }
+  down(p) {
+    if (!p.up) return; p.up = false; p.lostAt = performance.now();
+    if (!this.isHost) { this.state = 'lost'; this.retry(300); } else AndroidLink.host(this.tag(this.me, this.key)); // stay findable for them
+    this.on.lost(p);
+  }
+  // Look for the host again, and start over now and then in case the search got stuck.
+  retry(ms) { clearTimeout(this.again); this.again = setTimeout(() => { if (this.isHost) { if (this.peers.some(p => !p.up)) AndroidLink.host(this.tag(this.me, this.key)); } else if (this.state === 'lost') { AndroidLink.join(); this.retry(20000); } }, ms); }
+
+  raw(p, m) { if (p.up) AndroidLink.send(p.id, JSON.stringify(m)); }
+  say(p, m) { const s = { s: ++p.n, m }; if (!p.sent.length) p.owed = performance.now(); p.sent.push(s); this.raw(p, { ...s, a: p.got }); }
+  tell(m, except) { for (const p of this.peers) if (p !== except) this.say(p, m); }
+  // Positions. Skipped while too many are still on their way: a slow radio must not build a queue.
+  wave(p, m) {
+    const now = performance.now(); if (!p.up) return false;
+    const room = Math.max(5, Math.ceil(p.rtt / 50) + 5); if (p.q - p.echo > room && now - (p.lastWave || 0) < 400) return false;
+    p.lastWave = now; p.times.set(++p.q, now); if (p.times.size > 80) p.times.delete(p.times.keys().next().value);
+    this.raw(p, { q: p.q, r: p.qGot, h: Math.round(now - p.qAt), a: p.got, u: m }); return true;
+  }
+
+  receive(p, m) {
+    const now = performance.now(); p.heard = now;
+    if (m.a !== undefined && p.sent.length && p.sent[0].s <= m.a) { p.sent = p.sent.filter(s => s.s > m.a); p.owed = now; }
+    if (m.y !== undefined) { p.sent = p.sent.filter(s => s.s > m.y); for (const s of p.sent) this.raw(p, { ...s, a: p.got }); return; }
+    if (m.q !== undefined) {
+      if (m.q > p.qGot) { p.qGot = m.q; p.qAt = now; }
+      if (m.r > p.echo) { p.echo = m.r; const t = p.times.get(m.r); if (t) { const rtt = Math.max(1, now - t - m.h); p.rtt += (rtt - p.rtt) * (rtt < p.rtt ? .3 : .08); } }
+      if (m.u && m.q >= p.qGot) this.on.wave(p, m.u);
+      return;
+    }
+    if (m.s !== p.got + 1) { if (m.s > p.got && now - (p.begged || 0) > 300) { p.begged = now; this.raw(p, { y: p.got }); } return; } // a repeat, or a gap: ask again
+    p.got = m.s;
+    if (m.m.t === 'bye') { this.peers = this.peers.filter(q => q !== p); if (!this.isHost) this.quiet(), AndroidLink.stop(); this.on.gone(p, !!m.m.kick); this.on.change(); return; }
+    this.on.message(p, m.m);
+  }
+
+  // Several times a second: keep quiet links alive, and notice ones that died without saying so.
+  tick() {
+    const now = performance.now();
+    for (const p of this.peers) { if (!p.up) continue; if (now - (p.lastWave || 0) > 700) this.wave(p, null); if (p.sent.length && now - p.owed > 1500 + p.rtt * 3) { p.owed = now; for (const s of p.sent.slice(0, 40)) this.raw(p, { ...s, a: p.got }); } if (now - p.heard > 9000) { AndroidLink.drop(p.id); this.down(p); this.on.change(); } }
+  }
+}
+
+// A truck as a short list of whole numbers, and back.
+const FX_NAMES = ['bubble', 'smoke', 'wash', 'mirror', 'repair', 'dome', 'iron', 'tennis', 'nitro', 'magnet', 'claws', 'hover', 'jet', 'mega', 'wind', 'mini', 'pad', 'slow', 'spin', 'freeze', 'shove', 'pop', 'stall', 'tiny', 'chill', 'halt', 'squash', 'flat', 'stuck', 'hop', 'wreck', 'fort', 'ride', 'charge', 'disco', 'lift', 'ablaze'];
+function packTruck(t) {
+  const r = (v, k) => Math.round(v * k), fx = []; for (const f in t.fx) { const i = FX_NAMES.indexOf(f); if (i >= 0 && t.fx[f] > 0) fx.push(i, r(t.fx[f], 10)); }
+  return [t.k, r(t.x, 100), r(t.y, 100), r(t.z, 100), r(t.h, 1000), r(t.vx, 100), r(t.vy, 100), r(t.vz, 100), r(t.w, 100), t.air ? 1 : 0, r(Math.max(0, t.hull), 10), r(t.energy, 10), r(t.charge, 100), r(t.dist, 10), r(Math.max(0, t.immune), 10), t.lap, t.boost ? r(t.boost, 1000) : 1000, fx];
+}
+function unpackTruck(t, a, age) {
+  t.hear({ x: a[1] / 100, y: a[2] / 100, z: a[3] / 100, h: a[4] / 1000, vx: a[5] / 100, vy: a[6] / 100, vz: a[7] / 100, w: a[8] / 100, air: !!a[9] }, age);
+  statsOnly(t, a);
+}
+function statsOnly(t, a) { t.hull = a[10] / 10; t.energy = a[11] / 10; t.charge = a[12] / 100; t.dist = a[13] / 10; t.immune = a[14] / 10; t.lap = a[15]; t.boost = a[16] / 1000; const fx = {}; for (let i = 0; i < a[17].length; i += 2) fx[FX_NAMES[a[17][i]]] = a[17][i + 1] / 10; t.fx = fx; }

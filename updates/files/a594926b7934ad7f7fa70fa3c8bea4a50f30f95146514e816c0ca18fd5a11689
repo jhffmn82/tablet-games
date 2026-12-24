@@ -1,0 +1,428 @@
+// The computer's drivers: how each truck is driven, when to use each piece of gear, team play, and the builds they bring to each cup.
+// The same steering also helps players who switched steering help on, and the same know-how fires for players with auto-use on.
+//
+// How it thinks. A few times a second a driver looks around (look), gives every lane of the road marks for what's in it and picks one (plan),
+// and asks of everything it could use "how good would that be right now?", 0 to 1 (WISH). It uses the best one that beats the bar; the bar drops
+// as the energy fills up and near the finish, so nothing is wasted and nothing is thrown away. It knows only what a player could see.
+
+// ---- Twelve ways to drive. What isn't given is as in PLAIN.
+// side: favourite side of the road, metres; dart: how quickly it changes lane, metres a second; weave: wandering about, metres, and beat: how fast; greed: for [crates, cells, coins];
+// dodge: how much it minds what's in the way; ram: goes for trucks beside and in front; tail: gets behind whoever is ahead, crowd: gets in among them, both only while its special is ready; block: gets in front of whoever is behind;
+// brave: speed into corners; cut: likes short cuts; slide: throws its tail out in corners; wait: more patient (or, below zero, trigger-happy); keep: how far off it likes to fight, metres.
+const PLAIN = { side: 0, dart: 7, weave: 0, beat: 1, crowd: 0, greed: [1, 1, 1], dodge: 1, ram: 0, tail: 0, block: 0, brave: 1, cut: .3, slide: 0, wait: 0, keep: 0 };
+const STYLE = {
+  rusty:   { side: 1, dodge: 1.1, cut: .4, wait: .05 },                                               // steady, no nonsense; saves its second wind for after a knock
+  dunebug: { dart: 14, weave: 3.8, beat: 1.5, dodge: 1.7, cut: 1, brave: 1.03, slide: .22, wait: -.05, keep: 13 }, // darts about, dodges everything, loves a short cut
+  scoop:   { greed: [1.4, 1.7, 1.6], dodge: 1, cut: .1, side: -1, crowd: 1, keep: 9 },                // collects everything, then freezes the crowd
+  trex:    { tail: 2.4, ram: .5, dart: 9, brave: 1.04, cut: .7, dodge: .8, slide: .12, wait: -.05 },     // when it's hungry it hunts whoever is in front, close enough to bite
+  recess:  { block: 4.5, dart: 8, dodge: .8, cut: 0, brave: .98, wait: .05 },                           // a rolling wall: gets in front of whoever wants past
+  king:    { ram: 3, dodge: .5, dart: 7, block: .8, cut: 0, crowd: .7 },                              // leans on people
+  goose:   { tail: 3.2, weave: 1.6, beat: 1.2, dart: 11, dodge: 1.2, brave: 1.03, cut: .8, slide: .3, wait: -.08, keep: 11 }, // sneaks up behind you, and HONK
+  couch:   { side: 5, dart: 4.5, dodge: 1.3, brave: .98, cut: 0, wait: .08, greed: [1.2, 1, .6] },    // no hurry, dear: one side of the road, a trap for whoever pushes
+  cow:     { weave: 4, beat: .6, dart: 12, side: -2, dodge: 1.1, cut: .6, greed: [1.4, 1, 1] },     // now here, now there
+  squid:   { tail: 3, dart: 8, cut: .5, keep: 15 },                                                 // hangs back an arm's length, then grabs
+  yeti:    { dodge: .3, ram: 2.2, dart: 5, cut: 0, tail: .6 },                                          // a snowplough: straight on, through whatever is there
+  boom:    { ram: 1.4, crowd: 3, dart: 8, brave: 1.02, dodge: .7, cut: .2, slide: .12, wait: -.05 }, // into the crowd, then BOOM
+};
+for (const k in STYLE) STYLE[k] = { ...PLAIN, ...STYLE[k] };
+
+// Two pieces that are better together: after the first one, the second is wanted more for a while.
+const COMBO = {
+  hook: { gloves: .45, popcorn: .3, zap: .3, tomato: .15 }, snowball: { popcorn: .25, gloves: .3, hook: .2 }, shrink: { mega: .5, popcorn: .2, gloves: .3, melon: .2, iron: .3 }, gum: { melon: .3, jack: .2 },
+  nitro: { gloves: .15, zap: .2, iron: .35, mega: .25, popcorn: .15 }, jet: { iron: .4, mega: .35, zap: .3, gloves: .2, popcorn: .2 }, iron: { jet: .4, nitro: .4 }, mega: { jet: .4, nitro: .4 }, decoy: { jack: .4, gum: .35, melon: .2 },
+  hover: { oil: .15, gum: .2, nitro: .2, jet: .3 }, claws: { nitro: .25, jet: .3 }, dome: { gloves: .25, nitro: .2, jet: .3 }, smoke: { oil: .3, tacks: .3 }, spring: { oil: .15, tacks: .15, gum: .2 }, bubble: { popcorn: .15, nitro: .15 }, oil: { tacks: .1 }, poof: { gloves: .4, zap: .35, popcorn: .4, snowball: .35, tomato: .2, hook: .2 }, hop: { popcorn: .3, tomato: .2, zap: .3 }, bales: { gum: .3, jack: .3 },
+};
+
+// ---- What anyone knows after a lap: how sharp each bend is, how long each straight, where it's slippery, what lies in which lane.
+const BOOKS = new WeakMap();
+function roadBook(T) {
+  let B = BOOKS.get(T); if (B) return B;
+  const L = T.line, n = L.n, st = Math.max(1, Math.round(6 / L.step)), k = new Float32Array(n), clear = new Float32Array(n), soil = new Uint8Array(n), way = i => Math.atan2(L.ty[i], L.tx[i]);
+  for (let i = 0; i < n; i++) {
+    k[i] = wrap(way((i + st) % n) - way(i)) / 6; let bad = 0, ice = 0; // bad: how much of the road is slow going; ice: how much is slippery
+    for (const f of [-.6, 0, .6]) { const o = f * L.half[i], s = T.surface(L.x[i] - L.ty[i] * o, L.y[i] + L.tx[i] * o); if (s === 'ice') ice++; else if (s !== 'road' && s !== 'boost') bad++; }
+    soil[i] = bad + ice * 4;
+  }
+  for (let i = 2 * n - 1, run = 0; i >= 0; i--) { run = Math.abs(k[i % n]) > .02 ? 0 : Math.min(400, run + L.step); clear[i % n] = run; }
+  const where = (x, y) => { const i = T.near(x, y, -1); return { i, side: (x - L.x[i]) * -L.ty[i] + (y - L.y[i]) * L.tx[i] - L.best[i] * .8 }; };
+  B = { k, clear, soil, where, picks: T.pickups.map(p => where(p.x, p.y)), drops: new Map() }; BOOKS.set(T, B); return B;
+}
+
+class Driver {
+  constructor(race, t) {
+    this.race = race; this.t = t; this.clock = Math.random() * .4; this.lane = 0; this.want = 0; this.goal = null;
+    this.style = t.k === race.me ? PLAIN : STYLE[t.kind] || PLAIN; this.taste = ((t.k * 37 % 11) / 10 - .5) * 1.5 + this.style.side; this.beat = .7 + (t.k * 53 % 7) * .05;
+    this.used = {}; this.saving = -1;
+  }
+  get book() { return this.pages || (this.pages = roadBook(this.race.track)); }
+
+  // The sharpest bend between two distances ahead: [how sharp, how far away].
+  bend(from, to) { const L = this.race.track.line, K = this.book.k, i = this.t.idx; let k = 0, at = to; for (let d = from; d < to; d += 6) { const q = Math.abs(K[(i + Math.round(d / L.step)) % L.n]); if (q > k) { k = q; at = d; } } return [k, at]; }
+  // How fast it can go now and still make every bend in sight.
+  cornerSpeed() {
+    const t = this.t, L = this.race.track.line, B = this.book, glue = t.fx.claws || t.fx.hover, grip = t.stats.grip * 1.45 * (glue ? 1.25 : 1), wet = t.stats.chip === 'mudder' ? .7 : .5; let best = 1e9;
+    for (let d = 3, far = 12 + t.speed * 1.25; d < far; d += 4) { const j = (t.idx + Math.round(d / L.step)) % L.n, v2 = grip * (B.soil[j] >= 8 && !glue ? wet : 1) / Math.max(Math.abs(B.k[j]), .004) + 22 * Math.max(0, d - 4); if (v2 < best) best = v2; }
+    return Math.sqrt(best);
+  }
+
+  // Steering towards the road ahead, lane metres to the left of the middle.
+  wheel(nudge = 0) {
+    const t = this.t, L = this.race.track.line, look = 7 + t.speed * .5, j = (t.idx + Math.max(2, Math.round(look / L.step))) % L.n;
+    const off = clamp(L.best[j] * .8 + this.lane - nudge, -L.half[j] + 1.6, L.half[j] - 1.6);
+    return this.aimAt(L.x[j] - L.ty[j] * off, L.y[j] + L.tx[j] * off);
+  }
+  aimAt(x, y) {
+    const t = this.t, way = Math.atan2(y - t.y, x - t.x), v = t.speed > 5 ? Math.atan2(t.vy, t.vx) : t.h, slip = wrap(v - t.h);
+    return clamp((wrap(way - t.h) - slip * .35) * 2.8 - t.w * .12, -1, 1);
+  }
+
+  think(dt) {
+    const r = this.race, t = this.t;
+    if (t.done && r.track.line) { this.lane = lerp(this.lane, this.taste * 2, ease(1, dt)); const c = this.cornerSpeed(); return { steer: this.wheel(), gas: t.speed < Math.min(14, c) ? .6 : 0, brake: 0 }; }
+    if ((this.clock -= dt) <= 0) { this.clock = r.level.react * (.6 + Math.random() * .8); this.look(); if (r.track.line) this.plan(); else this.hunt(); if (Math.random() < r.level.use) this.gear(); }
+    return r.track.line ? this.raceOn(dt) : this.fight(dt);
+  }
+
+  // ---- Looking round: who is where, what's coming, what the road does next.
+  // Leave a player alone for a while after a hit, and longer if there have been a lot lately (sore: hits, healing one every 6 s).
+  mercy(o) {
+    if (!o.human || o.hurtAt === undefined) return false; const r = this.race, now = r.time, m = r.level.mercy, S = r.sore || (r.sore = {}), s = S[o.k] || (S[o.k] = { n: 0, at: now, last: -9 });
+    s.n = Math.max(0, s.n - (now - s.at) / 6); s.at = now; if (o.hurtAt !== s.last) { if (o.hurtAt - s.last > .5) s.n++; s.last = o.hurtAt; }
+    return now - o.hurtAt < m || s.n > (m > 6 ? 1.2 : m > 3 ? 2 : 4);
+  }
+  // Somebody else is already having a go at this player: wait your turn.
+  busy(o) { const p = this.race.picked && this.race.picked[o.k]; return o.human && p && p.by !== this.t.k && this.race.time - p.at < this.race.level.mercy * .3; }
+  side(o) { const L = this.race.track.line, i = o.idx; return (o.x - L.x[i]) * -L.ty[i] + (o.y - L.y[i]) * L.tx[i] - L.best[i] * .8; }
+  look() {
+    const r = this.race, t = this.t, race = !!r.track.line, c = this.eyes = { race, foes: [], ahead: null, ad: 1e9, behind: null, bd: 1e9, near: 0, nearD: 1e9, nearA: 0, front: null, fgap: 1e9, tail: null, tgap: 1e9, tside: 0, over: 0, spared: 1e9, sorry: 1e9, pity: false, /* spared: how near a player to be left alone is, sorry: one behind, pity: there's one in front */ eta: 99, kind: '', trap: false, clear: 0, bend: 0, soon: 0, rough: false, half: 12, home: 1e9 };
+    for (const o of r.trucks) {
+      if (o === t || o.out || o.done || ally(o, t)) continue;
+      const dx = o.x - t.x, dy = o.y - t.y, d = hypot(dx, dy); if (o.dist > t.dist) c.over++;
+      if (this.mercy(o) || this.busy(o)) { if (d < c.spared) c.spared = d; if (o.dist > t.dist || !race) c.pity = true; if (d < c.sorry && dx * Math.cos(t.h) + dy * Math.sin(t.h) < 0) c.sorry = d; continue; }
+      if (o.fx.smoke) continue;
+      const a = wrap(Math.atan2(dy, dx) - t.h), q = Math.abs(a), gap = race ? o.dist - t.dist : d * Math.cos(a); c.foes.push({ o, d, a, gap });
+      if (d < 14) c.near++; if (d < c.nearD) { c.nearD = d; c.nearA = q; }
+      if (q < .32 && d < c.ad) { c.ahead = o; c.ad = d; } if (q > 2.5 && d < c.bd) { c.behind = o; c.bd = d; }
+      if (gap > 0 && gap < c.fgap && d < 90) { c.front = o; c.fgap = gap; }
+      if (gap < -2 && -gap < c.tgap && d < 60) { c.tail = o; c.tgap = -gap; }
+    }
+    if (race) {
+      const L = r.track.line, B = this.book, i = t.idx; c.clear = B.clear[i]; c.bend = Math.abs(B.k[i]); c.soon = this.bend(0, 30)[0]; c.half = L.half[i]; c.home = r.laps * r.track.length - t.dist;
+      for (const d of [6, 14, 24]) if (B.soil[(i + Math.round(d / L.step)) % L.n] >= 2) c.rough = true;
+      if (c.tail) c.tside = this.side(c.tail) - this.side(t);
+    } else { c.clear = 60; c.half = 9; }
+    c.bad = !t.air && t.on !== 'road' && t.on !== 'boost';
+    // What's on its way here, and when?
+    const soon = (s, kind) => { if (s < c.eta) { c.eta = s; c.kind = kind; } };
+    for (const s of r.shots) {
+      if (s.by === t.k || ally(t, r.trucks[s.by])) continue; const dx = t.x - s.x, dy = t.y - s.y, d = hypot(dx, dy);
+      if (s.kind === 'melon') { if (hypot(s.ax - t.x - t.vx * .4, s.ay - t.y - t.vy * .4) < 6) soon(SHOT.melon.life - s.age, 'melon'); continue; }
+      if (s.kind === 'dragon' || s.kind === 'twister') { if (d < 26) soon(d / 20, 'wild'); continue; }
+      const off = Math.abs(wrap(Math.atan2(dy, dx) - s.h)); if (s.tg === t.k ? d < 45 : d < 20 && off < .3) { const close = s.v - (t.vx * Math.cos(s.h) + t.vy * Math.sin(s.h)); if (close > 2) soon(d / close, s.kind); }
+    }
+    for (const b of r.blasts) if (b.by !== t.k && (b.tg === t.k || hypot(b.x - t.x - t.vx * b.t, b.y - t.y - t.vy * b.t) < b.r + 1.5)) soon(b.t, 'sky');
+    c.trap = r.drops.some(d => d.kind !== 'decoy' && !d.sprung && !(d.by !== t.k && ally(t, r.trucks[d.by])) && this.over(d)) || r.hazards.some(h => h.hit !== 'fling' && h.hit !== 'push' && this.over(h)) || r.tnt.some(p => p.off <= r.time && this.over(p));
+    // A slip of the eye now and then: not seeing it coming. Often on easy, never on hard.
+    if (!t.human && Math.random() > .35 + r.level.use * .65) { c.eta = 99; c.trap = false; }
+    return c;
+  }
+  over(q) { const t = this.t, dx = q.x - t.x, dy = q.y - t.y, d = hypot(dx, dy); return d < t.speed * .55 + 2 && d > 3 && Math.abs(wrap(Math.atan2(dy, dx) - t.h)) < .25; }
+  role() { const p = this.race.partner(this.t); if (!p) return null; return p.dist > this.t.dist + 2 || (Math.abs(p.dist - this.t.dist) <= 2 && p.stats.mass < this.t.stats.mass) || p.human ? 'guard' : 'run'; }
+
+  // ---- Racing: marks for every lane, then into the best one.
+  plan() {
+    const r = this.race, t = this.t, T = r.track, L = T.line, B = this.book, c = this.eyes, S = this.style, skill = r.level.use, M = this.marks || (this.marks = new Float32Array(17)), len = r.track.length, W = i => i - 8;
+    const gapTo = i => { let d = (i - t.idx) * L.step; if (d < -len / 2) d += len; else if (d > len / 2) d -= len; return d; };
+    const like = (w, v, R = 1.6) => { for (let i = 0; i < 17; i++) { const q = 1 - Math.abs(W(i) - w) / R; if (q > 0) M[i] += v * q; } }, shun = (w, v, R) => { for (let i = 0; i < 17; i++) { const q = Math.abs(W(i) - w); if (q < R + 1) M[i] -= v * Math.min(1, R + 1 - q); } };
+    const home = this.taste + S.weave * Math.sin(r.time * this.beat * S.beat * 1.7 + t.k * 2) * (c.clear > 25 ? 1 : .3), ready = t.charge >= 1;
+    for (let i = 0; i < 17; i++) { const w = W(i); M[i] = -.012 * (w - home) * (w - home) - .03 * Math.abs(w - this.lane); }
+    // The road itself: boost pads are nice, mud and lava aren't.
+    for (const d of [10, 20, 32]) { const j = (t.idx + Math.round((d + t.speed * .3) / L.step)) % L.n; for (let i = 0; i < 17; i++) { const o = L.best[j] * .8 + W(i); if (Math.abs(o) > L.half[j] - 1.3) { M[i] -= 1.5; continue; } const s = T.surface(L.x[j] - L.ty[j] * o, L.y[j] + L.tx[j] * o); if (s !== 'road') M[i] += s === 'boost' ? 1 : t.fx.hover || t.fx.claws ? 0 : s === 'lava' ? -3 : s === 'ice' ? -.25 : -.8; } }
+    // Something nice up the road?
+    const reach = 45 + t.speed * .5;
+    r.pickups.forEach((p, q) => {
+      if (p.off > r.time || p.kind === 'tnt') return; const b = B.picks[q], d = gapTo(b.i); if (d < 5 || d > reach || Math.abs(b.side - this.lane) > S.dart * d / Math.max(9, t.speed) + 1.5) return;
+      const v = p.kind === 'crate' ? (t.crate ? 0 : 2.6 * S.greed[0]) : p.kind === 'cell' ? (.4 + 2.6 * (1 - t.energy / t.stats.energy)) * S.greed[1] : .28 * S.greed[2]; if (v) like(b.side, v * (1 - d / (reach * 1.4)), t.fx.magnet && p.kind !== 'crate' ? 9 : 1.9);
+    });
+    // Anything nasty? Traps, TNT, hazards (where they'll be by then), things falling from the sky, and trucks that are slower.
+    const nasty = (x, y, R, v, side, d) => { if (d < 1.5 || d > 10 + t.speed * 1.5 || Math.random() > skill + .2) return; shun(side, v * S.dodge * (d < t.speed * .9 ? 1.4 : 1), R); };
+    const spot = o => { if (o.id === undefined) return B.where(o.x, o.y); let s = B.drops.get(o.id); if (!s || s.x !== o.x) { s = B.where(o.x, o.y); s.x = o.x; B.drops.set(o.id, s); } return s; };
+    for (const d of r.drops) if ((!t.fx.hover || d.kind === 'duck') && (d.kind !== 'decoy' || d.by !== t.k) && !d.sprung && !(d.by !== t.k && ally(t, r.trucks[d.by])) && Math.abs(d.x - t.x) < 50 && Math.abs(d.y - t.y) < 50) { const s = spot(d); if (d.kind === 'duck') { const q = gapTo(s.i); if (q > -1 && q < 14 + t.speed * 1.8 && (q < 20 || Math.random() < skill + .3)) shun(s.side, 7, d.r + 2.4); continue; } /* nobody misses THAT */ nasty(d.x, d.y, d.r + 1.6, d.kind === 'decoy' ? .3 : 3, s.side, gapTo(s.i)); }
+    r.pickups.forEach((p, q) => { if (p.kind === 'tnt' && p.off <= r.time) nasty(p.x, p.y, 3, 4, B.picks[q].side, gapTo(B.picks[q].i)); });
+    const later = this.later || (this.later = []); later.length = 0; T.hazards(r.time + .8, later);
+    for (const h of later) if (h.hit !== 'fling' && h.hit !== 'push' && Math.abs(h.x - t.x) < 50 && Math.abs(h.y - t.y) < 50) { const i = T.near(h.x, h.y, t.idx); nasty(h.x, h.y, h.r + 1.8, 3, (h.x - L.x[i]) * -L.ty[i] + (h.y - L.y[i]) * L.tx[i] - L.best[i] * .8, gapTo(i)); }
+    for (const b of r.blasts) if (b.by !== t.k && b.tg === undefined) { const i = T.near(b.x, b.y, t.idx); nasty(b.x, b.y, b.r + 1, 2, (b.x - L.x[i]) * -L.ty[i] + (b.y - L.y[i]) * L.tx[i] - L.best[i] * .8, gapTo(i)); }
+    // The others: round them, at them, behind them or in front of them, each driver in its own way.
+    const mood = this.mood && this.mood.until > r.time ? this.mood : null, big = t.fx.mega || t.fx.iron || t.fx.ride || t.fx.dome; this.slow = 1;
+    for (const o of r.trucks) {
+      if (o === t || o.out) continue; const gap = o.dist - t.dist; if (gap < -26 || gap > 46) continue; const s = this.side(o), friend = ally(o, t), spare = !friend && (this.mercy(o) || this.busy(o));
+      if (gap > 1 && gap < 6 + t.speed && o.speed < t.speed - 2 && !(big && !friend && !spare)) shun(s, 1.6 * (friend || spare ? 1.3 : S.dodge), o.radius + 1.7);
+      if (friend || spare || o.done) continue;
+      const lean = (S.ram + (big ? 1.5 : 0) - (o.fx.mega || o.fx.iron || o.fx.dome ? 3 : 0)) * (t.stats.mass > o.stats.mass * .9 || big ? 1 : .3); if (lean > 0 && gap > -2.5 && gap < 13) like(s, .8 * lean, 2.6);
+      const tail = (ready ? S.tail : S.tail * .2) + (mood && mood.tail === o.k ? 1.6 : 0); if (tail && o === c.front && gap > 5 && gap < 34) like(s, .55 * tail, 2.4);
+      if (ready && S.crowd && gap > -6 && gap < 16) like(s, .6 * S.crowd, 4.5);
+      if (mood && mood.beside === o.k && gap > -4 && gap < 14) { like(s - 3.7, 1.3, 1.6); like(s + 3.7, 1.3, 1.6); }
+      const block = S.block + (this.guard ? 1 : 0) + (mood && mood.trap === o.k ? .8 : 0); if (block && o === c.tail && gap < -4 && gap > -24) { like(s, .7 * block, 2.6); if (S.block > 2 && gap > -13 && r.time % 9 < 4 && (!o.human || r.level.mercy < 3)) this.slow = .92; } // the wall takes its time, too
+    }
+    // Something fired from behind is coming: step aside.
+    if (c.eta < 1.3 && !t.fx.bubble && !big && c.kind !== 'rocket' && c.kind !== 'sky' && S.dodge > .5) shun(this.lane, 1.1 * S.dodge, 1.6);
+    // A guard stays between its partner and whoever is chasing.
+    this.guard = this.role() === 'guard';
+    if (this.guard) { const p = r.partner(t); if (c.tail && c.tgap < 14) this.slow = .95; if (p && t.dist - p.dist > 45) this.slow = .93; } // don't run off from your partner
+    let b = -1e9, want = 0; for (let i = 0; i < 17; i++) if (M[i] > b) { b = M[i]; want = W(i); }
+    this.want = want;
+    // A short cut coming up?
+    if (T.cuts && T.cuts.length && !this.cut && !t.air) for (const q of T.cuts) { const d = gapTo(Math.round(q.a) % L.n); if (d > 4 && d < 34) { if (this.tried === t.lap) break; this.tried = t.lap; const k = (S.cut + (t.fx.hover ? .8 : 0) + (S.cut && t.place > 3 ? .15 : 0)) * (.3 + .7 * skill); if (Math.random() < k) this.cut = { q, at: 0, since: r.time }; } }
+  }
+
+  raceOn(dt) {
+    const t = this.t, r = this.race, S = this.style; this.lane += clamp(this.want - this.lane, -S.dart * dt, S.dart * dt);
+    if (this.cut) { const go = this.shortCut(); if (go) return go; }
+    const v = this.cornerSpeed() * S.brave, top = t.stats.top * this.slow, steer = this.wheel(); let gas = t.speed > v * 1.12 || (this.slow < 1 && t.speed > top) ? 0 : 1, brake = t.speed > v * 1.3 ? 1 : 0;
+    // The piano stops following just before it lands: hit the brakes then.
+    if (this.eyes && this.eyes.kind === 'sky') { const p = r.blasts.find(b => b.tg === t.k); if (p && p.t < .5 && r.level.use > .5) { gas = 0; brake = 1; } }
+    // Show-offs throw the tail out in a long bend, and get the little boost for it.
+    if (S.slide) { this.slideFor = (this.slideFor || 0) - dt; if (this.slideFor < -2.2 && !brake && !t.air && Math.abs(steer) > .45 && t.speed > 15 && t.speed < v * 1.1 && this.eyes && this.eyes.soon > .026 && r.track.edge(t.x, t.y) > 5 && Math.random() < S.slide * dt * 5) this.slideFor = .85; if (this.slideFor > 0 && !t.air && r.track.edge(t.x, t.y) > 3) return { steer: Math.sign(steer) * Math.max(.5, Math.abs(steer)), gas: 1, brake: 1 }; }
+    return { steer, gas, brake };
+  }
+  // Along a short cut: its own little line, and back onto the road.
+  shortCut() {
+    const t = this.t, C = this.cut, q = C.q, n = q.x.length; let b = 1e9, k = C.at; for (let i = C.at; i < Math.min(n, C.at + 24); i++) { const d = hypot(q.x[i] - t.x, q.y[i] - t.y); if (d < b) { b = d; k = i; } }
+    if (this.race.time - C.since > 14 || t.out || (k > 4 && b > 16) || k > n - 6 && b < 12) { this.cut = null; this.lane = 0; return null; }
+    C.at = k; const st = q.len / n, L = this.race.track.line, look = (6 + t.speed * .32) / st, ahead = f => { const i = Math.round(k + f); if (i < n) return [q.x[i], q.y[i]]; const j = Math.round(q.b + (i - n) * st / L.step) % L.n; return [L.x[j], L.y[j]]; };
+    const p = k < 3 && b > 9 ? [q.x[2], q.y[2]] : ahead(look), z = ahead(look * 2.2), turn = Math.abs(wrap(Math.atan2(z[1] - p[1], z[0] - p[0]) - t.h)), v = turn > .5 ? 13 : turn > .25 ? 17 : 99;
+    return { steer: this.aimAt(p[0], p[1]), gas: t.speed < v ? 1 : 0, brake: t.speed > v * 1.25 ? 1 : 0 };
+  }
+
+  // ---- Battles: choose somebody or something, and find a way there.
+  hunt() {
+    const r = this.race, t = this.t, S = this.style, low = t.hull < t.stats.hull * .4, foes = r.trucks.filter(o => o !== t && !o.out && !ally(o, t) && !o.fx.smoke), big = t.fx.mega || t.fx.iron || t.fx.dome || t.fx.ride;
+    let best = null, b = 0;
+    for (const o of foes) { if (this.mercy(o) || this.busy(o)) continue; const d = hypot(o.x - t.x, o.y - t.y), v = (1.2 - .5 * o.hull / o.stats.hull + S.ram * .12) * 30 / (18 + d) * (low && !big ? .45 : 1) * (this.goal === o ? 1.25 : 1) * (o.fx.dome || o.fx.mega ? .4 : 1) * (big ? 1.4 : 1); if (v > b) { b = v; best = o; } }
+    for (const p of r.pickups) { if (p.off > r.time || p.kind === 'tnt') continue; const d = hypot(p.x - t.x, p.y - t.y), v = (p.kind === 'crate' ? (t.crate ? 0 : (low ? 2.4 : 1.1) * S.greed[0]) : p.kind === 'cell' ? 1.9 * (1 - t.energy / t.stats.energy) * S.greed[1] : .15) * 22 / (14 + d); if (v > b) { b = v; best = p; } }
+    this.goal = best;
+  }
+  clear(x, y) { const t = this.t, T = this.race.track, d = hypot(x - t.x, y - t.y), n = Math.ceil(d / 3); for (let i = 1; i < n; i++) if (T.edge(lerp(t.x, x, i / n), lerp(t.y, y, i / n)) < 1.8) return false; return true; }
+  fight(dt) {
+    const r = this.race, t = this.t, T = r.track, g = this.goal, S = this.style; let x = T.size[0] / 2, y = T.size[1] / 2;
+    if (g) {
+      const d = hypot(g.x - t.x, g.y - t.y), lead = clamp(d / 30, 0, 1); x = g.x + (g.vx || 0) * lead; y = g.y + (g.vy || 0) * lead;
+      // Those who like their distance swing past instead of into it; those who weave come in on a curve.
+      const bite = t.own.gear.some((q, i) => q && GEAR[q].kind !== 'defense' && ruleOf(q).cone && t.ready(i)); // something loaded that has to be aimed: straight at them
+      if (g.stats && S.keep && !bite && d < S.keep && !(t.fx.mega || t.fx.iron)) { const s = (t.k % 2 ? 1 : -1) * (S.keep * .9), nx = (g.x - t.x) / (d || 1), ny = (g.y - t.y) / (d || 1); x = g.x - ny * s; y = g.y + nx * s; }
+      else if (g.stats && S.weave && !bite && d > 9) { const s = Math.sin(r.time * 2.1 + t.k) * S.weave, nx = (g.x - t.x) / d, ny = (g.y - t.y) / d; x -= ny * s; y += nx * s; }
+    }
+    this.path = (this.path || 0) - dt;
+    if (this.path <= 0) { // once in a while, look for a way round
+      this.path = .35; this.via = null;
+      if (!this.clear(x, y)) {
+        const near = (px, py, see) => { let k = -1, b = 1e9; T.roam.forEach((q, i) => { const d = hypot(q.x - px, q.y - py); if (d < b && (!see || this.clear(q.x, q.y))) { b = d; k = i; } }); return k; };
+        const a = near(t.x, t.y, true), z = near(x, y, false);
+        if (a >= 0 && z >= 0) { const from = { [z]: -1 }, q = [z]; while (q.length && from[a] === undefined) { const c = q.shift(); for (const o of T.roam[c].to) if (from[o] === undefined) { from[o] = c; q.push(o); } } let c = a; while (from[c] !== undefined && from[c] >= 0 && this.clear(T.roam[from[c]].x, T.roam[from[c]].y)) c = from[c]; this.via = hypot(T.roam[c].x - t.x, T.roam[c].y - t.y) < 5 && from[c] >= 0 ? T.roam[from[c]] : T.roam[c]; }
+      }
+    }
+    if (this.via) { x = this.via.x; y = this.via.y; }
+    let steer = this.aimAt(x, y); const off = Math.abs(wrap(Math.atan2(y - t.y, x - t.x) - t.h));
+    // Feel for walls, traps and hot things in front.
+    const feel = a => { let d = 0; for (const s of [5, 9, 13]) { const px = t.x + Math.cos(t.h + a) * s, py = t.y + Math.sin(t.h + a) * s; if (T.edge(px, py) < 1.6 || (!t.fx.hover && ['lava', 'water'].includes(T.surface(px, py))) || r.drops.some(q => q.kind !== 'decoy' && q.by !== t.k && hypot(q.x - px, q.y - py) < q.r + 1.5) || r.tnt.some(q => q.off <= r.time && hypot(q.x - px, q.y - py) < 3)) break; d = s; } return d; };
+    const m = feel(0); if (m < 13) { const l = feel(.6), q = feel(-.6); if (Math.max(l, q) > m) steer = l > q ? Math.max(steer, 1 - m / 20) : Math.min(steer, -1 + m / 20); }
+    return { steer, gas: off > 1.6 && t.speed > 12 ? .2 : 1, brake: m === 0 && t.speed > 14 ? 1 : 0 };
+  }
+
+  // ---- Using things.
+  // For players with auto-use on: only the special, the crate and defense.
+  helpers() { if ((this.clock -= 1 / 60) > 0) return; this.clock = .35; const t = this.t, r = this.race; this.look(); for (const i of [0, 1]) if (t.own.gear[i] && GEAR[t.own.gear[i]].kind === 'defense' && t.ready(i) && this.wish(t.own.gear[i], i) > .5 - .2 * t.energy / t.stats.energy) r.use(t, i); this.extras(); }
+  // The special and the crate are free, so they only wait for a good moment, and not for ever.
+  extras() {
+    const t = this.t, r = this.race, now = r.time; if (t.charge < 1) this.charged = null; else if (this.charged == null) this.charged = now; if (!t.crate || t.rolling > 0) this.held = null; else if (this.held == null) this.held = now;
+    if (this.charged != null) { const g = TRUCKS[t.kind].special, w = this.wish(g, 2); if (w > .06 && w > .5 - .025 * (now - this.charged)) this.did(g, r.use(t, 'special')); }
+    if (this.held != null) { const w = this.wish(t.crate, 2); if (w > .52 - .03 * (now - this.held)) this.did(t.crate, r.use(t, 'crate')); }
+  }
+  did(g, yes) {
+    if (!yes) return; const r = this.race, now = r.time; this.used[g] = now; this.last = g;
+    if (AIMED[g]) { const a = r.aim(this.t, g); if (a && a.t && a.t.human) (r.picked || (r.picked = {}))[a.t.k] = { by: this.t.k, at: now }; }
+  }
+  gear() {
+    const t = this.t, r = this.race, c = this.eyes; if (t.out || t.done) return;
+    this.extras(); this.mood = null;
+    const e = t.energy / t.stats.energy, G = t.own.gear, slip = (1 - r.level.use) * (Math.random() - .6) * .7; let best = -1, b = 0;
+    for (const i of [0, 1]) {
+      const g = G[i]; if (!g) continue; let w = this.wish(g, i); this.setUp(g, w); if (w <= .05) continue;
+      // The bar: high when the tank is low, almost nothing when it's full or the flag is near.
+      const need = t.cost(i) / t.stats.energy, left = e - need, o = G[1 - i]; let bar = (.64 - .5 * Math.pow(e, 1.4) + this.style.wait) * (c.home < 350 ? .5 : 1); if (t.fx.charge) bar = .06;
+      if (o && left < t.cost(1 - i) / t.stats.energy && (GEAR[o].kind === 'defense' || COMBO[g] && COMBO[g][o] || t.cost(1 - i) > t.cost(i) * 1.6) && e < .92) bar += .1; // keep some for the other one
+      w -= bar - slip; if (w > b && t.ready(i)) { b = w; best = i; }
+    }
+    if (best >= 0) this.did(G[best], r.use(t, best));
+  }
+  // Wanting to use something but not placed for it: the driving helps out for a moment.
+  setUp(g, w) {
+    const c = this.eyes, k = SETUP[g], until = this.race.time + 1.1; if (!k || w > .6 || !c.race) return; if (this.race.time - (this.used[g] || -9) < 1.5) return;
+    if (k === 'tail' && c.front && c.fgap < 34) this.mood = { tail: c.front.k, until }; else if (k === 'beside' && c.foes.some(f => f.d < 15 && f.gap > -4)) this.mood = { beside: c.foes.reduce((a, f) => f.gap > -4 && f.d < a.d ? f : a, { d: 99, o: t0 }).o.k, until }; else if (k === 'trap' && c.tail && c.tgap < 26) this.mood = { trap: c.tail.k, until };
+  }
+
+  // How good would it be to use this now? 0 (pointless) to 1 (perfect). i: 0 or 1 for gear, 2 for the special or a crate.
+  wish(id, i) {
+    const f = WISH[id]; if (!f) return .5; const c = this.eyes || this.look(), t = this.t; let w = f(this, c, t, this.race, t.hull / t.stats.hull);
+    if (w > 0) { for (const g in this.used) if (COMBO[g] && COMBO[g][id] && this.race.time - this.used[g] < 2.6) w += COMBO[g][id]; if (AROUND[id] && c.spared < AROUND[id]) w *= this.race.level.mercy > 6 ? 0 : this.race.level.mercy > 3 ? .3 : .8; }
+    if (c.pity && WILD[id]) w *= this.race.level.mercy > 6 ? .1 : this.race.level.mercy > 3 ? .35 : .9;
+    return w > 1 ? 1 : w;
+  }
+  urge(id) { this.look(); return this.wish(id, 2) > .5; }
+  // A shot straight ahead: is there anyone the aim will find, near enough, in the open?
+  shot(id, far) {
+    const r = this.race, t = this.t, a = r.aim(t, id), o = a && a.t; if (!o || this.mercy(o) || this.busy(o) || o.fx.dome || o.fx.mirror) return 0;
+    const dx = o.x - t.x, dy = o.y - t.y, d = hypot(dx, dy); if (d > far) return 0; const T = r.track; for (const f of [.35, .7]) if (T.edge(t.x + dx * f, t.y + dy * f) < -.5) return 0; // a wall between
+    let w = 1 - .5 * d / far; if (o.air && Math.abs(o.z - t.z) > 1.8) w *= .25; if (Math.abs(o.w) > .9 && d > 14) w *= .7; if (o.hurtAt > r.time - 1.8) w *= .6; if (o.fx.bubble) w *= id === 'tomato' || id === 'popcorn' ? 1 : .5; if (o.fx.tennis) w *= .3;
+    return w;
+  }
+  // A trap behind: somebody close enough to run into it, best in a bend or where it's narrow, best in their lane.
+  trap(far, R) {
+    const c = this.eyes, t = this.t, r = this.race, kind = r.level.mercy; if (t.air) return 0;
+    // Not a minefield: only so many of its own lying about, and none in front of a player who has just been hit.
+    let n = 0; for (const d of r.drops) if (d.by === t.k && d.kind !== 'decoy' && d.kind !== 'duck') n += d.kind === 'bale' ? .25 : 1; if (n >= (t.human ? 99 : kind > 6 ? 1 : kind > 3 ? 2 : 4)) return 0; if (c.sorry < 45) return 0;
+    if (!c.race) return c.behind && c.bd < 14 ? .75 : c.near && this.t.speed > 8 ? .3 : .12;
+    const spot = .16 * Math.min(1, Math.max(c.bend, c.soon) / .035) + (c.half < 9 ? .1 : 0) + (this.guard ? .1 : 0); if (!c.tail || c.tail.air) return .12 + spot * .6; const q = c.tgap; if (q > far) return .14 + spot * .8;
+    return .5 + spot + (Math.abs(c.tside) < R + 1.2 ? .2 : -.12) - (q < 4 ? .15 : 0);
+  }
+}
+const t0 = { k: -1 };
+const AIMED = { tomato: 1, popcorn: 1, snowball: 1, rocket: 1, hook: 1, storm: 1, melon: 1 }, AROUND = {}, far = (id, k = .85) => { const q = ruleOf(id); return (q.range || q.reach) * k; }; // how near somebody has to be, a little inside what data.js says
+for (const id of ['zap', 'shrink', 'freeze', 'stop', 'stomp', 'boom', 'honk', 'grab', 'gloves', 'disco']) AROUND[id] = far(id, 1.05);
+const WILD = { dragon: 1, thunder: 1, tiny: 1, meteors: 1, twister: 1, piano: 1, ufo: 1 }; // these don't ask who's been hit enough
+const SETUP = { tomato: 'tail', popcorn: 'tail', snowball: 'tail', hook: 'tail', gloves: 'beside', zap: 'beside', oil: 'trap', tacks: 'trap', gum: 'trap', jack: 'trap', bales: 'trap' };
+
+// ---- The know-how: one line for each thing. d: the driver, c: what it sees, t: its truck, r: the race, hull 0 to 1. Gives 0 to 1.
+const ahead = (c, far, near = 0) => c.foes.reduce((n, f) => n + (f.gap > near && f.d < far), 0), about = (c, far) => c.foes.reduce((n, f) => n + (f.d < far), 0), hurting = t => t.fx.slow || t.fx.chill || t.fx.flat || t.fx.stuck || t.fx.tiny || t.fx.ablaze;
+const cover = (c, t, shield) => c.eta < 1.5 ? .95 : c.trap ? .7 : shield && c.behind && c.bd < 20 ? .32 : 0; // something is coming
+const dash = (c, t, need) => { // is a burst of speed worth it here?
+  if (t.air || t.fx.nitro || t.fx.jet || t.fx.ride || t.fx.stuck || t.fx.wind) return 0; if (!c.race) return c.ad > 5 && c.ad < 26 ? .5 : 0;
+  if (c.bad && !t.fx.hover && !t.fx.claws) return .1; if (c.clear < need * .55) return t.speed < t.stats.top * .55 && c.soon < .03 ? .35 : 0; return clamp(.3 + .3 * c.clear / (need * 2), 0, .6) + (t.speed < t.stats.top * .7 ? .25 : 0) + (c.fgap < 16 ? .12 : 0) + (c.home < 260 ? .3 : 0);
+};
+const WISH = {
+  // weapons
+  tomato: (d, c) => .85 * d.shot('tomato', far('tomato')),
+  popcorn: (d, c) => .95 * d.shot('popcorn', far('popcorn')),
+  snowball: (d, c) => d.shot('snowball', far('snowball', .77)) * (c.race && c.clear < 45 && c.clear > 8 ? 1 : .88),              // just before a bend they slide straight on
+  gloves: (d, c, t) => c.foes.some(f => f.d < far('gloves', .95) && Math.abs(f.a) > GEAR.gloves.sides[0] + .05 && Math.abs(f.a) < GEAR.gloves.sides[1] - .1 && !f.o.fx.dome) ? .85 + (c.bend > .02 ? .1 : 0) : 0,
+  rocket: (d, c, t) => { const w = d.shot('rocket', far('rocket', .8)); if (!w) return 0; const a = d.race.aim(t, 'rocket').t, q = hypot(a.x - t.x, a.y - t.y); return c.race ? (c.clear > q * .7 ? w : w * .45) * (q < 9 ? .6 : 1) + .1 : w; }, // for a straight: they hit walls in bends
+  zap: (d, c, t) => { const n = about(c, far('zap', .95)); return n ? .38 + .22 * n + (c.nearD < 8 ? .08 : 0) : 0; },
+  melon: (d, c, t, r) => { const w = d.shot('melon', far('melon', .95)); if (!w) return 0; const a = r.aim(t, 'melon').t, n = c.foes.filter(f => f.o !== a && hypot(f.o.x - a.x, f.o.y - a.y) < 7).length; return clamp(w * .75 + .2 * n + (Math.abs(a.w) < .3 ? .1 : 0) + (a.fx.stuck || a.fx.freeze || a.fx.stall ? .3 : 0), 0, 1); }, // bunches, and whoever can't get away
+  oil: (d, c) => d.trap(22, 2.3) + (c.race && c.bend > .02 ? .06 : 0),
+  tacks: (d, c) => d.trap(22, 2.6) + (c.clear > 50 ? .08 : 0),                                                   // flat tires cost most before a straight
+  gum: (d, c) => d.trap(20, 2.7) + (c.race && c.clear > 40 ? .06 : 0),
+  jack: (d, c) => d.trap(18, 2.3),
+  bales: (d, c) => d.trap(24, 5) + (c.half < 9 ? .1 : 0),
+  // defense
+  bubble: (d, c, t) => t.fx.bubble || t.fx.dome ? 0 : cover(c, t, 1) || (c.near ? .28 : .12),
+  smoke: (d, c, t) => t.fx.smoke || t.fx.dome || t.fx.bubble ? 0 : c.kind === 'rocket' && c.eta < 2.2 ? .95 : c.eta < 1 ? .25 : c.behind && c.bd < 18 ? .4 : 0,
+  wash: (d, c, t, r, hull) => { const f = t.fx; return f.spin || f.squash || f.stall || f.ablaze || f.tiny > 1 || f.stuck > .5 || f.flat > .8 || f.halt ? .95 : f.chill > .7 ? .8 : f.slow > .4 ? .45 : c.eta < .5 || c.trap ? .6 : hull < .35 ? .4 : 0; },
+  mirror: (d, c, t) => t.fx.mirror || t.fx.dome ? 0 : c.eta < 1.4 && c.kind !== 'sky' && c.kind !== 'melon' && c.kind !== 'wild' ? .95 : c.behind && c.bd < 22 ? .3 : 0,
+  repair: (d, c, t, r, hull) => t.fx.repair ? 0 : hull < .35 ? .95 : hull < .55 ? .72 : hull < .72 ? .4 : 0,
+  decoy: (d, c, t, r, hull) => c.eta < 1.6 && (c.kind === 'rocket' || c.kind === 'snowball' || c.kind === 'tomato' || c.kind === 'hook') ? .95 : c.behind && c.bd < 24 ? .36 : !c.race && hull < .5 && c.nearD < 20 ? .6 : 0,
+  dome: (d, c, t, r, hull) => t.fx.dome ? 0 : cover(c, t, 1) || (c.near >= 2 ? .55 : c.near && hull < .4 ? .75 : c.nearD < 7 ? .4 : 0),
+  iron: (d, c, t) => t.fx.iron ? 0 : c.eta < 1.2 ? .75 : c.trap ? .6 : c.ad < 14 ? .66 : c.near >= 2 ? .6 : c.near ? .42 : 0,
+  tennis: (d, c, t) => t.fx.tennis ? 0 : c.eta < 2.4 && c.kind !== 'sky' && c.kind !== 'melon' && c.kind !== 'wild' ? .92 : c.behind && c.bd < 26 ? .34 : 0,
+  // gadgets
+  nitro: (d, c, t) => dash(c, t, 45),
+  jet: (d, c, t) => dash(c, t, 85),
+  spring: (d, c, t) => t.air ? 0 : c.trap ? .95 : c.eta < .7 && c.kind !== 'rocket' && c.kind !== 'sky' ? .6 : c.foes.some(f => Math.abs(f.a) < .2 && f.d > 6 && f.d < 11) ? .6 : c.race ? (c.clear > 32 && !t.fx.nitro && !t.fx.jet ? .42 : 0) : .1,
+  magnet: (d, c, t, r) => { if (t.fx.magnet) return 0; let n = 0, m = 0; for (const p of r.pickups) if (p.off < r.time && Math.abs(p.x - t.x) < 45 && Math.abs(p.y - t.y) < 45 && (p.x - t.x) * Math.cos(t.h) + (p.y - t.y) * Math.sin(t.h) > -4) { if (p.kind === 'cell') m++; else if (p.kind === 'coin') n++; } return clamp((m ? .2 + 1.1 * (1 - t.energy / t.stats.energy) : 0) + n * (c.race ? .045 : .07), 0, 1); },
+  hook: (d, c, t) => { const w = d.shot('hook', far('hook', .9)); return w && c.ad > 8 ? w * .95 + (c.race && c.clear > 30 ? .1 : 0) : 0; },
+  claws: (d, c, t) => t.fx.claws || t.fx.hover ? 0 : c.bad || c.rough ? .8 : c.race && c.soon > .028 ? .55 : t.on === 'ice' ? .6 : 0,
+  hover: (d, c, t) => t.fx.hover || t.fx.claws ? 0 : d.cut ? .95 : c.bad || c.rough ? .85 : c.trap ? .65 : c.race && c.clear > 40 ? .33 : 0,
+  shrink: (d, c) => { const n = about(c, far('shrink', .94)), a = ahead(c, far('shrink', .94)); return n ? .28 + .13 * n + .16 * a : 0; },
+  // specials
+  wind: (d, c, t, r, hull) => t.air ? 0 : hurting(t) ? .7 : hull < .55 ? .75 : c.clear > 45 ? (t.speed < t.stats.top * .75 ? .7 : .35) : .1,
+  hop: (d, c, t) => t.air ? 0 : c.trap ? .95 : c.eta < .8 && c.kind !== 'rocket' ? .85 : c.foes.some(f => Math.abs(f.a) < .2 && f.d > 6 && f.d < 11.5) ? .7 : 0,
+  freeze: (d, c) => { const n = about(c, far('freeze', .94)); return n ? .3 + .2 * n + (ahead(c, 14) ? .1 : 0) : 0; },
+  stop: (d, c) => { const n = about(c, far('stop', .94)); return n ? .3 + .2 * n + (ahead(c, 15) ? .1 : 0) : 0; },
+  chomp: (d, c) => c.foes.some(f => f.d < far('chomp', .95) && Math.abs(f.a) < SPECIALS.chomp.cone * .95 && !f.o.fx.dome) ? .95 : 0,
+  stomp: (d, c, t) => { const n = about(c, far('stomp', .87)); return t.air || !n ? 0 : .42 + .18 * n; },
+  honk: (d, c, t) => { const n = c.foes.filter(f => f.d < far('honk', .9) && Math.abs(f.a) < SPECIALS.honk.cone * .94); return n.length ? .36 + .2 * n.length + (n[0].d < 10 ? .08 : 0) + (c.bend > .02 ? .1 : 0) : 0; }, // in a bend it blows them into the fence
+  fort: (d, c, t, r, hull) => t.fx.dome ? 0 : cover(c, t) || (hull < .4 ? .8 : c.near >= 2 ? .55 : 0),
+  poof: (d, c, t) => t.air ? 0 : c.eta < 1 || c.trap ? .95 : hurting(t) ? .7 : !c.race ? (t.hull < t.stats.hull * .5 ? .7 : c.ad < 26 && c.ad > 18 ? .5 : 0) : c.soon > .028 || c.rough ? .62 : .45, // skips a bend, or whatever is in the way
+  grab: (d, c) => { const n = c.foes.filter(f => f.d < far('grab', .93) && f.d > 6 && Math.abs(f.a) < SPECIALS.grab.cone * .95).length; return n ? .4 + .17 * n + (c.clear > 40 ? .08 : 0) : 0; },
+  storm: (d, c) => { const n = c.foes.filter(f => f.d < far('storm', .65) && Math.abs(f.a) < .45).length; return n ? .34 + .2 * n + (c.ad < 16 ? .08 : 0) : 0; },
+  boom: (d, c, t) => { const n = about(c, far('boom', .95)); return t.air ? 0 : n ? .42 + .2 * n : c.race && c.clear > 60 ? .2 : 0; },
+  // crates
+  dragon: (d, c, t) => c.race ? (c.over ? .3 + .17 * c.over : .05) : .6,                                          // it burns whoever is in front, so not from first place
+  ride: (d, c, t) => t.air ? .1 : t.fx.stuck || t.fx.tiny || t.fx.flat ? .9 : c.race ? (t.speed < t.stats.top * .6 ? .8 : c.clear > 40 ? .55 : .42) : .55,
+  thunder: (d, c) => c.race ? (c.over ? .32 + .16 * c.over : .05) : .6,
+  tiny: (d, c) => { const n = about(c, far('tiny', .95)); return n ? .25 + .14 * n : .05; },
+  piano: (d, c) => c.race ? (c.over ? .6 : .1) : .6,
+  meteors: (d, c) => c.race ? (ahead(c, 85) ? .5 + .1 * ahead(c, 85) : .05) : .6,
+  ufo: (d, c) => c.race ? (c.over ? .6 : .08) : .6,
+  twister: (d, c) => c.race ? (ahead(c, 55) ? .5 + .12 * ahead(c, 55) : c.over ? .25 : .05) : c.nearD < 40 ? .6 : .2,
+  duck: (d, c, t) => t.air ? 0 : c.race ? (c.tail && c.tgap < 30 && c.tgap > 6 ? .55 + (c.soon > .025 ? .15 : 0) : .1) : c.nearD < 25 ? .6 : .1,
+  disco: (d, c) => { const n = about(c, far('disco', .94)); return n ? .28 + .18 * n : 0; },
+  charge: (d, c, t, r, hull) => clamp(.75 - .5 * t.energy / t.stats.energy + (1 - hull) * .5, 0, 1),
+  gold: () => 1,
+};
+WISH.mega = (d, c, t) => t.fx.mega ? 0 : c.front && c.fgap < 15 && c.clear > 20 ? .72 : c.near >= 2 ? .75 : c.eta < 1 ? .5 : c.near ? .5 : c.race ? .08 : .1; // the same for the gear and the crate
+
+// ---- How the race is kept together: a little more or less top speed for everyone, so nobody drives alone. Players: the youngest (all the help switched on) is held back a bit in front
+// and helped along at the back, everyone else only helped along; two players are drawn towards each other. Rivals: each keeps to one player, at its own distance (at: metres in front of them,
+// or behind), and eases off (ease) once it's further ahead than that, or pushes on (push) when a good player leaves it behind, the first one soonest. So there's always one to chase and one on your tail.
+const KEEP = { easy: { at: [8, -22, -40, -55, -70], ease: [.42, .42, .42, .42, .42], push: .16 }, medium: { at: [6, -20, -36, -50, -60], ease: [.44, .42, .42, .42, .42], push: .2 }, hard: { at: [40, 25, -5, -12, -18], ease: [.07, .1, .16, .22, .28], push: .1 } };
+function paceOf(r, t) {
+  if (r.battle) return t.human ? 1 : r.level.pace;
+  let lead = 0, n = 0, j = 0; for (const q of r.trucks) { if (q.dist > lead) lead = q.dist; if (q.human) { if (!q.done) n++; } else if (q.k < t.k) j++; }
+  if (t.human) {
+    const help = t.who.help; if (help && help.catchup === false) return 1; let kin = -1; for (const q of r.trucks) if (q.human && !q.done && q !== t && q.dist > kin) kin = q.dist;
+    const d = kin < 0 ? 0 : t.dist - kin, back = lead - t.dist; return (help && help.steer === 2 ? .85 + .15 * clamp(back / 60, 0, 1) - .16 * clamp((d - 4) / 50, 0, 1) : 1 + (r.cfg.skill === 'hard' ? .12 : .16) * clamp((back - 8) / 60, 0, 1)) + .14 * clamp((-d - 6) / 50, 0, 1);
+  }
+  let b = r.level.pace * (1 + (t.k % 3 - 1) * .008); if (!n) return b;
+  const K = KEEP[r.cfg.skill] || KEEP.medium; let i = j % n, q = null; for (const o of r.trucks) if (o.human && !o.done && i-- === 0) q = o;
+  let m = Math.floor(j / n); if (r.cfg.skill === 'hard' && r.trucks.every(o => o.human || o.k <= t.k)) m = 4; if (m > 4) m = 4; // on hard, one straggler to race against
+  const gap = t.dist - q.dist - K.at[m] - 12 * Math.sin(r.time / 7 + t.k * 1.9);
+  return b * (gap > 0 ? 1 - K.ease[m] * clamp(gap / 45, 0, 1) : 1 + K.push * (m ? clamp((-gap - 10) / 80, 0, 1) : 1.2 * clamp((-gap - 4) / 32, 0, 1)));
+}
+
+// ---- What the computer brings. Pairs that work together, for each kind of truck, simplest first; later cups open more of the list.
+const BUILDS = {
+  rusty:   [['tomato', 'nitro'], ['gloves', 'nitro'], ['snowball', 'oil'], ['gum', 'bubble'], ['repair', 'popcorn'], ['hook', 'tomato'], ['mirror', 'nitro'], ['jack', 'spring']],
+  dunebug: [['tomato', 'spring'], ['oil', 'nitro'], ['popcorn', 'nitro'], ['tacks', 'spring'], ['smoke', 'oil'], ['bubble', 'popcorn'], ['magnet', 'tomato'], ['wash', 'nitro']],
+  scoop:   [['snowball', 'gloves'], ['gum', 'repair'], ['hook', 'gloves'], ['snowball', 'gum'], ['mirror', 'hook'], ['claws', 'jack'], ['hover', 'gum'], ['decoy', 'jack']],
+  trex:    [['zap', 'nitro'], ['rocket', 'nitro'], ['jet', 'popcorn'], ['mega', 'nitro'], ['melon', 'tomato'], ['iron', 'nitro'], ['shrink', 'popcorn'], ['tennis', 'tacks']],
+  recess:  [['bales', 'gloves'], ['zap', 'repair'], ['iron', 'gloves'], ['bales', 'gum'], ['dome', 'jack'], ['rocket', 'mirror'], ['mega', 'snowball'], ['melon', 'claws']],
+  king:    [['zap', 'iron'], ['jet', 'zap'], ['rocket', 'dome'], ['mega', 'jet'], ['melon', 'bales'], ['iron', 'mega'], ['shrink', 'mega'], ['rocket', 'tennis']],
+  goose:   [['popcorn', 'nitro'], ['tomato', 'nitro'], ['tacks', 'nitro'], ['spring', 'popcorn'], ['smoke', 'tacks'], ['magnet', 'popcorn'], ['bubble', 'oil'], ['wash', 'tomato']],
+  couch:   [['gum', 'bubble'], ['repair', 'tomato'], ['jack', 'oil'], ['gum', 'magnet'], ['mirror', 'tacks'], ['decoy', 'smoke'], ['claws', 'nitro'], ['gloves', 'wash']],
+  cow:     [['hook', 'gloves'], ['snowball', 'jack'], ['gum', 'repair'], ['hover', 'gum'], ['decoy', 'jack'], ['mirror', 'hook'], ['claws', 'snowball'], ['decoy', 'gum']],
+  squid:   [['zap', 'bubble'], ['melon', 'oil'], ['rocket', 'magnet'], ['bales', 'nitro'], ['shrink', 'tomato'], ['dome', 'nitro'], ['tennis', 'popcorn'], ['jet', 'smoke']],
+  yeti:    [['iron', 'snowball'], ['bales', 'jack'], ['mega', 'gloves'], ['zap', 'claws'], ['melon', 'gum'], ['dome', 'snowball'], ['shrink', 'gloves'], ['rocket', 'repair']],
+  boom:    [['rocket', 'jet'], ['zap', 'melon'], ['iron', 'zap'], ['dome', 'zap'], ['rocket', 'melon'], ['mega', 'iron'], ['shrink', 'melon'], ['tennis', 'jet']],
+};
+
+// Gear, parts and chip for a computer driver, about as upgraded as the players usually are by then. tier 0 to 2 by cup, step 0 to 3 by track in the cup, skill from LEVELS.
+function rivalBuild(truck, tier, step, skill, r = Math.random) {
+  const list = BUILDS[truck], open = Math.min(list.length, 2 + tier * 2 + Math.floor(step / 2) + (skill === 'hard' ? 1 : 0)), gear = [...list[Math.floor(r() * open)]];
+  const strong = clamp(tier * .5 + step * .12 + ({ easy: -.35, medium: 0, hard: .55 })[skill], 0, 3), level = () => clamp(Math.floor(strong + r()), 0, 3), own = newTruck(gear);
+  for (const p in own.parts) own.parts[p] = level();
+  if (tier > 0) own.chip = pick({ easy: ['feather', 'mudder'], medium: ['mudder', 'feather', 'thrifty', 'medic'], hard: ['bully', 'thrifty', 'lucky', 'medic', 'start'] }[skill], r);
+  const plus = {}; for (const g of gear) plus[g] = level();
+  while (buildStats(truck, own, plus).over && own.parts.chassis < 3) own.parts.chassis++;
+  return { own, plus };
+}
+
+// The six trucks of a race. players: [{ profile, key }] in order; the rest are rivals, with the cup's king or queen on its last track.
+function makeField(cfg, players) {
+  const r = seeded(cfg.seed ^ 0x51ed), cup = cupOf(cfg.track), tier = cfg.tier === undefined ? CUPS.indexOf(cup) : cfg.tier, step = Math.max(0, cup.tracks.indexOf(cfg.track));
+  const field = players.map(({ profile: p, key }) => ({ key, name: p.name, truck: p.truck, own: JSON.parse(JSON.stringify(p.trucks[p.truck])), plus: { ...p.gear }, help: p.help, human: true, color: PLAYER_COLORS[0] }));
+  if (cfg.fair) for (const f of field) { f.own.parts = Object.fromEntries(Object.keys(PARTS).map(k => [k, 1])); f.own.gear.forEach(g => { if (g) f.plus[g] = 1; }); f.own.chip = null; }
+  field.forEach((f, i) => { f.color = PLAYER_COLORS[i]; });
+  const own = ['granny', 'honks', 'moo', 'squid', 'betty', 'baron'], others = ['pete', 'bugsy', 'melty', 'dino', 'bell', 'duke'], shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const boss = step === 3 || cfg.mode === 'battle' ? cup.boss : null, a = shuffle(own.filter(x => x !== boss && x !== 'baron' || x === boss)).filter(x => x !== boss), b = shuffle(others), names = boss ? [boss] : [];
+  while (names.length < 6) names.push(names.length % 2 ? b.pop() : a.pop() || b.pop());
+  const count = Math.min(FIELD - field.length, cfg.rivals === undefined ? 6 : cfg.rivals);
+  for (const n of names.slice(0, count)) { const R = RIVALS[n], { own, plus } = rivalBuild(R.truck, tier, step, cfg.skill, r); if (R.paint) own.paint = R.paint; field.push({ key: null, rival: n, name: R.name, truck: R.truck, own, plus, human: false, color: R.color }); }
+  // Two alike on the track: the later one is painted its driver's colour, for this race only.
+  const seen = new Set(), other = ['red', 'blue', 'yellow', 'green', 'purple', 'orange', 'teal', 'pink', 'white', 'black'];
+  field.forEach((f, i) => { const is = q => f.truck + (q || 'stock'); if (seen.has(is(f.own.paint))) f.own.paint = [other[i], ...other].find(q => !seen.has(is(q)) && !(f.truck === 'rusty' && q === 'red')); seen.add(is(f.own.paint)); });
+  // Teams: players together, or in two pairs if there are three or four; then the rest in twos.
+  let teams = null;
+  if (cfg.teams && field.length === 6) teams = [0, 0, 1, 1, 2, 2];
+  return { field, teams };
+}
+const PLAYER_COLORS = ['#ff4b3e', '#38a8ff', '#ffd02e', '#59d94f'];

@@ -1,0 +1,227 @@
+// All the sound. Recordings live as text in snd-*.js, which this file brings in by itself, a bit at a time, and turns into
+// sound before they're needed. Anything not there (or not ready) is made in code instead, so the game is never silent.
+//   play(name, loudness 0..1)   effects; every name is in Sound.BANK      say(line, priority)   the announcer; lines are in Sound.LINES
+//   watch report tell          what's going on, for the announcer, the crowd and the gags: see snd-ringside.js
+//   engines(list, on)           every frame of a race                     music(name | null)    menu dust frost melt win lose
+class Sound {
+  constructor() {
+    this.vol = { music: .6, effects: .9, voice: 1 }; this.ctx = null; this.last = {}; this.clips = {}; this.live = []; this.turn = {}; this.said = { line: '', at: -99, end: -99, pri: 0 }; this.queue = []; this.busy = 0; this.voice = {}; this.unpacked = new Map(); this.bags = {};
+    Sound.one = this; for (const f of ['fx', 'loops', 'lines', 'ringside', 'voice']) Sound.fetch(f);
+  }
+
+  // Browsers want a touch first. Safe to call often.
+  wake() {
+    if (!this.ctx) {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      const c = this.ctx = new C({ latencyHint: 'interactive' }), g = (v, to) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
+      const squeeze = c.createDynamicsCompressor(); squeeze.threshold.value = -12; squeeze.knee.value = 8; squeeze.ratio.value = 8; squeeze.attack.value = .002; squeeze.release.value = .12; squeeze.connect(c.destination);
+      this.master = g(.8, squeeze); this.sfx = g(this.vol.effects, this.master); this.duck = g(1, this.master); this.mic = g(this.vol.voice ?? 1, this.sfx); this.arena(); this.hum = g(1, this.sfx); this.tune = g(this.vol.music * .5, this.duck);
+      const n = this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      if (this.wanted !== undefined) { const w = this.wanted; this.wanted = undefined; this.music(w); }
+    }
+    if (this.ctx.state === 'suspended' && !this.hushed) { this.woke = performance.now(); this.ctx.resume(); }
+  }
+  // A little space round the announcer, as in a big building: short and faint, no repeats. Live, so it costs no space and doesn't hold up his next line. (dev/sound-tools/arena.py is the same thing)
+  arena() {
+    const x = this.ctx, r = x.sampleRate, n = Math.round(.7 * r), b = x.createBuffer(1, n, r), h = b.getChannelData(0), k = f => 1 - Math.exp(-2 * Math.PI * f / r), lo = k(2600), hi = k(250); let a = 0, c = 0, e = 0;
+    for (let i = 0; i < n; i++) { const v = (Math.random() * 2 - 1) * Math.pow(10, -3 * i / n) * Math.min(1, i / r / .008); a += (v - a) * lo; c += (a - c) * hi; h[i] = a - c; e += h[i] * h[i]; }
+    e = .15 / Math.sqrt(e); for (let i = 0; i < n; i++) h[i] *= e;
+    const v = x.createConvolver(); v.normalize = false; v.buffer = b; this.mic.connect(v); v.connect(this.sfx);
+  }
+  hush(on) { this.hushed = on; if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume(); }
+  volume(k, v) { this.vol[k] = v; if (this.ctx) { this.sfx.gain.value = this.vol.effects; this.tune.gain.value = this.vol.music * .5; this.mic.gain.value = this.vol.voice ?? 1; } }
+  awake() { return !!this.ctx && !this.hushed && (this.ctx.state === 'running' || performance.now() - (this.woke || -1e4) < 400); } // the very first tap should sound too
+
+  // --- recordings: text -> bytes -> sound, three at a time, without holding up a frame
+  static fetch(f) { // once each; a file that isn't there is just silence for us
+    if (Sound.got[f]) return; Sound.got[f] = 'coming'; const s = document.createElement('script'); s.async = true; s.src = Sound.HOME + 'snd-' + f + '.js'; s.onerror = () => { Sound.got[f] = 'none'; if (Sound.one) Sound.one.landed(f); }; document.head.appendChild(s);
+  }
+  static take(f, all) { Sound.got[f] = all; if (Sound.one) Sound.one.landed(f); } // the snd-*.js files call this
+  landed(f) {
+    const all = Sound.got[f]; if (f in Sound.SONGS || f === 'win' || f === 'lose') { if (this.song === f) this.startSong(); return; }
+    if (typeof all !== 'object') return; if (f === 'voice') { this.voice = all; for (const l of ['three', 'two', 'one', 'go']) if (all[l]) this.unpack(l, 0).catch(() => {}); return; } const first = ['tap', 'swoosh', 'count', 'go', 'three', 'two', 'one'];
+    for (const n of Object.keys(all).sort((a, b) => first.includes(b) - first.includes(a))) for (let i = 0; i < all[n].d.length; i++) this.queue.push([n, i, all[n]]);
+    this.more();
+  }
+  more() {
+    while (this.busy < 3 && this.queue.length) { const [n, i, q] = this.queue.shift(); this.busy++; Sound.decode(q.d[i]).then(b => { q.d[i] = ''; const c = this.clips[n] || (this.clips[n] = { b: [], g: q.g || 1, at: q.at, len: q.len }); if (q.len) Sound.seal(b, q); c.b.push(b); }, () => {}).then(() => { this.busy--; setTimeout(() => this.more(), 4); }); }
+  }
+  static seal(b, q) { // packing blurs a loop's ends a hair: melt the last 10 ms into what comes just before its start
+    const r = b.sampleRate, n = Math.round(.01 * r), a = Math.round(q.at * r), e = a + Math.round(q.len * r); for (let k = 0; k < b.numberOfChannels; k++) { const d = b.getChannelData(k); for (let i = 1; i <= n; i++) { const w = 1 - (i - 1) / n; d[e - i] += (d[a - i] - d[e - i]) * w; } }
+  }
+  static async decode(text) {
+    const n = text.length / 4 * 3 - (text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0), out = new Uint8Array(n), step = 120000; let at = 0;
+    for (let i = 0; i < text.length; i += step) { if (i) await new Promise(r => setTimeout(r, 0)); const s = atob(text.slice(i, i + step)); for (let j = 0; j < s.length; j++) out[at++] = s.charCodeAt(j); }
+    const O = window.OfflineAudioContext || window.webkitOfflineAudioContext; return (Sound.off || (Sound.off = new O(1, 1, 48000))).decodeAudioData(out.buffer);
+  }
+
+  // --- effects
+  play(name, v = 1) {
+    if (!this.awake() || v < .04) return;
+    const real = Sound.SAME[name] || name, now = this.ctx.currentTime; if (now - (this.last[real] ?? -99) < (Sound.OFTEN[real] || .045)) return; this.last[real] = now;
+    if (real === 'go') this.cheer(5); if (real === 'finish') this.cheer(6, true);
+    const c = this.clips[real]; if (c) { this.shot(c, real, v); return; }
+    const T = (...a) => { a[4] *= v; this.tone(...a); }, H = (...a) => { a[3] *= v; this.hiss(...a); };
+    (Sound.BANK[name] || Sound.BANK[real] || (() => {}))(T, H);
+  }
+  shot(c, name, v) {
+    const x = this.ctx, now = x.currentTime, L = this.live = this.live.filter(q => q.end > now), rank = v * (Sound.TUNED.has(name) ? 3 : 1);
+    if (L.length >= 20) { const low = L.reduce((a, b) => b.rank < a.rank ? b : a); if (low.rank >= rank) return; low.g.gain.setTargetAtTime(0, now, .008); low.s.stop(now + .04); L.splice(L.indexOf(low), 1); }
+    let i = 0; if (c.b.length > 1) { i = (this.turn[name] = ((this.turn[name] ?? 0) + 1 + Math.floor(Math.random() * (c.b.length - 1))) % c.b.length); }
+    const s = x.createBufferSource(), g = x.createGain(); s.buffer = c.b[i]; if (!Sound.TUNED.has(name)) s.playbackRate.value = .95 + Math.random() * .1;
+    g.gain.value = v * c.g; s.connect(g); g.connect(this.sfx); s.start(); L.push({ s, g, rank, end: now + s.buffer.duration / s.playbackRate.value });
+  }
+
+  // --- the announcer. priority: 0 a remark, 1 worth hearing, 2 right now, 3 over everything (and everything else drops under it). True if it will be said. The lines are in snd-lines.js.
+  // Kept packed, unpacked just before use (a few thousandths of a second), and only the latest few stay unpacked.
+  unpack(line, i) {
+    const k = line + '.' + i, U = this.unpacked, had = U.get(k); if (had) { U.delete(k); U.set(k, had); return had; }
+    const p = Sound.decode(this.voice[line][i]); U.set(k, p); if (U.size > 24) for (const old of U.keys()) if (!/^(three|two|one|go)[.]/.test(old)) { U.delete(old); break; } return p;
+  }
+  say(line, priority = 0) {
+    const list = this.voice[line]; if (!this.awake() || !list || !list.length || (this.vol.voice ?? 1) < .02) return false;
+    if (line === 'dragon') priority = 3; const x = this.ctx, now = x.currentTime, S = this.said; if (S.line === line && now - S.at < (priority > 1 ? .4 : 6)) return false;
+    if (now < S.end) { if (priority <= S.pri) return false; } else if (now - S.end < ([2.4, .25][priority] || 0)) return false;
+    if (S.s && now < S.end) { S.g.gain.setTargetAtTime(0, now, .015); S.s.stop(now + .08); }
+    let bag = this.bags[line]; if (!bag || !bag.length) { bag = this.bags[line] = list.map((_, i) => i).sort(() => Math.random() - .5); if (bag.length > 1 && bag[bag.length - 1] === S.i && S.line === line) bag.unshift(bag.pop()); } // every line once before any comes round again
+    const i = bag.pop(), me = this.said = { line, i, at: now, end: now + 1.2, pri: priority };
+    this.unpack(line, i).then(b => {
+      if (this.said !== me) return; const t = x.currentTime, s = x.createBufferSource(), g = x.createGain(); s.buffer = b; s.connect(g); g.connect(this.mic); s.start(); me.s = s; me.g = g; me.end = t + b.duration;
+      for (const [d, low] of [[this.duck.gain, priority > 2 ? .15 : .45], [this.hum.gain, priority > 2 ? .2 : .6]]) { d.cancelScheduledValues(t); d.setTargetAtTime(low, t, .04); d.setTargetAtTime(1, me.end, .2); }
+      const gag = (Sound.AFTER || {})[line + '.' + i]; if (gag) setTimeout(() => { if (this.said === me) this.play(gag, .8); }, b.duration * 1000 + 60);
+    }, () => { me.end = now; }); return true;
+  }
+  watch() {} report() {} tell() {} // snd-ringside.js fills these in
+
+  // --- loops: engines, sliding, jets, the crowd
+  loop(name, to, rate = 1) {
+    const c = this.clips[name]; if (!c) return null; const x = this.ctx, s = x.createBufferSource(), g = x.createGain(); s.buffer = c.b[0]; s.loop = true; s.loopStart = c.at; s.loopEnd = c.at + c.len; s.playbackRate.value = rate; g.gain.value = 0; s.connect(g); g.connect(to); s.start(0, c.at + Math.random() * c.len); return { s, g, k: c.g };
+  }
+  // The crowd by the start line: comes in with a race, fades once we're off, and is back at the end.
+  cheer(secs, loud) {
+    if (!this.crowd) { this.crowd = this.loop('crowd', this.hum); if (!this.crowd) return; } const g = this.crowd.g.gain, t = this.ctx.currentTime, k = this.crowd.k;
+    g.cancelScheduledValues(t); g.setTargetAtTime(k * (loud ? 1 : .6), t, .25); if (secs) g.setTargetAtTime(0, t + secs * .4, secs * .3);
+  }
+
+  // One engine each for the nearest few trucks. list: { k, me, v 0..1, load, boost, near 0..1, skid, mass, smoke }
+  engines(list, on) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime; if (!on && !this.running) return; this.running = on;
+    if (!['small', 'mid', 'big'].every(k => this.clips['eng-' + k + '-lo'] && this.clips['eng-' + k + '-hi'])) return this.codeEngines(list, on);
+    if (this.motors) { for (const m of this.motors) m.g.gain.setTargetAtTime(0, t, .05); if (!on) this.motors = null; }
+    const M = this.rec || (this.rec = [{}, {}, {}, {}]), near = on ? [...list].filter(q => q.near > .06).sort((a, b) => b.near - a.near).slice(0, 4) : [];
+    for (const m of M) if (m.kind && !near.some(q => q.k === m.k)) { m.k = null; m.out.gain.setTargetAtTime(0, t, .08); }
+    for (const q of near) {
+      let m = M.find(m => m.kind && m.k === q.k); const kind = q.mass < .95 ? 'small' : q.mass < 1.45 ? 'mid' : 'big';
+      if (!m || m.kind !== kind) {
+        const free = m || M.find(m => !m.kind) || M.find(m => m.k === null || m.k === undefined); if (!free) continue;
+        if (free.kind) { const old = free; old.out.gain.setTargetAtTime(0, t, .03); for (const l of [old.lo, old.hi]) l.s.stop(t + .2); }
+        const out = c.createGain(); out.gain.value = 0; out.connect(this.hum); Object.assign(free, { kind, k: q.k, out, lo: this.loop('eng-' + kind + '-lo', out), hi: this.loop('eng-' + kind + '-hi', out), tune: .97 + (q.k * .37 % 1) * .06 }); m = free; // six trucks shouldn't hum the same note
+      }
+      const gear = clamp(q.v, 0, 1.3) * 3.2, rev = q.boost ? 1.25 : Math.min(1.1, .12 + (gear % 1) * .42 + Math.min(1, gear / 3) * .42) * (q.load || 1), hi = clamp((rev - .25) / .5, 0, 1);
+      m.lo.s.playbackRate.setTargetAtTime(m.tune * (.85 + rev * .9), t, .06); m.hi.s.playbackRate.setTargetAtTime(m.tune * (.62 + rev * .5), t, .06);
+      m.lo.g.gain.setTargetAtTime(m.lo.k * Math.cos(hi * Math.PI / 2), t, .06); m.hi.g.gain.setTargetAtTime(m.hi.k * Math.sin(hi * Math.PI / 2), t, .06);
+      m.out.gain.setTargetAtTime(q.near * (q.me ? .34 : .3) * (.7 + .3 * Math.min(1, rev)), t, .08);
+    }
+    // the rest belong to whoever is loudest at it
+    const most = f => on ? list.reduce((a, q) => Math.max(a, f(q)), 0) : 0;
+    this.bed('skid', most(q => q.me ? clamp((q.skid - 3) * .06, 0, .5) : 0), t); this.bed('jetloop', most(q => q.boost ? q.near * .45 : 0), t); this.bed('smokeloop', most(q => q.smoke ? q.near * .4 : 0), t);
+  }
+  bed(name, v, t) { const B = this.beds || (this.beds = {}); let b = B[name]; if (!b) { if (v <= 0) return; b = B[name] = this.loop(name, this.hum); if (!b) return; } if (v !== b.was) { b.was = v; b.g.gain.setTargetAtTime(v * b.k, t, .07); } }
+
+  // --- music: one song at a time, recorded if we have it, otherwise played from the notes below
+  music(name) {
+    if (name === 'win' || name === 'lose') { Sound.fetch('menu'); } // the menu tune usually follows
+    if (!this.ctx) { this.wanted = name; if (name) Sound.fetch(name); return; } if (this.song === name) return; this.song = name; const t = this.ctx.currentTime;
+    clearInterval(this.beat); this.beat = 0; if (this.disc) { this.disc.g.gain.setTargetAtTime(0, t, .15); this.disc.s.stop(t + 1); this.disc = null; }
+    if (name === 'dust' || name === 'frost' || name === 'melt') this.cheer(0); else if (this.crowd && name === 'menu') { const g = this.crowd.g.gain; g.cancelScheduledValues(t); g.setTargetAtTime(0, t, .4); }
+    if (!name) return; if (Sound.got[name] && Sound.got[name] !== 'coming') this.startSong(); else Sound.fetch(name);
+  }
+  startSong() {
+    const name = this.song, q = Sound.got[name]; if (!this.ctx) return; if (typeof q !== 'object') { if (name === 'win' || name === 'lose') this.music('menu'); else this.startNotes(name); return; }
+    const put = b => { if (this.song !== name || this.disc) return; const x = this.ctx, s = x.createBufferSource(), g = x.createGain(); s.buffer = b; if (q.len) { s.loop = true; s.loopStart = q.at; s.loopEnd = q.at + q.len; } else s.onended = () => { if (this.song === name) this.music('menu'); }; g.gain.value = q.g || 1; s.connect(g); g.connect(this.tune); s.start(0, q.at || 0); this.disc = { s, g }; };
+    if (this.kept && this.kept.name === name) { put(this.kept.b); return; } // only the latest song stays unpacked; it's the biggest thing here
+    this.kept = null; Sound.decode(q.d).then(b => { if (q.len) Sound.seal(b, q); if (this.song === name) { this.kept = { name, b }; put(b); } }, () => { if (this.song === name) this.startNotes(name); });
+  }
+
+  // ---------------------------------------------------------------- made in code, for whatever has no recording
+  // A note that slides: f0 to f1 over len seconds.
+  tone(type, f0, f1, len, vol, when = 0, to = this.sfx) {
+    const c = this.ctx, t = c.currentTime + when, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g); g.connect(to); o.start(t); o.stop(t + len + .02);
+  }
+  // Filtered noise: a whoosh, a splat, a crunch.
+  hiss(f0, f1, len, vol, when = 0, q = 1, type = 'bandpass', to = this.sfx) {
+    const c = this.ctx, t = c.currentTime + when, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + len);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(f); f.connect(g); g.connect(to); s.start(t, Math.random() * .5); s.stop(t + len + .02);
+  }
+
+  codeEngines(list, on) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime;
+    if (!this.motors) this.motors = [0, 1, 2].map(i => { const a = c.createOscillator(), b = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(); a.type = 'sawtooth'; b.type = 'square'; f.type = 'lowpass'; g.gain.value = 0; lfo.frequency.value = 22; lg.gain.value = 7; lfo.connect(lg); lg.connect(a.frequency); a.connect(f); b.connect(f); f.connect(g); g.connect(this.sfx); a.start(); b.start(); lfo.start(); return { a, b, f, g, lfo }; });
+    if (!this.skidder) { const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = .8; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.sfx); s.start(); this.skidder = { f, g }; }
+    const near = [...list].sort((a, b) => b.near - a.near).slice(0, 3);
+    this.motors.forEach((m, i) => { const q = near[i], v = q && on ? q.near * (q.me ? .13 : .1) : 0; if (q) { const gear = Math.max(0, q.v) * 3.2, rev = q.boost ? 1.5 : .45 + (gear % 1) * .5 + Math.min(1, gear / 3) * .35, f = (34 + 46 * rev * q.load) / Math.pow(q.mass, .4); m.a.frequency.setTargetAtTime(f, t, .05); m.b.frequency.setTargetAtTime(f * .5, t, .05); m.lfo.frequency.setTargetAtTime(14 + 30 * rev, t, .05); m.f.frequency.setTargetAtTime(260 + 900 * rev * (q.boost ? 1.6 : 1), t, .06); } m.g.gain.setTargetAtTime(v, t, .08); });
+    const me = list.find(q => q.me); this.skidder.g.gain.setTargetAtTime(on && me ? clamp((me.skid - 3) * .012, 0, .12) : 0, t, .06);
+  }
+
+  startNotes(name) { if (this.beat || !Sound.SONGS[name]) return; this.step = 0; this.next = 0; this.beat = setInterval(() => this.playOn(), 60); }
+  playOn() {
+    if (!this.ctx || this.ctx.state !== 'running' || this.vol.music < .01) { this.next = 0; return; }
+    const S = Sound.SONGS[this.song]; if (!S) return; const c = this.ctx, len = 60 / S.bpm / 4; if (!this.next || this.next < c.currentTime) this.next = c.currentTime + .08;
+    while (this.next < c.currentTime + .22) { this.stepAt(S, this.step++, this.next - c.currentTime, len); this.next += len; }
+  }
+  stepAt(S, i, when, len) {
+    const bar = Math.floor(i / 16), s = i % 16, chord = S.chords[bar % S.chords.length], to = this.tune, hz = n => 440 * Math.pow(2, (n - 69) / 12), part = Math.floor(bar / 8) % 2;
+    if (S.kick.includes(s)) this.tone('sine', 150, 42, .16, .75, when, to);
+    if (S.snare.includes(s)) { this.hiss(1800, 900, .13, .4, when, .7, 'bandpass', to); this.tone('triangle', 210, 140, .09, .25, when, to); }
+    if (s % 2 === 0 || S.busy && part) this.hiss(8000, 7000, s % 4 === 2 ? .07 : .03, .12, when, 1, 'highpass', to);
+    const b = S.bass[s]; if (b !== null) this.tone('sawtooth', hz(chord - 24 + b), hz(chord - 24 + b), len * 1.7, .2, when, to), this.tone('square', hz(chord - 12 + b), hz(chord - 12 + b), len * 1.2, .06, when, to);
+    if (S.chop.includes(s)) for (const n of S.minor ? [0, 3, 7] : [0, 4, 7]) this.tone('square', hz(chord + n), hz(chord + n), len * 1.3, .035, when, to);
+    const line = S.lead[(bar % 4) + (part ? 4 : 0)] || S.lead[bar % 4], n = line[s]; if (n !== null && n !== undefined) { this.tone(S.voice, hz(S.key + n), hz(S.key + n), len * 2.6, .1, when, to); this.tone('triangle', hz(S.key + n + 12), hz(S.key + n + 12), len * 1.8, .05, when, to); }
+  }
+}
+
+Sound.HOME = document.currentScript ? document.currentScript.src.replace(/[^/]*$/, '') : 'js/'; Sound.got = {};
+// Names that share a recording, how soon a sound may come again (secs), and the ones that must keep their exact pitch.
+Sound.SAME = { 'hit-tomato': 'splat', 'hit-pop': 'hit-jack', 'hit-rocket': 'boom', 'hit-melon': 'splash', 'hit-spin': 'hit-oil', 'hit-stomp': 'boom', 'hit-duck': 'duck', 'hit-piano': 'pianosmash', 'hit-thunder': 'thunder', 'hit-meteor': 'meteor', 'hit-ride': 'boom', 'hit-disco': 'disco' };
+Sound.OFTEN = { bump: .1, wall: .13, land: .1, coin: .05, splat: .06, boom: .07, clank: .2, flap: .25, firebreath: .12, ablaze: .3, dragon: 3 };
+Sound.TUNED = new Set(['tap', 'no', 'buy', 'open', 'star', 'count', 'go', 'lap', 'finish', 'trophy', 'got-crate', 'got-cell', 'battery', 'wrench']);
+
+Sound.BANK = {
+  // menus
+  coin: (T) => { T('square', 1319, 1319, .05, .07); }, squeak: (T) => { T('sine', 900, 1500, .08, .3); T('sine', 1500, 800, .1, .2, .08); }, duck: (T) => { T('sawtooth', 520, 340, .16, .25); }, cluck: (T) => { T('square', 700, 500, .05, .15); T('square', 900, 600, .1, .15, .09); }, whistle: (T) => T('sine', 1800, 300, .8, .2), thud: (T, H) => Sound.BANK.land(T, H), bigboom: (T, H) => Sound.BANK.boom(T, H), pianosmash: (T, H) => { Sound.BANK.boom(T, H); [262, 277, 392, 415, 740].forEach(f => T('triangle', f, f, .9, .15)); }, thunder: (T, H) => { H(3000, 60, .9, .9, 0, .5); T('sine', 90, 30, .6, .8); }, meteor: (T, H) => Sound.BANK.boom(T, H), megagrow: (T) => Sound.BANK.mega(T),
+  meteors: (T, H) => H(3000, 300, .8, .4), ride: (T, H) => Sound.BANK.jet(T, H), tiny: (T) => Sound.BANK.shrink(T), piano: (T) => T('sine', 1800, 300, .9, .2), ufo: (T) => { for (let i = 0; i < 6; i++) T('sine', i % 2 ? 500 : 700, i % 2 ? 700 : 500, .15, .25, i * .14); }, twister: (T, H) => H(300, 1800, 1, .5), disco: (T) => { [110, 110, 131, 147].forEach((f, i) => T('sawtooth', f, f, .14, .25, i * .18)); }, charge: (T) => { [392, 523, 659, 784].forEach((f, i) => T('square', f, f, .14, .16, i * .1)); }, gold: (T) => Sound.BANK.star(T), honk: (T) => { T('sawtooth', 300, 220, .5, .4); }, fort: (T, H) => { for (let i = 0; i < 3; i++) H(400, 150, .12, .5, i * .12); }, poof: (T, H) => H(2500, 300, .3, .5), grab: (T) => Sound.BANK.gum(T, () => {}), storm: (T, H) => { for (let i = 0; i < 5; i++) { T('sine', 300, 70, .12, .4, i * .12); H(1500, 400, .1, .25, i * .12); } },
+  'hit-ufo': (T) => Sound.BANK.ufo(T), 'hit-twister': (T, H) => Sound.BANK.twister(T, H), 'hit-tnt': (T, H) => Sound.BANK.boom(T, H), 'hit-fling': (T) => T('sine', 300, 1400, .7, .3), trophy: (T) => { T('sine', 110, 60, .3, .6); [523, 659, 784, 1047, 1319].forEach((f, i) => T('triangle', f, f, .4, .2, .15 + i * .08)); },
+  tap: (T) => { T('square', 520, 760, .06, .12); }, fit: (T, H) => { H(2500, 900, .06, .25); T('square', 300, 420, .08, .16, .03); }, no: (T) => { T('square', 180, 120, .16, .16); }, open: (T) => { [523, 659, 784].forEach((f, i) => T('triangle', f, f, .16, .2, i * .06)); },
+  buy: (T) => { T('square', 988, 988, .08, .14); T('square', 1319, 1319, .3, .14, .08); }, star: (T) => { [784, 988, 1175, 1568].forEach((f, i) => T('triangle', f, f, .22, .22, i * .07)); }, swoosh: (T, H) => H(500, 2600, .22, .2),
+  count: (T) => { T('square', 440, 440, .22, .2); }, go: (T) => { T('square', 880, 880, .5, .24); T('sawtooth', 440, 440, .5, .12); }, lap: (T) => { T('square', 659, 659, .1, .16); T('square', 880, 880, .2, .16, .1); }, finish: (T) => { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => T('square', f, f, .2, .16, i * .11)); },
+  // pick-ups
+  'got-coin': (T) => { T('square', 988, 988, .05, .1); T('square', 1319, 1319, .16, .1, .05); }, 'got-cell': (T) => { T('sawtooth', 220, 880, .2, .12); T('triangle', 880, 1760, .16, .14, .08); }, 'got-crate': (T) => { for (let i = 0; i < 8; i++) T('square', 500 + (i * 137) % 500, 700, .05, .09, i * .09); },
+  // gear
+  tomato: (T, H) => { T('sine', 420, 120, .09, .4); H(900, 300, .06, .2); }, splat: (T, H) => { H(1200, 250, .16, .5, 0, .8); T('sine', 200, 70, .12, .3); }, popcorn: (T, H) => { for (let i = 0; i < 6; i++) { T('square', 700 + i * 90, 300, .04, .14, i * .03); H(2600, 1500, .03, .2, i * .03); } },
+  oil: (T, H) => { for (let i = 0; i < 4; i++) T('sine', 180 + i * 40, 320 + i * 50, .09, .22, i * .08); }, tacks: (T) => { for (let i = 0; i < 7; i++) T('triangle', 2400 + (i * 733) % 1500, 2000, .06, .1, i * .035); }, gum: (T, H) => { T('sine', 140, 420, .22, .35); H(500, 1500, .16, .15); }, bales: (T, H) => { for (let i = 0; i < 4; i++) { H(600, 200, .1, .4, i * .06); T('sine', 120, 60, .1, .3, i * .06); } },
+  snowball: (T, H) => { T('sine', 300, 70, .2, .5); H(1500, 400, .16, .3); }, gloves: (T) => { T('sawtooth', 160, 620, .13, .2); T('sine', 220, 60, .14, .5, .1); }, jack: (T) => { [523, 587, 659].forEach((f, i) => T('triangle', f, f, .08, .16, i * .08)); },
+  rocket: (T, H) => { for (let i = 0; i < 3; i++) { H(700, 3800, .4, .3, i * .16, 1.4); T('sine', 500, 1900, .4, .1, i * .16); } }, zap: (T, H) => { for (let i = 0; i < 5; i++) { T('sawtooth', 1800 - i * 200, 90, .07, .2, i * .05); H(4000, 1200, .05, .25, i * .05); } }, melon: (T, H) => { T('sine', 170, 50, .28, .7); H(400, 120, .2, .4); },
+  boom: (T, H) => { H(700, 70, .5, .7, 0, .5, 'lowpass'); T('sine', 130, 34, .4, .8); }, splash: (T, H) => { H(1500, 200, .4, .7, 0, .6); T('sine', 260, 50, .3, .6); },
+  bubble: (T) => { T('sine', 300, 900, .22, .3); }, popped: (T, H) => { T('sine', 900, 1800, .05, .3); H(3000, 2000, .05, .3); }, smoke: (T, H) => { T('sawtooth', 95, 60, .4, .3); H(300, 180, .35, .3); }, wash: (T, H) => { H(1500, 4500, .5, .3); T('triangle', 600, 1200, .3, .1); },
+  dragon: (T, H) => { T('sawtooth', 120, 45, 2, .4); T('sawtooth', 90, 38, 2, .4, .08); H(700, 120, 2, .6, 0, .6); }, flap: (T, H) => H(220, 60, .5, .9, 0, .6, 'lowpass'), firebreath: (T, H) => { H(900, 300, 1.1, .7, 0, .5); T('sine', 90, 45, .9, .5); }, ablaze: (T, H) => { H(1500, 4000, .4, .5); T('sawtooth', 500, 1100, .3, .2, .15); }, 'hit-dragon': (T, H) => Sound.BANK.ablaze(T, H), tnt: (T, H) => H(5000, 7000, .8, .3), debris: (T, H) => Sound.BANK.clank(T, H),
+  mirror: (T) => { [1568, 2093, 2637].forEach((f, i) => T('triangle', f, f, .3, .12, i * .04)); }, block: (T) => { T('triangle', 1400, 1900, .16, .28); T('square', 700, 900, .08, .1); }, repair: (T, H) => { for (let i = 0; i < 6; i++) { H(3000, 2500, .03, .3, i * .1, 5); T('triangle', 500 + i * 60, 500 + i * 60, .06, .12, i * .1); } }, decoy: (T, H) => { H(700, 2400, .3, .2); T('sine', 200, 700, .28, .24); },
+  dome: (T) => { T('sawtooth', 110, 440, .4, .16); T('triangle', 220, 880, .5, .2); }, iron: (T, H) => { T('square', 130, 90, .3, .26); H(2500, 1800, .2, .25, 0, 6); }, tennis: (T) => { T('square', 600, 900, .07, .14); T('square', 900, 600, .07, .14, .09); }, swat: (T, H) => { T('sine', 700, 260, .07, .5); H(1600, 700, .04, .4); },
+  nitro: (T, H) => { H(400, 3000, .5, .5, 0, .8); T('sawtooth', 90, 320, .4, .2); }, jet: (T, H) => { H(300, 4500, 1.2, .6, 0, .7); T('sawtooth', 70, 420, 1, .22); }, spring: (T) => { T('sine', 180, 760, .2, .4); T('sine', 760, 400, .16, .2, .18); }, hop: (T) => { T('sine', 220, 900, .22, .4); }, magnet: (T) => { T('sine', 220, 330, .5, .2); T('sine', 223, 336, .5, .2); },
+  hook: (T, H) => { H(2000, 5000, .2, .25, 0, 3); T('square', 900, 300, .18, .12); }, claws: (T, H) => { for (let i = 0; i < 4; i++) H(2600, 1500, .05, .35, i * .05, 4); }, hover: (T) => { T('triangle', 140, 280, .6, .3); T('sine', 420, 560, .6, .12); }, mega: (T) => { [110, 147, 196, 262].forEach((f, i) => T('sawtooth', f, f * 1.4, .2, .16, i * .09)); }, shrink: (T) => { T('square', 1200, 160, .5, .16); T('sine', 1600, 200, .5, .2); },
+  wind: (T, H) => { H(500, 1800, .5, .4); T('sawtooth', 110, 260, .4, .2); }, freeze: (T, H) => { [2093, 1760, 1397, 1175].forEach((f, i) => T('triangle', f, f, .3, .14, i * .05)); H(6000, 3000, .4, .15); }, chomp: (T, H) => { T('sawtooth', 240, 90, .2, .4); H(1200, 300, .08, .6, .17); T('square', 90, 60, .1, .4, .17); }, stop: (T) => { T('square', 740, 740, .13, .2); T('square', 740, 740, .24, .2, .17); }, stomp: (T) => { T('sine', 200, 600, .5, .3); },
+  battery: (T) => { [330, 440, 554, 660, 880].forEach((f, i) => T('sawtooth', f, f, .09, .1, i * .05)); }, wrench: (T, H) => { for (let i = 0; i < 4; i++) H(3200, 2600, .04, .4, i * .09, 6); T('triangle', 660, 880, .2, .2, .3); }, coins: (T) => { for (let i = 0; i < 9; i++) { T('square', 988, 988, .04, .09, i * .07); T('square', 1319, 1319, .07, .09, i * .07 + .03); } },
+  // being hit
+  'hit-tomato': (T, H) => Sound.BANK.splat(T, H), 'hit-popcorn': (T, H) => H(2200, 900, .08, .3), 'hit-snowball': (T, H) => { H(3500, 800, .25, .5); T('triangle', 1800, 900, .3, .2); }, 'hit-gloves': (T, H) => { T('sine', 180, 45, .2, .9); H(900, 200, .08, .6); }, 'hit-jack': (T) => { T('sine', 160, 820, .35, .5); T('sine', 820, 300, .3, .2, .3); }, 'hit-pop': (T) => Sound.BANK['hit-jack'](T), 'hit-rocket': (T, H) => Sound.BANK.boom(T, H), 'hit-zap': (T, H) => Sound.BANK.zap(T, H), 'hit-melon': (T, H) => Sound.BANK.splash(T, H),
+  'hit-oil': (T, H) => { T('sine', 900, 250, .7, .22); H(1000, 700, .5, .25, 0, 2); }, 'hit-spin': (T, H) => Sound.BANK['hit-oil'](T, H), 'hit-tacks': (T, H) => { H(4500, 2500, .7, .35, .04, 2); T('sine', 300, 120, .05, .5); }, 'hit-gum': (T) => { T('sine', 260, 90, .3, .4); T('sine', 120, 300, .3, .3, .2); }, 'hit-bale': (T, H) => { H(800, 200, .25, .6); T('sine', 110, 50, .2, .5); },
+  'hit-hook': (T) => { T('square', 400, 150, .15, .25); }, 'hit-shrink': (T) => { T('sine', 1200, 2400, .3, .2); }, 'hit-freeze': (T, H) => H(5000, 2500, .3, .3), 'hit-chomp': (T, H) => Sound.BANK.chomp(T, H), 'hit-stop': (T, H) => H(1400, 900, .35, .4, 0, 3), 'hit-stomp': (T, H) => Sound.BANK.boom(T, H), 'hit-squash': (T) => { T('sine', 500, 90, .28, .5); T('sine', 90, 200, .2, .3, .25); }, 'hit-ram': (T, H) => { H(1400, 200, .25, .7); T('sine', 130, 45, .2, .7); }, 'hit-burn': (T, H) => { H(2500, 6000, .4, .5); T('sawtooth', 300, 900, .25, .15); }, 'hit-bump': (T) => { T('sine', 240, 80, .16, .6); },
+  bump: (T, H) => { H(1000, 250, .12, .5); T('sine', 140, 60, .12, .5); }, wall: (T, H) => { H(600, 160, .18, .5); T('sine', 110, 50, .16, .5); }, land: (T, H) => { T('sine', 95, 38, .2, .8); H(300, 90, .2, .5, 0, .6, 'lowpass'); }, boing: (T) => { T('sine', 200, 700, .16, .4); T('sine', 700, 260, .2, .25, .15); }, clank: (T, H) => { for (let i = 0; i < 3; i++) H(2600 - i * 500, 1800, .06, .4, i * .1, 7); }, crane: (T) => { T('sawtooth', 200, 320, .3, .12); T('square', 640, 640, .08, .1, .3); },
+  wreck: (T, H) => { H(900, 60, .8, .9, 0, .5, 'lowpass'); T('sine', 150, 28, .5, .9); for (let i = 0; i < 6; i++) H(3000 - i * 300, 1500, .07, .35, .1 + i * .08, 6); },
+};
+const _ = null;
+Sound.SONGS = {
+  menu:  { bpm: 112, key: 69, voice: 'square', chords: [57, 57, 62, 64, 57, 57, 62, 64], kick: [0, 8, 10], snare: [4, 12], chop: [2, 6, 10, 14], bass: [0, _, 0, _, 7, _, 0, _, 0, _, 0, _, 10, _, 7, _], lead: [[0, _, _, 4, _, _, 7, _, 9, _, 7, _, 4, _, _, _], [_, _, 0, _, 4, _, 7, _, _, _, _, _, _, _, _, _], [5, _, _, 9, _, _, 12, _, 14, _, 12, _, 9, _, _, _], [7, _, 11, _, 14, _, 11, _, 7, _, _, _, _, _, _, _]] },
+  dust:  { bpm: 148, key: 64, voice: 'sawtooth', busy: true, chords: [52, 52, 57, 52, 59, 57, 52, 59], kick: [0, 6, 8, 11], snare: [4, 12], chop: [4, 12, 14], bass: [0, _, 0, 0, _, 7, 0, _, 0, _, 10, _, 7, _, 3, 4], lead: [[0, _, 3, 4, _, 7, _, 4, _, 0, _, _, 10, _, 7, _], [12, _, 10, _, 7, _, 4, 3, 0, _, _, _, _, _, _, _], [5, _, 8, 9, _, 12, _, 9, _, 5, _, _, 15, _, 12, _], [4, 3, 0, _, _, _, 0, 3, 4, _, 7, _, 10, _, 12, _], [7, _, _, 6, 7, _, 11, _, _, _, 14, _, 11, _, 7, _], [5, _, _, 4, 5, _, 9, _, _, _, 12, _, 9, _, 5, _], [0, 0, _, 3, 4, _, 7, 7, _, 10, 12, _, 10, _, 7, _], [11, _, 11, _, 14, _, 11, _, 7, _, _, _, 11, _, _, _]] },
+  frost: { bpm: 138, key: 67, voice: 'triangle', busy: true, chords: [55, 52, 48, 50, 55, 52, 57, 50], kick: [0, 7, 8], snare: [4, 12], chop: [0, 3, 6, 10], bass: [0, _, _, 0, _, _, 7, _, 12, _, _, 7, _, 7, 4, _], lead: [[12, _, 16, _, 19, _, 16, _, 12, _, 11, _, 7, _, _, _], [9, _, 12, _, 16, _, 12, _, 9, _, 7, _, 4, _, _, _], [5, _, 9, _, 12, _, 16, _, 17, _, 16, _, 12, _, _, _], [14, _, 11, _, 7, _, 11, _, 14, _, 18, _, 19, _, _, _], [19, _, _, 19, _, 18, _, 16, _, _, 14, _, 12, _, 11, _], [16, _, _, 16, _, 14, _, 12, _, _, 11, _, 9, _, 7, _], [9, _, 12, _, 14, _, 16, _, 17, _, 16, _, 14, _, 12, _], [14, _, _, _, 18, _, _, _, 21, _, _, _, _, _, _, _]] },
+  melt:  { bpm: 160, key: 62, voice: 'sawtooth', minor: true, busy: true, chords: [50, 50, 46, 48, 50, 50, 53, 45], kick: [0, 3, 8, 10], snare: [4, 12, 15], chop: [0, 8], bass: [0, 0, 12, 0, 0, 10, 0, 0, 0, 0, 12, 0, 7, 0, 3, 5], lead: [[0, _, _, 0, 3, _, 7, _, 8, _, 7, _, 3, _, 2, _], [0, _, _, _, 12, _, 10, _, 7, _, _, _, _, _, _, _], [8, _, _, 8, 12, _, 15, _, 14, _, 12, _, 8, _, 7, _], [10, _, 7, _, 3, _, 2, _, 3, _, 5, _, 7, _, _, _], [12, 12, _, 12, 15, _, 12, _, 14, _, 10, _, 7, _, _, _], [12, 12, _, 12, 15, _, 19, _, 17, _, 15, _, 14, _, 12, _], [15, _, 12, _, 8, _, 12, _, 15, _, 17, _, 15, _, 12, _], [13, _, _, _, 9, _, _, _, 7, _, 4, _, 1, _, _, _]] },
+};

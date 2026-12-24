@@ -4,6 +4,9 @@
     python tools/publish.py hangman         # patch one game: the apps pick it up the next time they open online
     python tools/publish.py                 # all of them (the ones that didn't change are left alone)
     python tools/publish.py --apps          # also new apps, after a change in android/: raise versionCode first
+    python tools/publish.py trucks some.apk         # the trucks: always named, and always taken from inside a finished, tested app
+    python tools/publish.py trucks some.apk --apps  # also offer that app itself, after a change in its android/ and versionCode
+    python tools/publish.py trucks some.apk --first # put it on the install page for the first time
     python tools/publish.py --dry ...       # get everything ready and push nothing
 
 It says when the new version is live, usually after a minute or two. This doesn't push the games' own repos, which the web versions
@@ -11,25 +14,36 @@ come from.
 """
 import re, shutil, subprocess, sys, time, urllib.request
 import build
-from games import GAMES, HERE, REPOS, UPDATES, app_version, files, listing, published
+from games import CARD, GAMES, HERE, HOW, OWN, REPOS, UPDATES, app_version, files, listing, published, unpack
 
 SITE = 'https://jhffmn82.github.io/tablet-games/'
-FIGHT = ['js/fight.js', 'js/fighter.js', 'js/hangman.js', 'js/link.js']     # what two linked tablets must agree on
+LINKED = {   # what two linked tablets must agree on, and the file that has LINK_VERSION
+    'hangman': ('js/link.js', ['js/fight.js', 'js/fighter.js', 'js/hangman.js', 'js/link.js']),
+    'trucks': ('js/net.js', ['js/data.js', 'js/sim.js', 'js/race.js', 'js/ai.js', 'js/tracks.js', 'js/net.js']),
+}
 
 
 def link_version(text):
     return re.search(r'LINK_VERSION = (\d+)', text)[1]
 
 
-def check_link(old, new):
-    """Two tablets that run different fights would drift apart, so they compare LINK_VERSION when they meet."""
-    if not old or all(old[2].get(p) == new[p] for p in FIGHT):
+def check_link(game, old, new):
+    """Two tablets that run different rules would drift apart, so they compare LINK_VERSION when they meet."""
+    if not old or game not in LINKED:
         return
-    before = link_version((UPDATES / 'files' / old[2]['js/link.js']).read_text(encoding='utf-8'))
-    now = link_version((REPOS / 'mortal-hangman/js/link.js').read_text(encoding='utf-8'))
+    where, rules = LINKED[game]
+    if all(old[2].get(p) == new[p] for p in rules):
+        return
+    before = link_version((UPDATES / 'files' / old[2][where]).read_text(encoding='utf-8'))
+    now = link_version(files(game)[where].read_text(encoding='utf-8'))
     if before == now and '--same-link' not in sys.argv:
-        raise SystemExit('The fight code changed. Raise LINK_VERSION in js/link.js, so a tablet with the old one says so\n'
-                         "instead of drifting apart. If this change can't affect a linked fight, add --same-link.")
+        raise SystemExit(f'The rules of a linked game changed. Raise LINK_VERSION in {where}, so a tablet with the old one says so\n'
+                         "instead of drifting apart. If this change can't affect linked tablets, add --same-link.")
+
+
+def own_app(game):
+    """The app that the install page has."""
+    return HERE / 'dist' / GAMES[game][3]
 
 
 def run(*cmd):
@@ -38,17 +52,32 @@ def run(*cmd):
 
 def main():
     flags = {a for a in sys.argv[1:] if a.startswith('--')}
-    names = [a for a in sys.argv[1:] if not a.startswith('--')] or list(GAMES)
-    apps = '--apps' in flags
-    if apps:
-        names = list(GAMES)
+    names = [a for a in sys.argv[1:] if not a.startswith('--') and not a.endswith('.apk')]
+    apks = [a for a in sys.argv[1:] if a.endswith('.apk')]
+    apps, first = '--apps' in flags, '--first' in flags
+    shared = [g for g in GAMES if g not in OWN]
+    if set(names) & OWN or apks or first:
+        if len(names) != 1 or names[0] not in OWN or len(apks) != 1:
+            raise SystemExit('Name one of ' + ', '.join(OWN) + ' and the finished app to take it from.')
+        g = names[0]
+        if first == bool(published(g)) or (first and '--dry' in flags):
+            raise SystemExit(f'{g} is already on the install page.' if published(g) else f'{g} is not on the install page yet: use --first, without --dry.')
+        unpack(g, apks[0])
+        if not first and not apps and app_version(g) != published(g)[1]:
+            raise SystemExit('That app has another version number, so tablets need the app itself: add --apps.')
+    own = names if apks and (apps or first) else []
+    if own:
+        (HERE / 'dist').mkdir(exist_ok=True)
+        shutil.copy(apks[0], own_app(own[0]))
+    elif apps:
+        names = shared
+    names = names or shared
     (UPDATES / 'files').mkdir(parents=True, exist_ok=True)
     changed = []
     for g in names:
         old = published(g)
-        shas, text = listing(g, app_version() if apps else None)
-        if g == 'hangman':
-            check_link(old, shas)
+        shas, text = listing(g, app_version(g) if apps else None)
+        check_link(g, old, shas)
         if old and old[3] == text:
             print(f'{g}: no change')
             continue
@@ -66,10 +95,17 @@ def main():
             f.unlink()
 
     made = []
-    if apps:
-        made = build.main(list(GAMES))
+    if apps or first:
+        if own:
+            made = [own_app(g) for g in own]
+        else:
+            made = build.main(shared)
         page = HERE / 'index.html'
         html = page.read_text(encoding='utf-8')
+        for g in own if first else []:
+            shutil.copy(REPOS / GAMES[g][0] / 'icons' / f'{g}-432.png', HERE / 'icons' / f'{g}.png')
+            html = html.replace('<div class="games">\n', '<div class="games">\n' + CARD[g], 1)
+            html = html.replace('<h2>Updates</h2>\n', HOW[g] + '<h2>Updates</h2>\n', 1)
         for apk in made:
             html, n = re.subn(rf'({re.escape(apk.name)}">Install <small>)\d+ MB', rf'\g<1>{max(1, round(apk.stat().st_size / 1e6))} MB', html)
             assert n == 1, apk.name
@@ -78,9 +114,12 @@ def main():
         return
     if subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--', 'updates', 'index.html'], cwd=HERE).returncode or subprocess.run(
             ['git', 'ls-files', '--others', '--exclude-standard', 'updates'], cwd=HERE, capture_output=True, text=True).stdout.strip():
-        run('git', 'add', 'updates', 'index.html')
-        run('git', 'commit', '-q', '-m', 'Publish ' + ', '.join(changed or ['the page']))
-    if made:     # the apps first: the lists tell tablets that a newer app is there
+        run('git', 'add', 'updates', 'index.html', *(['icons', 'tools'] if first else []))
+        run('git', 'commit', '-q', '-m', 'Publish ' + ', '.join(changed or ['the page']), '-m', 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')
+    if own:      # the apps first: the lists tell tablets that a newer app is there
+        run('gh', 'release', 'upload', f'v{app_version()}', *map(str, made), '--clobber')
+    elif made:   # a release has every app, because the install links point at the newest one
+        made += [own_app(g) for g in OWN if published(g)]
         run('gh', 'release', 'create', f'v{app_version()}', *map(str, made), '--title', f'Apps v{app_version()}', '--notes', 'Install from https://jhffmn82.github.io/tablet-games/')
     for n in range(4):
         if subprocess.run(['git', 'push', '-q'], cwd=HERE).returncode == 0:

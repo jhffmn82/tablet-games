@@ -11,7 +11,7 @@ This only builds. tools/publish.py sends games and apps out.
 """
 import os, pathlib, shutil, subprocess, sys, tempfile
 from PIL import Image
-from games import GAMES, HERE, files, listing
+from games import GAMES, HERE, OWN, files, listing
 
 TOOLS = pathlib.Path.home() / 'android-build'
 ADAPTIVE = '''<?xml version="1.0" encoding="utf-8"?>
@@ -61,4 +61,4 @@ def main(games):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:] or list(GAMES))
+    main(sys.argv[1:] or [g for g in GAMES if g not in OWN])

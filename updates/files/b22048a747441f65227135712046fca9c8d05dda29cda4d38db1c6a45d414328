@@ -1,0 +1,266 @@
+// The game around the races: who's playing, what they own, how far the campaign has got, and who runs what on which tablet.
+const App = {
+  link: { state: 'off', host: false, found: [], asks: [], players: [], trouble: null, can: false }, race_: null, paused: null,
+
+  // ---- Saving. One place, on this tablet; the host's also holds everyone else's trucks.
+  key: 'rumble-trucks' + (new URLSearchParams(location.search).get('pad') || ''),
+  load() {
+    let s = null; try { s = JSON.parse(localStorage.getItem(this.key)); } catch (e) { /* first time, or damaged */ }
+    this.save = { people: {}, camp: { best: {}, tries: {} }, sound: { music: .6, effects: .9 }, skill: 'easy', ...s };
+    if (this.save.me) { const fresh = newProfile('', ''); this.save.me = { ...fresh, ...this.save.me, help: { ...fresh.help, ...this.save.me.help } }; for (const p of [this.save.me, ...Object.values(this.save.people)]) this.mend(p); }
+    this.me = this.save.me || newProfile('', Math.random().toString(36).slice(2, 10)); this.sound = this.save.sound;
+  },
+  mend(p) { for (const t in p.trucks) { if (!TRUCKS[t]) delete p.trucks[t]; else { const o = p.trucks[t]; o.parts = { ...freshParts(), ...o.parts }; o.gear = o.gear.map(g => (GEAR[g] ? g : null)); } } if (!p.trucks[p.truck]) p.truck = Object.keys(p.trucks)[0]; },
+  store() { this.save.me = this.me; try { localStorage.setItem(this.key, JSON.stringify(this.save)); } catch (e) { /* storage full or off: play on */ } },
+  // My things changed: save, show, and let the others know.
+  changed() { this.me.rev = (this.me.rev || 0) + 1; this.store(); if (this.net.peers.length) { this.net.tell({ t: 'me', p: this.me }); this.roster(); } UI.refresh(); },
+
+  rename(name) { this.me.name = Net.clean(name).toUpperCase() || 'PLAYER'; this.changed(); },
+  set(k, v) { this.me.help[k] = v; if (this.race_ && this.race_.player) this.race_.player.who.help = this.me.help; this.changed(); },
+  volume(k, v) { this.sound[k] = v; Snd.volume(k, v); this.store(); },
+  setSkill(s) { this.save.skill = s; this.store(); },
+
+  // ---- The garage.
+  get level() { return levelOf(this.me.xp); },
+  canFit(t, slot, g) { const o = this.me.trucks[t]; if (!o || !(g in this.me.gear)) return 'own'; if (!fitsSize(GEAR[g].size, TRUCKS[t].slots[slot])) return 'big'; if (o.gear[1 - slot] === g) return 'other slot'; return this.stats(t, { gear: slot ? [o.gear[0], g] : [g, o.gear[1]] }).over ? 'heavy' : ''; },
+  fit(t, slot, g) { if (g && this.canFit(t, slot, g)) return this.canFit(t, slot, g); this.me.trucks[t].gear[slot] = g; this.changed(); return true; },
+  stats(t, change = {}) { const o = this.me.trucks[t] || newTruck(), own = { ...o, ...change, parts: { ...o.parts, ...(change.parts || {}) } }; return buildStats(t, own, this.me.gear); },
+  chip(t, id) { if (id && this.totalStars() < CHIPS[id].stars) return 'level'; const o = this.me.trucks[t], old = o.chip; o.chip = id; if (this.stats(t).over) { o.chip = old; return 'heavy'; } this.changed(); return true; },
+  paint(t, id) { this.me.trucks[t].paint = id; this.changed(); return true; },
+  use(t) { if (!this.me.trucks[t]) return false; this.me.truck = t; this.changed(); return true; },
+  // How far along a prize truck's challenge is: { text, have, need }, or null for one that's bought. Best ever counts, not the total.
+  challenge(t) { const T = TRUCKS[t]; if (!T.need) return null; const [k, n] = T.need; return { text: T.challenge, have: Math.min(n, this.feat(k)), need: n }; },
+  feat(k) { if (k === 'dust') return CUPS[0].tracks.reduce((a, t) => a + this.stars(t), 0); if (k === 'frost') return this.cupDone('frost') ? 1 : 0; return (this.me.feats || {})[k] || 0; },
+  // Hand over every truck whose challenge is beaten. Gives back the new ones.
+  prizes() { return PLAYER_TRUCKS.filter(t => { const c = this.challenge(t); if (!c || this.me.trucks[t] || c.have < c.need) return false; this.me.trucks[t] = newTruck(); this.me.trucks[t].gear = [this.me.trucks[this.me.truck].gear.find(g => g && fitsSize(GEAR[g].size, TRUCKS[t].slots[0])) || null, null]; return true; }); },
+  pay(n) { if (this.me.coins < n) return false; this.me.coins -= n; return true; },
+  buyTruck(t) { const T = TRUCKS[t]; if (this.me.trucks[t]) return 'max'; if (T.need) return 'challenge'; if (this.level < T.level) return 'level'; if (!this.pay(T.price)) return 'coins'; const o = this.me.trucks[t] = newTruck(); for (const g of this.me.trucks[this.me.truck].gear) { const i = o.gear[0] ? 1 : 0; if (g && fitsSize(GEAR[g].size, T.slots[i])) o.gear[i] = g; } while (this.stats(t).over) o.gear[1] ? o.gear[1] = null : o.gear[0] = null; this.me.truck = t; this.changed(); return true; },
+  buyGear(g) { if (g in this.me.gear) return 'max'; if (this.level < GEAR[g].level) return 'level'; if (!this.pay(GEAR[g].price)) return 'coins'; this.me.gear[g] = 0; this.changed(); return true; },
+  plusGear(g) { const p = this.me.gear[g]; if (p === undefined || p >= 3) return 'max'; if (!this.pay(GEAR_UP[GEAR[g].size][p])) return 'coins'; this.me.gear[g]++; this.changed(); return true; },
+  plusPart(t, k) { const o = this.me.trucks[t]; if (o.parts[k] >= 3) return 'max'; if (!this.pay(PART_PRICE[o.parts[k]])) return 'coins'; o.parts[k]++; this.changed(); return true; },
+
+  // ---- The campaign.
+  stars(track) { const p = this.save.camp.best[track]; return p ? Math.max(0, 4 - p) : 0; },
+  passed(track) { return this.stars(track) > 0 || (this.save.camp.tries[track] || 0) >= 2; },
+  isOpen(track) { const a = ARENAS.indexOf(track); if (a >= 0) return this.cupDone(CUPS[a].id); const i = ALL_TRACKS.indexOf(track); return i === 0 || this.passed(ALL_TRACKS[i - 1]); },
+  next() { return ALL_TRACKS.find(t => this.isOpen(t) && !this.passed(t)) || ALL_TRACKS.find(t => this.stars(t) < 3) || ALL_TRACKS[11]; },
+  cupDone(cup) { return CUPS.find(c => c.id === cup).tracks.every(t => this.passed(t)); },
+  totalStars() { return ALL_TRACKS.reduce((a, t) => a + this.stars(t), 0); },
+  mergeCamp(c) { const m = this.save.camp; for (const t in c.best) m.best[t] = Math.min(m.best[t] || 9, c.best[t]); for (const t in c.tries) m.tries[t] = Math.max(m.tries[t] || 0, c.tries[t]); this.store(); },
+
+  // ---- Linking up.
+  host() { this.net.host(this.me); }, look() { this.net.join(this.me); }, connect(id) { this.net.connect(id); }, answer(id, yes) { this.net.answer(id, yes); }, kick(id) { this.net.kick(id); },
+  unlink() { this.net.leave(); this.roster(); UI.refresh(); },
+  get linked() { return this.net.peers.length > 0; },
+  get boss() { return !this.linked || this.net.isHost; }, // does this tablet decide?
+  roster() {
+    const n = this.net, card = (p, o) => ({ id: p.id, name: p.name, truck: p.truck, paint: p.trucks[p.truck].paint, level: levelOf(p.xp), me: p.id === this.me.id, ...o });
+    let list = [card(this.me, { host: n.isHost || !this.linked, here: true, ready: this.readies.has(this.me.id) })];
+    if (n.isHost) { for (const q of n.peers) { const p = this.save.people[q.pid]; list.push(p ? card(p, { host: false, here: q.up, ready: this.readies.has(q.pid) }) : { id: q.pid, name: q.name, truck: 'rusty', paint: 'stock', level: 1, me: false, host: false, here: q.up, ready: false }); } if (this.linked) n.tell({ t: 'roster', list }); }
+    else if (this.linked) list = (this.heardRoster || []).map(q => ({ ...q, me: q.id === this.me.id }));
+    const L = this.link; Object.assign(L, { state: n.state, host: n.isHost, found: n.found, asks: n.asks, trouble: n.trouble, can: n.can, players: list });
+  },
+
+  wire() {
+    this.readies = new Set();
+    this.net = new Net({
+      change: () => { this.roster(); UI.refresh(); },
+      linked: (p, back) => { this.net.say(p, { t: 'hi', p: this.me, camp: this.save.camp, back }); if (this.net.isHost && back) { this.returned(p); if (this.race_) this.net.hide(); } if (!back) Snd.play('open'); this.unlost(); },
+      lost: p => { if (this.race_ && !this.race_.over) this.missing(); },
+      gone: (p, kicked) => { this.readies.delete(p.pid); if (!this.net.isHost) { if (this.race_ || this.asked) { this.drop(); UI.go('title', { news: `${p.name} LEFT` }); } } else if (this.race_ && !this.race_.over) { this.release(p.pid); this.unlost(); } },
+      message: (p, m) => this.heard(p, m), wave: (p, u) => this.waved(p, u),
+    });
+    window.__link = e => this.net.hear(e);
+  },
+
+  heard(p, m) {
+    const host = this.net.isHost;
+    if (m.t === 'hi' || m.t === 'me') {
+      this.mend(m.p); p.name = m.p.name; const mine = this.save.people[m.p.id];
+      // Whichever copy of a player's things has earned more is the newer one: nothing earned is ever lost.
+      if (m.t === 'hi') { if (mine && mine.earned > m.p.earned) this.net.say(p, { t: 'yours', p: mine }); else this.save.people[m.p.id] = m.p; this.mergeCamp(m.camp); if (host) this.net.tell({ t: 'camp', camp: this.save.camp }); }
+      else this.save.people[m.p.id] = m.p;
+      this.store(); this.roster(); UI.refresh();
+    } else if (m.t === 'yours') { if (m.p.id === this.me.id && m.p.earned > this.me.earned) { this.mend(m.p); m.p.help = this.me.help; this.me = m.p; this.store(); UI.refresh(); } }
+    else if (m.t === 'camp') { this.mergeCamp(m.camp); UI.refresh(); }
+    else if (m.t === 'roster') { this.heardRoster = m.list; this.roster(); UI.refresh(); }
+    else if (m.t === 'ask') { this.asked = m.cfg; this.readies.clear(); this.drop(true); UI.go('ready', { cfg: m.cfg, by: p.name }); }
+    else if (m.t === 'ready') { this.readies.add(p.pid); this.roster(); UI.refresh(); this.maybeStart(); }
+    else if (m.t === 'unask') { this.asked = null; UI.go('title'); }
+    else if (m.t === 'race') this.begin(m.cfg, m.cfg.field.findIndex(f => f.key === this.me.id), m.now);
+    else if (m.t === 'loaded') { p.loaded = m.seed; this.maybeGo(); }
+    else if (m.t === 'go') this.launch();
+    else if (m.t === 'ev') { if (this.race_) { for (const ev of m.list) this.race_.hear(ev); if (host) this.net.tell({ t: 'ev', list: m.list }, p); } }
+    else if (m.t === 'pause') this.setPause(m.on ? { by: m.by, mine: false } : null, p);
+    else if (m.t === 'wait') { this.gap = m.names; if (m.names) { this.lostAt = this.lostAt || performance.now(); } else { this.lostAt = 0; UI.cover(null); this.recount(); } }
+    else if (m.t === 'results') { this.settle(m.r); }
+    else if (m.t === 'home') { this.drop(); UI.go('title'); }
+  },
+
+  // ---- Starting a race. The host asks, everyone says ready, everyone loads, then it goes.
+  race(cfg) {
+    if (!this.boss) return;
+    const people = 1 + this.net.peers.length;
+    this.asked = { laps: 3, skill: this.save.skill, rivals: FIELD - people, ...cfg, seed: Math.floor(Math.random() * 1e9) }; this.asked.rivals = clamp(this.asked.rivals, 0, FIELD - people); if (this.asked.teams) this.asked.rivals = FIELD - people;
+    this.readies = new Set([this.me.id]);
+    if (this.linked) { this.net.tell({ t: 'ask', cfg: this.asked }); this.roster(); UI.go('ready', { cfg: this.asked, by: null }); }
+    this.maybeStart();
+  },
+  ready() { if (!this.asked) return; this.readies.add(this.me.id); if (!this.net.isHost && this.linked) this.net.tell({ t: 'ready' }); this.roster(); UI.refresh(); this.maybeStart(); },
+  maybeStart() {
+    if (!this.boss || !this.asked) return; const there = this.net.peers.filter(p => p.up);
+    if (!there.every(p => this.readies.has(p.pid))) return; this.net.hide();
+    const cfg = this.asked; this.asked = null;
+    const players = [{ profile: this.me, key: this.me.id }, ...there.map(p => ({ profile: this.save.people[p.pid] || newProfile(p.name, p.pid), key: p.pid }))];
+    Object.assign(cfg, makeField(cfg, players)); for (const p of this.net.peers) p.loaded = 0;
+    this.net.tell({ t: 'race', cfg }); this.begin(cfg, 0);
+  },
+  begin(cfg, me, now) {
+    this.drop(true); this.asked = null; UI.go('race', { cfg, loading: true }); UI.cover(null); this.lostAt = 0; this.gap = null; this.paused = null;
+    // Let the loading screen appear before the heavy work.
+    setTimeout(() => {
+      const track = Tracks.build(cfg.track); track.dress(Eng); this.race_ = new Race(cfg, track, me, this.boss); this.view.open(this.race_); this.live = false; this.counted = 4; this.loadedAt = performance.now();
+      if (now) this.catchUp(now); else if (this.linked && !this.net.isHost) this.net.tell({ t: 'loaded', seed: cfg.seed });
+      this.maybeGo();
+    }, 60);
+  },
+  maybeGo() { const r = this.race_; if (!r || this.live || !this.boss) return; if (this.net.peers.filter(p => p.up).every(p => p.loaded === r.cfg.seed)) { this.net.tell({ t: 'go' }); this.launch(); } },
+  launch() { if (!this.race_ || this.live) return; this.live = true; UI.go('race', { cfg: this.race_.cfg, loading: false }); Snd.music(cupOf(this.race_.cfg.track).id); Snd.tell('race', this.race_.cfg.track); },
+
+  // Everything a tablet needs to drop into a race that's already going.
+  snapshot() { const r = this.race_; return { time: r.time, paused: this.paused && { by: this.paused.by || this.me.name }, trucks: r.trucks.map(packTruck), more: r.trucks.map(t => [t.coins, t.wrecks, t.score || 0, t.done, t.crate]), off: r.pickups.map(p => (p.off > r.time ? Math.round((p.off - r.time) * 10) : 0)), drops: r.drops.map(d => ({ ...d, last: undefined })), id: r.nextId }; },
+  catchUp(s) {
+    const r = this.race_; r.time = s.time; s.trucks.forEach((a, k) => { const t = r.trucks[k]; t.seen = false; unpackTruck(t, a, 0); const [c, w, n, d, cr] = s.more[k]; Object.assign(t, { coins: c, wrecks: w, score: n, done: d, crate: cr }); if (t.k === r.me) { Object.assign(t, { x: a[1] / 100, y: a[2] / 100, h: a[4] / 1000 }); t.z = r.track.height(t.x, t.y); if (r.track.line) t.idx = r.track.near(t.x, t.y, -1); t.rx = null; t.immune = 2; } });
+    s.off.forEach((v, i) => { if (v) r.pickups[i].off = r.time + v / 10; }); r.drops = s.drops; r.nextId = s.id + 50000; this.counted = 0; this.launch(); if (s.paused) this.setPause({ ...s.paused, mine: false });
+  },
+  returned(p) { const r = this.race_; if (!r || r.over || !r.trucks.some(t => t.who.key === p.pid)) { if (this.asked) this.net.say(p, { t: 'ask', cfg: this.asked }); return; } const t = r.trucks.find(t => t.who.key === p.pid); r.own(t.k, false); t.seen = false; this.net.say(p, { t: 'race', cfg: r.cfg, now: this.snapshot() }); },
+  release(pid) { const r = this.race_, t = r && r.trucks.find(t => t.who.key === pid); if (t && !t.mine) r.own(t.k, true); },
+
+  // ---- Stops and dropouts.
+  pause() { if (!this.live || this.race_.over || this.paused) return; this.setPause({ by: null, mine: true }); this.net.tell({ t: 'pause', on: 1, by: this.me.name }); },
+  resume() { if (!this.paused) return; this.net.tell({ t: 'pause', on: 0, by: this.me.name }); this.setPause(null); },
+  setPause(p, from) { if (from && this.net.isHost) this.net.tell({ t: 'pause', on: p ? 1 : 0, by: p ? p.by : '' }, from); this.paused = p; if (!this.race_) return; UI.cover(p ? 'pause' : null, p); if (!p) this.recount(); Snd.engines([], false); },
+  missing() { if (!this.lostAt) this.lostAt = performance.now(); },
+  unlost() { if (!this.lostAt) return; if (this.net.peers.some(p => !p.up && !p.away)) return; this.lostAt = 0; UI.cover(null); if (this.net.isHost) this.net.tell({ t: 'wait', names: null }); this.recount(); },
+  recount() { this.clockIs = null; if (this.race_ && this.live && this.race_.time > 0) this.hold = 3; }, // 3, 2, 1 before moving again
+  // Don't wait: the computer drives for whoever is missing. On a tablet that lost its host, carry on alone.
+  playOn() { const r = this.race_; if (!r) return; if (this.net.isHost) { for (const p of this.net.peers) if (!p.up) { p.away = true; this.release(p.pid); } } else { this.net.leave(); r.host = true; r.trucks.forEach(t => { if (!t.mine) r.own(t.k, true); }); } this.lostAt = 0; UI.cover(null); if (this.net.isHost) this.net.tell({ t: 'wait', names: null }); this.recount(); },
+  quit() { const linked = this.linked; if (this.net.isHost && linked) return this.home(); if (linked && this.net.isHost) this.net.tell({ t: 'home' }); else if (linked) this.net.leave(); this.drop(); UI.go('title'); },
+  home() { this.asked = null; this.drop(); UI.go('title'); if (this.net.isHost && this.net.state !== 'off') this.net.host(this.me); if (this.linked && this.net.isHost) this.net.tell({ t: 'home' }); },
+  drop(quiet) { if (this.race_) { this.race_.track.free(Eng); this.race_ = null; } this.live = false; this.paused = null; this.lostAt = 0; this.gap = null; this.hold = 0; Snd.engines([], false); UI.cover(null); if (!quiet) Snd.music('menu'); },
+
+  // ---- After the flag.
+  finish() {
+    const r = this.race_; if (this.settled === r.cfg.seed) return; this.settled = r.cfg.seed; if (!this.boss) return;
+    const cfg = r.cfg, cup = cupOf(cfg.track), order = r.order.map(k => r.trucks[k]), teams = r.teams(), people = order.filter(t => t.human);
+    const place = teams && teams.find(q => q.members.some(t => t.human)) ? teams.findIndex(q => q.members.some(t => t.human)) + 1 : Math.min(...people.map(t => order.indexOf(t) + 1));
+    const camp = { best: {}, tries: {} }; if (cfg.mode === 'campaign') { camp.tries[cfg.track] = (this.save.camp.tries[cfg.track] || 0) + 1; if (place <= 3) camp.best[cfg.track] = place; }
+    const feats = {}; for (const t of people) feats[t.who.key] = { ...(cfg.mode !== 'battle' ? { coins: t.coins } : { wrecks: t.score || 0 }), hits: t.hits || 0, ...(teams && teams[0].members.includes(t) ? { team: 1 } : {}) };
+    const awards = {}; for (const t of people) { const i = order.indexOf(t), k = cup.prize * (cfg.mode === 'campaign' ? 1 : .7), tp = teams ? teams.findIndex(q => q.members.includes(t)) : -1; const prize = Math.round((teams ? [115, 80, 55][tp] : PRIZE[i]) * k), found = t.coins, bonus = (t.score || 0) * 6 + (t.stats.chip === 'greedy' ? Math.round((prize + found) * .25) : 0); awards[t.who.key] = { found, prize, bonus, xp: Math.round((teams ? [60, 48, 36][tp] : PRIZE_XP[i]) * (cfg.mode === 'campaign' ? cup.prize : cup.prize * .7)) }; }
+    const res = { cfg: { mode: cfg.mode, track: cfg.track, laps: cfg.laps, skill: cfg.skill, teams: !!cfg.teams, rivals: cfg.rivals, fair: cfg.fair }, seed: cfg.seed, camp, place, awards, feats, order: order.map(t => ({ key: t.who.key, name: t.name, truck: t.kind, paint: t.own.paint, color: t.who.color, time: t.done, wrecks: t.score || 0, human: t.human })), teams: teams && teams.map(q => ({ name: TEAMS[q.team].name, color: TEAMS[q.team].color, points: q.points, members: q.members.map(t => t.name), keys: q.members.map(t => t.who.key) })) };
+    this.net.tell({ t: 'results', r: res }); this.settle(res);
+  },
+  settle(res) {
+    const a = res.awards[this.me.id] || { found: 0, prize: 0, bonus: 0, xp: 0 }, before = this.level, opened = new Set([...ALL_TRACKS, ...ARENAS].filter(t => this.isOpen(t))), stars0 = this.totalStars(), cups = CUPS.filter(c => this.cupDone(c.id)).map(c => c.id);
+    this.mergeCamp(res.camp);
+    const total = a.found + a.prize + a.bonus; this.me.coins += total; this.me.earned += total; this.me.xp += a.xp;
+    const did = (res.feats || {})[this.me.id] || {}, F = this.me.feats || (this.me.feats = {}); for (const k in did) F[k] = Math.max(F[k] || 0, did[k]);
+    if (this.boss) for (const k in res.awards) if (this.save.people[k]) { const p = this.save.people[k], w = res.awards[k], s = w.found + w.prize + w.bonus; p.coins += s; p.earned += s; p.xp += w.xp; }
+    const after = this.level, un = []; if (after > before) { for (const t of PLAYER_TRUCKS) if (!TRUCKS[t].need && TRUCKS[t].level > before && TRUCKS[t].level <= after) un.push('truck:' + t); for (const g in GEAR) if (GEAR[g].level > before && GEAR[g].level <= after) un.push('gear:' + g); }
+    for (const t of [...ALL_TRACKS, ...ARENAS]) if (!opened.has(t) && this.isOpen(t)) un.push((ARENAS.includes(t) ? 'arena:' : 'track:') + t);
+    for (const c in CHIPS) if (CHIPS[c].stars > stars0 && CHIPS[c].stars <= this.totalStars()) un.push('chip:' + c);
+    un.unshift(...this.prizes().map(t => 'prize:' + t));
+    const newCup = CUPS.find(c => this.cupDone(c.id) && !cups.includes(c.id)); this.changed();
+    const me = q => q.key === this.me.id;
+    UI.go('results', { mode: res.cfg.mode, track: res.cfg.track, order: res.order.map(q => ({ ...q, me: me(q) })), teams: res.teams && res.teams.map(q => ({ ...q, me: q.keys.includes(this.me.id) })), coins: { found: a.found, prize: a.prize, bonus: a.bonus }, xp: a.xp, level: [before, after], unlocked: un, stars: res.cfg.mode === 'campaign' ? this.stars(res.cfg.track) : 0, won: res.place <= 3 ? 4 - res.place : 0, cup: newCup ? newCup.id : null, ending: newCup && newCup.id === 'melt', host: this.boss, cfg: res.cfg });
+    const prize = un.find(u => u.startsWith('prize:')); // the announcer has room for three things: the biggest first
+    if (newCup) Snd.tell('cup', newCup.id); if (newCup && newCup.id === 'melt') Snd.tell('end'); if (prize) Snd.tell('prize', prize.slice(6)); if (after > before) Snd.tell('level'); else if (un.length && !prize) Snd.tell('unlock');
+    this.live = false; Snd.engines([], false);
+  },
+
+  // ---- Every frame.
+  frame(now) {
+    requestAnimationFrame(t => this.frame(t));
+    const dt = Math.min(.1, (now - (this.was || now)) / 1000); this.was = now; if (dt <= 0) return; Eng.resize(); this.pacing(dt);
+    const r = this.race_;
+    if (r && this.live) this.racing(r, dt); else if (r && !r.over) { /* loading */ } else if (this.stage) this.showroom(dt); else this.attract(dt);
+  },
+  racing(r, dt) {
+    const lost = this.lostAt || (this.net.peers.some(p => p.up && !p.away && performance.now() - p.heard > 3000) ? (this.quietly = this.quietly || performance.now()) : (this.quietly = 0));
+    if (lost && !r.over) { const names = this.gap || this.net.peers.filter(p => !p.away && (!p.up || performance.now() - p.heard > 3000)).map(p => p.name); this.covered = true; UI.cover('lost', { names, secs: Math.floor((performance.now() - lost) / 1000), host: this.net.isHost }); if (this.net.isHost && !this.toldWait) { this.toldWait = true; this.net.tell({ t: 'wait', names }); } }
+    else if (this.covered) { this.covered = false; UI.cover(this.paused ? 'pause' : null, this.paused); if (this.toldWait) { this.toldWait = false; this.net.tell({ t: 'wait', names: null }); } this.recount(); }
+    let go = !this.paused && !lost;
+    if (go && this.hold > 0) { const a = Math.ceil(this.hold); this.hold -= dt * 1.4; const b = Math.ceil(this.hold); if (a !== b || a === 3 && !this.saidHold) { this.saidHold = true; UI.count(Math.max(0, b === a ? a : b)); Snd.play(b > 0 ? 'count' : 'go'); Snd.say(['go', 'one', 'two', 'three'][b === a ? a : b] || 'go', 2); } if (this.hold > 0) go = false; else this.saidHold = false; }
+    const input = UI.input;
+    if (go) {
+      const left = Math.min(dt, .1), n = Math.max(1, Math.ceil(left / (1 / 60) - .2)); for (let i = 0; i < n; i++) { r.update(left / n, input); if (!i) this.spend(input); }
+      if (r.time < 0) { const c = Math.ceil(-r.time); if (c < this.counted && c <= 3) { this.counted = c; UI.count(c); Snd.play('count'); Snd.say(['go', 'one', 'two', 'three'][c], 2); } } else if (this.counted > 0) { this.counted = 0; UI.count(0); Snd.play('go'); Snd.say('go', 2); }
+      if (this.linked) this.exchange(r, dt);
+    } else r.outbox.length && this.exchange(r, dt);
+    if (!this.linked) r.outbox.length = 0;
+    const h = this.view.hud(); this.view.frame(go ? dt : 1e-5, this.me.help); if (h) UI.hud(h);
+    if (r.over && !this.closing) { this.closing = true; setTimeout(() => { this.closing = false; if (this.race_ === r) this.finish(); }, 900); }
+  },
+  spend(i) { for (const [k, on] of [['fire0', i.fire[0]], ['fire1', i.fire[1]], ['special', i.special], ['crate', i.crate]]) if (on) UI.taken(k); },
+
+  // Send what happened, and twenty times a second where my trucks are.
+  exchange(r, dt) {
+    if (r.outbox.length) { this.net.tell({ t: 'ev', list: r.outbox.splice(0) }); }
+    this.tickNet = (this.tickNet || 0) + dt; if (this.tickNet < .05) return; this.tickNet = 0;
+    const T = Math.round(r.time * 1000);
+    for (const p of this.net.peers) this.net.wave(p, { T, s: this.net.isHost ? r.trucks.filter(t => t.who.key !== p.pid || t.mine).map(packTruck) : r.trucks.filter(t => t.mine).map(packTruck), ...(this.net.isHost ? { c: r.trucks.map(t => [t.coins, t.place, t.score || 0]) } : {}) });
+  },
+  waved(p, u) {
+    const r = this.race_; if (!r || !u || !u.s || !this.live) return; const lag = p.rtt / 2000;
+    if (!this.net.isHost) {
+      // The host's clock, judged by the reports that came quickest: one that was held up says nothing about the time.
+      const now = performance.now() / 1000, o = u.T / 1000 - now, c = this.clockIs; if (!c || c.race !== r || o > c.best || c.off > 12) this.clockIs = { race: r, best: o, at: now, off: 0 }; else { c.best -= (now - c.at) * .01; c.at = now; c.off = o < c.best - .5 ? c.off + 1 : 0; }
+      const want = now + this.clockIs.best + lag, off = want - r.time; if (Math.abs(off) > .5) r.time = want; else r.time += off * .06; u.c && u.c.forEach(([c, pl, n], k) => { const t = r.trucks[k]; t.coins = c; t.place = pl; t.score = n; });
+    }
+    for (const a of u.s) { const t = r.trucks[a[0]]; if (t && !t.mine) unpackTruck(t, a, clamp(r.time - u.T / 1000, 0, .3)); }
+  },
+
+  // How sharply to draw, 0 (best) to 4. A tablet starts at 1; what it ended up needing is remembered, and one step better is tried next time.
+  grade: -1,
+  sharpness(n, learned) {
+    if (n < 0) { let was = null; try { was = localStorage.getItem('rumble-sharp'); } catch (e) {} n = was === null ? (window.AndroidLink ? 1 : 0) : Math.max(window.AndroidLink ? 1 : 0, +was - 1); }
+    this.grade = n; this.slow = 0; this.fps = 1 / 60; Eng.scale = [1, .85, .75, .62, .5][n]; const shadow = n < 2 ? 2048 : 1024; if (Eng.shadowSize !== shadow) Eng.setShadow(shadow); if (learned) try { localStorage.setItem('rumble-sharp', n); } catch (e) {}
+  },
+  // Keep it smooth: if frames take too long for a while, draw a little less sharply.
+  pacing(dt) {
+    if (this.grade < 0) this.sharpness(-1); if (document.hidden) return; dt = Math.min(dt, .05); this.fps = (this.fps || 1 / 60) + (dt - (this.fps || 1 / 60)) * .02; this.slow = this.fps > 1 / 52 ? (this.slow || 0) + dt : 0;
+    if (this.slow > (this.fps > 1 / 40 ? 1 : 2.5) && this.grade < 4) this.sharpness(this.grade + 1, true);
+  },
+
+  // ---- Behind the menus: a race nobody is in.
+  attract(dt) {
+    if (!this.demo) { const id = pick(ALL_TRACKS.filter(t => this.isOpen(t))) || 'ranch', cfg = { mode: 'vs', track: id, laps: 99, seed: Math.floor(Math.random() * 1e6), skill: 'medium' }; const track = Tracks.build(id); track.dress(Eng); const r = new Race({ ...cfg, ...makeField(cfg, []) }, track, -1, true); r.time = -.5; this.demo = r; this.demoView = this.demoView || new View(Eng, { play() {}, engines() {} }); this.demoView.open(r); }
+    const r = this.demo; r.update(Math.min(dt, .033), null); r.outbox.length = 0; this.demoView.frame(dt, { camera: 'chase' });
+  },
+  endDemo() { if (this.demo) { this.demo.track.free(Eng); this.demo = null; } },
+
+  // The garage: one truck on the lift. { truck, focus, x: where across the screen }
+  garage(o) { if (o && !this.stage) this.turn = -2.2; this.stage = o; if (o) this.endDemo(); },
+  spin(dx) { this.turn += dx * .01; this.spun = 2; },
+  showroom(dt) {
+    const s = this.stage, own = this.me.trucks[s.truck] || newTruck([null, null]); this.clockG = (this.clockG || 0) + dt; this.spun = Math.max(0, (this.spun || 0) - dt); if (!this.spun) { const aim = { front: -.9, roof: -2.2, sides: -1.57, back: 2.4 }[s.focus]; if (aim !== undefined) this.turn = turnTo(this.turn, aim, ease(4, dt)); else this.turn += dt * .35; }
+    if (!this.room) { const b = new Shape(); this.buildRoom(b); this.room = Eng.mesh(b); }
+    const a = Eng.canvas.width / Eng.canvas.height, w = 9.5 * a / 1.6, sx = (.5 - (s.x === undefined ? .5 : s.x)) * w * 1.05; Eng.time = this.clockG;
+    Eng.begin({ eye: [sx, -12.5, 6.4], at: [sx, 0, 1.55], fov: .62, near: 1, far: 80, shadowSize: 26, shadowAt: [0, 0, 1] }, { sun: [-.45, -.6, .9], sunColor: [1.55, 1.38, 1.15], sky: [.55, .5, .55], ground: [.34, .24, .2], fog: [.16, .1, .12], fogNear: 40, fogFar: 90, shadow: .7 });
+    Eng.draw(this.room, M4.id()); Trucks.thing('lift', 0, 0, 0, this.turn, 1, this.clockG);
+    Trucks.draw({ truck: s.truck, paint: own.paint, x: 0, y: 0, z: .35, h: this.turn, pitch: 0, roll: 0, steer: Math.sin(this.clockG * .8) * .25, spin: 0, susp: [0, 0, 0, 0], scale: 1, squash: 1 + Math.sin(this.clockG * 3) * .006, gear: own.gear, plus: own.gear.map(g => (g && this.me.gear[g]) || 0), fire: [99, 99], aim: 0, fx: {}, hurt: 0, tint: this.me.trucks[s.truck] ? null : [.08, .07, .1, .55], t: this.clockG });
+    Eng.end();
+  },
+  buildRoom(b) {
+    b.box(0, 0, -.3, 60, 60, .6, '#5a4a4c'); for (let i = -7; i <= 7; i++) for (let j = -4; j <= 7; j++) if ((i + j) % 2) b.box(i * 2.4, j * 2.4, .005, 2.4, 2.4, .02, '#655458');
+    b.box(0, 11, 5, 60, .6, 12, '#7a4a38'); for (let i = -10; i < 10; i++) b.box(i * 2.6, 10.65, 5, .16, .2, 12, '#5f3828'); b.box(0, 10.6, .8, 60, .4, 1.6, '#3b2d38'); b.box(0, 10.5, 1.7, 60, .5, .2, '#e0a53a');
+    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { const x = s * (7 + (i % 2) * 1.7), z = .45 + Math.floor(i / 2) * .8; b.at([x, 8.4, z], [0, 0, 0], () => { b.lathe([[1, -.35], [1.1, -.1], [1.1, .1], [1, .35]], 14, i % 2 ? '#c94034' : '#e8e2d6'); }); }
+    b.box(-4.6, 9.6, 1.1, 2.6, 1.2, 2.2, '#c8362c', { bevel: .1, gloss: .5 }); for (let i = 0; i < 4; i++) { b.box(-4.6, 8.98, .45 + i * .5, 2.3, .06, .4, '#e04a3c', { gloss: .5 }); b.box(-4.6, 8.92, .45 + i * .5, .7, .06, .08, '#e8e2d6', { gloss: .8 }); }
+    b.box(4.4, 9.7, 1, 4, 1.2, .2, '#8a5a34'); for (const x of [2.7, 6.1]) b.box(x, 9.7, .5, .25, 1, 1, '#6a4226'); for (let i = 0; i < 5; i++) b.cyl(3 + i * .7, 9.7, 1.1, .16, .5 + (i % 3) * .15, ['#2a6fe0', '#f9c81e', '#3fae3a', '#e2342b', '#8b3fd1'][i], { sides: 8 });
+    for (const x of [-7, 0, 7]) { b.box(x, 10.3, 7, 4, .2, 2.2, '#ffe3a0', { glow: 1 }); b.box(x, 10.35, 7, 4.4, .16, 2.6, '#4a3038'); }
+    for (let i = -8; i <= 8; i++) b.box(i * 1.1, 10.55, 9, .55, .1, .55, i % 2 ? '#e8e2d6' : '#2a2228');
+  },
+  // Where a mount is on the screen, for labels.
+  mountAt(focus) { const p = Trucks.mount(this.stage.truck, focus) || [0, 0, 2], c = Math.cos(this.turn), s = Math.sin(this.turn); return Eng.toScreen([p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2] + .35]); },
+  sfx(n) { Snd.wake(); Snd.play(n); },
+};

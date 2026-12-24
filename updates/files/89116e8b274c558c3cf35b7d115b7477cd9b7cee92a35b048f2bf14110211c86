@@ -1,0 +1,133 @@
+// Builds simple 3D shapes in code. World: x east, y north, z up, metres. A truck faces +x, with +y on its left.
+//
+//   const b = new Shape();
+//   b.box(0, 0, 1, 4, 2, 1, '#e03020', { bevel: .15 });
+//   b.at([2, 0, 0], [0, 0, .5], () => b.cyl(...));      // move, turn (radians about x, y, z), draw inside
+//   const mesh = engine.mesh(b);
+//
+// Material options, on every shape: gloss 0..1 (shine), glow 0..1 (lights itself), paint: true (takes the
+// truck's paint colour; the colour given then only shades it, so use white or grey), smooth: true (round shading).
+class Shape {
+  constructor() { this.v = []; this.i = []; this.m = M4.id(); }
+
+  get tris() { return this.i.length / 3; }
+
+  at(pos, turn, fn, scale) {
+    const old = this.m;
+    let m = M4.mul(old, M4.move(...pos));
+    if (turn) m = M4.chain(m, M4.rotZ(turn[2]), M4.rotY(turn[1]), M4.rotX(turn[0]));
+    if (scale) m = M4.mul(m, M4.scale(...(Array.isArray(scale) ? scale : [scale])));
+    this.m = m; fn(); this.m = old;
+    return this;
+  }
+  // The same thing on both sides: fn(side) with side 1 (left, +y) then -1.
+  both(fn) { fn(1); fn(-1); return this; }
+
+  // One flat face from 3 or more points, anticlockwise seen from outside. normals: one per point, for round shading.
+  face(pts, color, o = {}, normals) {
+    const c = rgb(color), p = pts.map(q => { const r = M4.apply(this.m, q); return [r[0], r[1], r[2]]; });
+    let n = null;
+    if (!normals) {
+      n = [0, 0, 0]; // Newell's method: fine for any flat shape
+      for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]); }
+      n = V3.norm(n);
+    }
+    // A mirrored transform would turn faces inside out.
+    const m = this.m, flip = V3.dot(V3.cross([m[0], m[1], m[2]], [m[4], m[5], m[6]]), [m[8], m[9], m[10]]) < 0;
+    if (flip && !normals) n = V3.mul(n, -1);
+    const s = this.v.length;
+    p.forEach((q, k) => {
+      let w = n;
+      if (normals) { const a = normals[k]; w = V3.norm([m[0] * a[0] + m[4] * a[1] + m[8] * a[2], m[1] * a[0] + m[5] * a[1] + m[9] * a[2], m[2] * a[0] + m[6] * a[1] + m[10] * a[2]]); }
+      this.v.push({ p: q, n: w, c, gloss: o.gloss || 0, glow: o.glow || 0, paint: o.paint ? 1 : 0 });
+    });
+    for (let k = 2; k < p.length; k++) flip ? this.i.push(s, s + k, s + k - 1) : this.i.push(s, s + k - 1, s + k);
+    return this;
+  }
+
+  // A box by its centre and size. bevel: cut edges; top: [sx, sy] scale of the top face; shift: [dx, dy] of the top face.
+  box(x, y, z, sx, sy, sz, color, o = {}) {
+    const b = Math.min(o.bevel || 0, sx / 2.01, sy / 2.01, sz / 2.01), [tx, ty] = o.top || [1, 1], [dx, dy] = o.shift || [0, 0];
+    const P = (u, v, w) => { const t = w / sz + .5, kx = lerp(1, tx, t), ky = lerp(1, ty, t); return [x + u * kx + dx * t, y + v * ky + dy * t, z + w]; };
+    const X = sx / 2, Y = sy / 2, Z = sz / 2, f = (...q) => this.face(q.map(a => P(...a)), color, o);
+    const A = X - b, B = Y - b, C = Z - b;
+    f([X, -B, -C], [X, B, -C], [X, B, C], [X, -B, C]); f([-X, B, -C], [-X, -B, -C], [-X, -B, C], [-X, B, C]);
+    f([A, Y, -C], [-A, Y, -C], [-A, Y, C], [A, Y, C]); f([-A, -Y, -C], [A, -Y, -C], [A, -Y, C], [-A, -Y, C]);
+    f([-A, -B, Z], [A, -B, Z], [A, B, Z], [-A, B, Z]); f([-A, B, -Z], [A, B, -Z], [A, -B, -Z], [-A, -B, -Z]);
+    if (!b) return this;
+    for (const s of [1, -1]) for (const t of [1, -1]) {
+      const g = (...q) => f(...(s * t > 0 ? q : q.reverse()));
+      g([s * X, t * B, -C], [s * A, t * Y, -C], [s * A, t * Y, C], [s * X, t * B, C]);
+      g([s * A, B, t * Z], [s * A, -B, t * Z], [s * X, -B, t * C], [s * X, B, t * C]);
+      g([-A, s * B, t * Z], [A, s * B, t * Z], [A, s * Y, t * C], [-A, s * Y, t * C]);
+      for (const w of [1, -1]) { const q = [[s * X, t * B, w * C], [s * A, t * Y, w * C], [s * A, t * B, w * Z]]; f(...(s * t * w > 0 ? q : q.reverse())); }
+    }
+    return this;
+  }
+
+  // A tube of rings along local z: rings [[radius, z], ...] from bottom to top. Closed at the ends unless o.open.
+  lathe(rings, sides, color, o = {}) {
+    const pt = (r, z, k) => [Math.cos(k * TAU / sides) * r, Math.sin(k * TAU / sides) * r, z];
+    for (let j = 0; j + 1 < rings.length; j++) {
+      const [r0, z0] = rings[j], [r1, z1] = rings[j + 1], c = Array.isArray(color) && Array.isArray(color[0]) || Array.isArray(color) && typeof color[0] === 'string' ? color[j % color.length] : color;
+      const slope = Math.atan2(r0 - r1, z1 - z0), nz = Math.sin(slope), nr = Math.cos(slope);
+      for (let k = 0; k < sides; k++) {
+        const N = q => [Math.cos(q * TAU / sides) * nr, Math.sin(q * TAU / sides) * nr, nz], q = [], n = [];
+        q.push(pt(r0, z0, k)); n.push(N(k));
+        if (r0 > 1e-4) { q.push(pt(r0, z0, k + 1)); n.push(N(k + 1)); }
+        if (r1 > 1e-4) { q.push(pt(r1, z1, k + 1)); n.push(N(k + 1)); }
+        if (r1 > 1e-4 || r0 > 1e-4) { q.push(pt(r1, z1, k)); n.push(N(k)); }
+        this.face(q, c, o, o.smooth ? n : null);
+      }
+    }
+    if (!o.open) {
+      const [r0, z0] = rings[0], [r1, z1] = rings[rings.length - 1], first = Array.isArray(color) && typeof color[0] !== 'number' ? color[0] : color, last = Array.isArray(color) && typeof color[0] !== 'number' ? color[(rings.length - 2) % color.length] : color;
+      if (r0 > 1e-4) this.face(Array.from({ length: sides }, (_, k) => pt(r0, z0, -k)), first, o);
+      if (r1 > 1e-4) this.face(Array.from({ length: sides }, (_, k) => pt(r1, z1, k)), last, o);
+    }
+    return this;
+  }
+  // Upright cylinder or cone by its base centre.
+  cyl(x, y, z, r, h, color, o = {}) { return this.at([x, y, z], o.turn, () => this.lathe([[r, 0], [o.r2 === undefined ? r : o.r2, h]], o.sides || 12, color, o)); }
+  // Lying across the truck (along y), centred: axles, wheels, barrels.
+  roll(x, y, z, r, w, color, o = {}) { return this.at([x, y + w / 2, z], [Math.PI / 2, 0, 0], () => this.lathe([[r, 0], [o.r2 === undefined ? r : o.r2, w]], o.sides || 12, color, o)); }
+  ball(x, y, z, r, color, o = {}) {
+    const n = o.rings || 6, rings = Array.from({ length: n + 1 }, (_, k) => { const a = -Math.PI / 2 + k * Math.PI / n; return [Math.max(0, Math.cos(a) * r), Math.sin(a) * r]; });
+    rings[0][0] = rings[n][0] = 0;
+    return this.at([x, y, z], o.turn, () => this.lathe(rings, o.sides || 10, color, { smooth: true, ...o, open: true }), o.scale);
+  }
+  // A flat outline pushed out sideways: outline [[x, z], ...] anticlockwise seen from the right (-y) side, thickness w about y.
+  slab(outline, y, w, color, o = {}) {
+    const a = y - w / 2, b = y + w / 2, n = outline.length, tri = Shape.cut(outline);
+    for (const t of tri) { this.face(t.map(k => [outline[k][0], a, outline[k][1]]), color, o); this.face([...t].reverse().map(k => [outline[k][0], b, outline[k][1]]), color, o); }
+    for (let k = 0; k < n; k++) { const p = outline[k], q = outline[(k + 1) % n]; this.face([[p[0], b, p[1]], [q[0], b, q[1]], [q[0], a, q[1]], [p[0], a, p[1]]].reverse(), color, o); }
+    return this;
+  }
+  // Ear clipping, for outlines with dents.
+  static cut(o) {
+    const idx = o.map((_, i) => i), out = [], cr = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    let guard = 0;
+    while (idx.length > 3 && guard++ < 1000) for (let k = 0; k < idx.length; k++) {
+      const [i, j, l] = [idx[(k + idx.length - 1) % idx.length], idx[k], idx[(k + 1) % idx.length]], [a, b, c] = [o[i], o[j], o[l]];
+      if (cr(a, b, c) <= 0 || idx.some(q => q !== i && q !== j && q !== l && cr(a, b, o[q]) >= 0 && cr(b, c, o[q]) >= 0 && cr(c, a, o[q]) >= 0)) continue;
+      out.push([i, j, l]); idx.splice(k, 1); break;
+    }
+    out.push(idx); return out;
+  }
+  // Put another finished shape in here.
+  add(other, pos = [0, 0, 0], turn = null, scale = null) {
+    return this.at(pos, turn, () => { for (let k = 0; k < other.i.length; k += 3) { const t = [0, 1, 2].map(j => other.v[other.i[k + j]]); this.face(t.map(q => q.p), t[0].c, t[0], t.map(q => q.n)); } }, scale);
+  }
+
+  // Packed for the GPU, 24 bytes a corner: position, normal, colour, material (gloss, glow, paint).
+  pack() {
+    const n = this.v.length, buf = new ArrayBuffer(n * 24), f = new Float32Array(buf), s = new Int8Array(buf), u = new Uint8Array(buf);
+    let r = 0, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    this.v.forEach((q, k) => {
+      f.set(q.p, k * 6); s.set(q.n.map(a => Math.round(a * 127)), k * 24 + 12); u.set(q.c.map(a => Math.round(clamp(a, 0, 1) * 255)), k * 24 + 16); u[k * 24 + 19] = 255;
+      u.set([q.gloss, q.glow, q.paint].map(a => Math.round(a * 255)), k * 24 + 20);
+      r = Math.max(r, Math.hypot(...q.p)); for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], q.p[a]); hi[a] = Math.max(hi[a], q.p[a]); }
+    });
+    return { verts: buf, index: n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), radius: r, lo, hi };
+  }
+}

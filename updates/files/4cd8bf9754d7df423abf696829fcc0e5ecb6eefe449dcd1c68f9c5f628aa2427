@@ -1,0 +1,682 @@
+// The 12 race tracks and 3 arenas: layouts first, then the machine that turns a layout into ground, walls and hazards.
+// Numbers only, so it also runs in Node. Drawing is in world.js. The interface is in CONTRACTS.md.
+//
+// A race is a polygon of corners [x, y, radius, { h: half width, v: rough beside the road, z: height, b: banking }].
+// A place along it is a number p: 3 is the tip of corner 3, 3.5 is halfway from there to corner 4.
+// Sideways places (lat) are metres to the left of the centre line.
+
+const SURF = Object.fromEntries(['road', 'off', 'mud', 'ice', 'water', 'lava', 'boost', 'snow'].map(k => [k, k]));
+const SURF_LIST = Object.keys(SURF);
+
+const Layouts = {
+  // ---------------------------------------------------------------- DUST BOWL CUP
+  // The one where you jump over the parked cars. Giant milk bottles to bowl over; a cow who takes her time.
+  ranch: { half: 9.5, verge: 4, start: .25,
+    pts: [[0, 0, 34], [270, 0, 36], [270, 116, 34], [196, 116, 30], [158, 62, 36], [100, 62, 36], [62, 116, 30], [-12, 116, 32]],
+    feats: [['kick', .55, { h: 2.2, up: 9, gap: 17, rows: 2, over: 'cars', land: 1.1, down: 13, boost: 1, hoop: 1 }], ['kick', 7.52, { h: 1.5, up: 9, gap: 14, land: .7, down: 11, hoop: 1 }], ['hill', 2.5, { h: 1.2, l: 30 }]],
+    patches: [['mud', 5.5, { lat: 6, l: 12, w: 6 }]],
+    coins: [[.35, .45, 3, 3], [1.3, 1.7, -4, -4], [2.35, 2.65, 4, 4], [3.4, 3.7, 0, 0], [5.3, 5.7, -4, -4]],
+    bangs: [[1.75, -1, 9, .2], [6.2, 1, 10, .6]],
+    cells: [[1.1, 4], [3.1, 0], [5.0, -3], [6.5, 3]], crates: [.92, 3.95, 7.0],
+    toys: [['pin', 4.5, { rows: 4 }], ['bale', 6.52, { n: 5 }]],
+    movers: [['cow', 1.5, { every: 24, phase: .1 }], ['cow', 5.55, { every: 26, phase: .6, way: -1 }]] },
+  // The one where you leap the canyon. Then snake between the cacti, or dash straight through them.
+  cactus: { half: 8.5, verge: 3.5, start: .24,
+    pts: [[0, 0, 26], [226, 0, 26], [262, 44, 22], [228, 84, 20], [256, 126, 22], [212, 160, 20], [172, 122, 18], [132, 160, 18], [92, 122, 18], [50, 160, 20], [-10, 140, 26], [-16, 60, 32]],
+    feats: [['canyon', .57, { h: 2.4, up: 9, gap: 15, deep: 4.6, hoop: 1, boost: 1 }], ['kick', 3.5, { h: 1.5, up: 8, gap: 12, land: .6, down: 9 }], ['kick', 10.52, { h: 1.7, up: 9, gap: 14, land: .7, down: 11, hoop: 1 }], ['hill', 5.5, { h: 1.4, l: 24 }]],
+    patches: [['mud', 5.5, { lat: 5, l: 12, w: 6 }], ['mud', 9.5, { lat: -4, l: 13, w: 7 }]],
+    coins: [[.3, .4, 3, 3], [1.2, 1.8, 0, 0], [2.3, 2.7, -4, 4], [4.2, 4.8, 3, -3], [7.4, 7.7, -4, 4], [8.4, 8.8, 4, 0], [11.3, 11.7, 0, 0]],
+    tnt: [[2.15, -5], [6.2, 5], [8.85, -5]], bangs: [[.9, -1, 9, .1], [3.9, 1, 8, .5], [9.5, -1, 10, .8]],
+    cells: [[1.5, -4], [3.05, 4], [5.0, 0], [9.0, 0], [11.9, -4]], crates: [.93, 4.5, 9.98],
+    cuts: [[6, 8, { w: 3, soft: 6, kick: { h: 1.5, up: 7 }, gifts: [['cell', .3]], movers: [['tumble', .82, { every: 5, phase: .2 }]] }]],
+    movers: [['tumble', .42, { every: 7, phase: .1 }], ['tumble', 2.5, { every: 8, phase: .5, way: -1 }], ['tumble', 7.0, { every: 6.5, phase: .3 }], ['tumble', 9.4, { every: 7.5, phase: .75, way: -1 }], ['tumble', 11.5, { every: 7, phase: .9 }]] },
+  // The one with the trampolines: bounce down one side of the road, or rattle over the bumps on the other.
+  washboard: { half: 9.5, verge: 3.5, start: .18,
+    pts: [[0, 0, 25], [330, 0, 26], [330, 56, 26], [166, 56, 25], [166, 116, 26], [0, 116, 28]],
+    feats: [['whoops', .4, { n: 6, gap: 9, h: .8 }], ['kick', .7, { h: 2.5, up: 9, gap: 16, over: 'bus', land: 1.4, down: 13, hoop: 1 }], ['whoops', 2.5, { n: 9, gap: 9, h: .72, w: 8.5, lat: -5.2 }], ['table', 4.5, { h: 3, up: 9, flat: 17, down: 14, hoop: 1, boost: 1 }], ['whoops', 5.5, { n: 4, gap: 8.5, h: .6 }]],
+    patches: [['mud', 1.5, { lat: 6, l: 14, w: 5 }]],
+    coins: [[.27, .32, 0, 0], [1.2, 1.8, -3, -3], [3.3, 3.7, 0, 0], [5.1, 5.25, 3, 3]],
+    tnt: [[1.1, -5], [3.2, 5], [5.25, -5]], bangs: [[.35, 1, 8, .3], [2.95, -1, 9, .7], [4.8, 1, 10, .1]],
+    cells: [[.55, 5], [.9, -4], [3.0, 3], [4.08, 0], [5.8, 0]], crates: [.93, 2.02, 3.97, 5.12],
+    toys: [['bale', 1.5, { n: 4, lat: -6 }]],
+    movers: [['tramp', 2.24, { lat: 4.6 }], ['tramp', 2.41, { lat: 4.6 }], ['tramp', 2.58, { lat: 4.6 }], ['tramp', 2.75, { lat: 4.6 }], ['tumble', 3.5, { every: 9, phase: .4 }]] },
+  // The one where you fly over the other road. Look down!
+  boulder: { half: 8.5, verge: 3, start: .27,
+    pts: [[-24, 0, 28, { z: 3 }], [244, 0, 28, { z: 3 }], [292, 58, 30, { z: 4 }], [244, 118, 28, { z: 5 }], [130, 118, 28, { z: 4 }], [130, -104, 28, { z: 2 }], [40, -104, 30, { z: 5 }], [-44, -62, 30, { z: 5 }]],
+    dips: [[.575, -2.4], [4.532, -2.4]],
+    feats: [['kick', 4.454, { h: 2.7, up: 10, gap: 36, land: 1.5, down: 14, hoop: 1, boost: 1, plain: 1 }], ['table', 3.5, { h: 2, up: 9, flat: 10, down: 11 }], ['kick', 5.56, { h: 1.8, up: 9, gap: 14, rows: 1, over: 'logs', land: .9, down: 11 }]],
+    patches: [['mud', 7.45, { lat: 4, l: 12, w: 6 }], ['mud', 2.5, { lat: 5, l: 11, w: 5 }]],
+    coins: [[.36, .5, -3, 3], [1.3, 1.7, 3, 3], [2.3, 2.7, -4, -4], [6.3, 6.7, 0, 0], [7.3, 7.6, -3, -3]],
+    tnt: [[1.3, -5], [2.9, -5], [7.2, 5]], bangs: [[2.3, 1, 9, .4], [5.3, -1, 8, .9]],
+    cells: [[.85, 3], [2.0, 3], [3.15, -3], [5.1, 0], [6.9, 0]], crates: [.93, 3.1, 5.95],
+    movers: [['boulder', .72, { every: 7, phase: 0 }], ['boulder', 1.5, { every: 6.5, phase: .5, way: -1 }], ['boulder', 3.86, { every: 8, phase: .25 }], ['boulder', 4.82, { every: 7.5, phase: .7, way: -1 }], ['boulder', 6.6, { every: 7, phase: .4 }]] },
+  // ---------------------------------------------------------------- FROSTBITE CUP
+  // The one with the half-pipe: swoop up the walls for the coins.
+  snowball: { half: 10, verge: 4, start: .28,
+    pts: [[0, 0, 46], [172, -18, 120], [352, 6, 48], [346, 130, 48], [214, 94, 70], [60, 152, 46], [-20, 98, 46]],
+    feats: [['kick', 1.5, { h: 2.9, up: 10, gap: 20, land: 1.6, down: 15, hoop: 1, boost: 1 }], ['pipe', 4.48, { l: 96, h: 4.6 }], ['kick', .8, { h: 1.6, up: 9, gap: 14, land: .8, down: 11, w: 8.4, lat: 4.6, hoop: 1 }], ['table', 3.45, { h: 1.9, up: 9, flat: 10, down: 12 }]],
+    patches: [['icezone', 1.95, { to: 2.22, a: -9, b: 9 }], ['icezone', 2.86, { to: 3.12, a: -9, b: 3 }], ['icezone', 5.9, { to: 6.12, a: -4, b: 9 }]],
+    coins: [[.42, .65, -4, -4], [2.35, 2.65, 0, 0], [4.24, 4.44, 9.5, 9.5], [4.5, 4.7, -9.5, -9.5], [5.3, 5.7, 0, -3]],
+    tnt: [[.7, -5], [2.75, -5], [5.2, -5], [6.3, -5]], bangs: [[1.2, 1, 9, .3], [3.8, -1, 8, .6], [5.5, -1, 10, 0]],
+    cells: [[1.1, -4], [2.1, 5], [3.05, 0], [5.05, -5], [6.5, 0]], crates: [1.2, 2.95, 4.98, 6.7],
+    toys: [['snowman', 5.55, { n: 6 }], ['snowman', 2.5, { n: 4, lat: -5 }]],
+    movers: [['tumble', 2.6, { every: 7, phase: .2, snow: 1 }], ['tumble', 6.35, { every: 8, phase: .6, snow: 1, way: -1 }]] },
+  // The one with the giant ice slide, where penguins race you down on their bellies.
+  penguin: { half: 8.5, verge: 3.5, start: .3,
+    pts: [[-16, 0, 26, { z: 0 }], [196, 0, 24, { z: 0 }], [196, 62, 21, { z: 1.5 }], [124, 62, 21, { z: 3 }], [124, 120, 22, { z: 5 }], [220, 134, 20, { z: 8 }], [214, 184, 20, { z: 10 }], [-46, 184, 30, { z: 0 }], [-46, 96, 28, { z: 0 }]],
+    feats: [['kick', .66, { h: 2.2, up: 9, gap: 15, land: 1, down: 12, over: 'creek', hoop: 1 }], ['slide', 6.12, { to: 6.6, drop: 0 }], ['kick', 6.64, { h: 3, up: 10, gap: 24, land: 1.6, down: 14, hoop: 1 }], ['kick', 8.45, { h: 1.6, up: 9, gap: 13, land: .8, down: 10, w: 7.5, lat: -4, hoop: 1 }]],
+    patches: [['icezone', 1.9, { to: 2.2, a: -9, b: 9 }], ['ice', 4.55, { lat: -4, l: 20, w: 9 }], ['icezone', 6.12, { to: 6.6, a: -9, b: 9 }]],
+    coins: [[.4, .52, 0, 0], [1.3, 1.7, 4, 4], [4.3, 4.7, 4, 4], [6.2, 6.5, 3, -3], [7.3, 7.7, 0, 0]],
+    tnt: [[1.4, -5], [3.3, 5], [4.9, -5], [7.25, -5]], bangs: [[2.4, 1, 9, .5], [5.5, -1, 8, .2], [8.1, 1, 10, .8]],
+    cells: [[1.1, 0], [2.5, 0], [3.5, -4], [5.5, 0], [6.95, 4], [8.75, 4]], crates: [.93, 4.05, 5.95, 7.1],
+    movers: [['sled', 6.08, { to: 6.93, lip: 6.64, lat: 6.4, phase: 0 }], ['sled', 6.08, { to: 6.93, lip: 6.64, lat: -6.4, phase: .125 }], ['penguins', .46, { every: 15, phase: 0, n: 5 }], ['penguins', 2.55, { every: 14, phase: .4, n: 4, way: -1 }], ['penguins', 4.6, { every: 16, phase: .7, n: 5 }], ['penguins', 7.5, { every: 15, phase: .2, n: 6, way: -1 }]] },
+  // The one where the ice breaks up. Every lap there are more holes.
+  lake: { half: 8.5, verge: 3.5, start: .27,
+    pts: [[-56, 0, 30], [132, 0, 38, { h: 10 }], [192, -48, 40, { h: 13, v: 2 }], [294, -30, 42, { h: 13, v: 2 }], [324, 70, 40, { h: 13, v: 2 }], [242, 130, 36, { h: 12, v: 2 }], [162, 86, 30, { h: 9.5 }], [92, 142, 28], [-62, 132, 30], [-86, 60, 34]],
+    feats: [['kick', .58, { h: 2.7, up: 10, gap: 19, land: 1.5, down: 14, over: 'creek', hoop: 1, boost: 1 }], ['kick', 7.5, { h: 2.4, up: 9, gap: 16, land: 1.2, down: 12, rows: 0, hoop: 1 }], ['kick', 6.5, { h: 1.5, up: 8, gap: 11, land: .7, down: 9 }], ['kick', 3.45, { h: 1.6, up: 8, gap: 12, land: .5, down: 9, w: 7, lat: 7.5, hoop: 1 }]],
+    patches: [['icezone', 1.35, { to: 5.62, a: -30, b: 30 }]],
+    coins: [[.36, .46, 3, -3], [1.6, 1.9, 3, 3], [2.3, 2.7, 0, 0], [4.3, 4.7, 0, 0], [8.3, 8.7, 0, 0]],
+    tnt: [[1.6, -5], [2.7, 5], [4.5, 5], [7.2, -5], [9.3, -5]], bangs: [[1.2, 1, 9, .1], [6.1, -1, 8, .4], [8.4, 1, 10, .7]],
+    cells: [[1.1, 0], [2.05, 8], [3.1, 0], [4.02, -7], [5.5, 0], [7.95, 3], [9.4, 3]], crates: [1.15, 3.0, 5.75, 8.05],
+    toys: [['snowman', 8.6, { n: 5 }]],
+    movers: [['hole', 1.75, { lat: -7, r: 3.2, from: 0 }], ['hole', 2.22, { lat: 6.5, r: 3.6, from: 0 }], ['hole', 2.55, { lat: -7, r: 3.6, from: 28 }], ['hole', 2.86, { lat: 3.5, r: 3.3, from: 62 }], ['hole', 3.2, { lat: -4, r: 3.4, from: 34 }], ['hole', 3.72, { lat: -7.5, r: 3.4, from: 0 }], ['hole', 4.0, { lat: 5, r: 3.6, from: 68 }], ['hole', 4.34, { lat: 7.5, r: 3.4, from: 40 }], ['hole', 4.62, { lat: -5.5, r: 3.8, from: 0 }], ['hole', 4.95, { lat: 4, r: 3.4, from: 74 }], ['hole', 5.25, { lat: -6, r: 3.2, from: 46 }],
+      ['penguins', 1.95, { every: 16, phase: .3, n: 4 }], ['penguins', 8.5, { every: 17, phase: .8, n: 4, way: -1 }]] },
+  // The one with the ski jump, with an avalanche right behind you.
+  avalanche: { half: 9, verge: 3.5, start: .2,
+    pts: [[-70, 0, 30, { z: 0 }], [236, 0, 24, { z: 1 }], [236, 50, 21, { z: 4 }], [172, 50, 19, { z: 7 }], [172, 98, 19, { z: 10 }], [236, 98, 20, { z: 13 }], [236, 148, 22, { z: 16 }], [124, 152, 30, { z: 18 }], [-72, 66, 30, { z: 1, h: 10 }]],
+    feats: [['kick', .42, { h: 2, up: 9, gap: 15, land: 1, down: 12, w: 8, lat: -4.6, hoop: 1 }], ['table', .7, { h: 2.6, up: 9, flat: 14, down: 13, hoop: 1 }], ['kick', 7.5, { h: 3.2, up: 11, gap: 26, land: 1.2, down: 18, hoop: 1, boost: 1 }], ['kick', 6.5, { h: 1.6, up: 8, gap: 12, land: .7, down: 10 }]],
+    patches: [['ice', 2.5, { lat: 3, l: 18, w: 8 }], ['icezone', 4.9, { to: 5.25, a: -8, b: 4 }]],
+    coins: [[.27, .34, 0, 0], [1.3, 1.7, 0, 0], [2.3, 2.7, -3, -3], [4.3, 4.7, 3, 3], [8.3, 8.7, 0, 0]],
+    tnt: [[1.1, -5], [2.7, 5], [5.15, -5], [6.2, -5], [8.3, -5]], bangs: [[1.4, 1, 9, .6], [5.5, -1, 8, .3]],
+    cells: [[1.1, 3], [3.5, 0], [5.5, 0], [6.9, -3], [7.25, 5], [8.95, 0]], crates: [.93, 3.05, 5.98, 7.9],
+    cuts: [[2.5, 4.5, { w: 3, ice: 1, gifts: [['coin', .38], ['cell', .5], ['coin', .62]] }]],
+    toys: [['snowman', 8.5, { n: 6 }]],
+    movers: [['chaser', 7.02, { to: 7.97, every: 13, phase: 0, lat: -4 }], ['chaser', 7.02, { to: 7.97, every: 13, phase: .5, lat: 4.2 }], ['tumble', 1.5, { every: 7, phase: .3, snow: 1 }]] },
+  // ---------------------------------------------------------------- MELTDOWN CUP
+  // The one where the lava comes up. The low lane is quicker, when it isn't under lava.
+  lavaloop: { half: 8.5, verge: 3, start: .2,
+    pts: [[-66, 0, 28], [240, 0, 30], [240, 102, 30], [114, 102, 30], [114, -80, 30], [-66, -80, 30]],
+    feats: [['gap', .36, { h: 2.4, up: 9.5, gap: 11, land: 1.2, down: 13, hoop: 1 }], ['shelf', .78, { l: 58, lat: 0, h: 1.5 }], ['gap', 2.46, { h: 2.4, up: 9.5, gap: 11, land: 1.2, down: 13 }], ['gap', 4.46, { h: 3.1, up: 10.5, gap: 16, land: 1.6, down: 15, hoop: 1, boost: 1 }], ['shelf', 3.28, { l: 34, lat: 0, h: 1.5 }]],
+    patches: [['lavaside', 1.5, { side: 1, l: 24, w: 3 }], ['lavaside', 5.45, { side: 1, l: 18, w: 3 }], ['boost', .73, { lat: -4.6 }]],
+    coins: [[.7, .86, -4.6, -4.6], [1.3, 1.7, -4, -4], [3.22, 3.34, -4.6, -4.6], [3.75, 3.92, 0, 0], [5.3, 5.7, 0, 0]],
+    tnt: [[1.15, -5], [2.27, -5], [3.7, 5], [5.25, 5]], bangs: [[1.3, -1, 7, .2], [2.2, 1, 8, .7], [5.7, -1, 9, .4]],
+    cells: [[.62, 3], [1.95, 0], [2.92, 0], [3.68, -4], [4.85, 0], [5.9, 3]], crates: [.97, 2.1, 4.05, 5.05],
+    movers: [['tide', .78, { l: 52, lat: -4.8, w: 7.6, every: 9, phase: 0 }], ['tide', 3.28, { l: 30, lat: -4.8, w: 7.6, every: 9, phase: .5 }], ['toad', 1.6, { every: 9, phase: .2 }], ['toad', 3.8, { every: 10, phase: .6, way: -1 }], ['toad', 5.5, { every: 9, phase: .8 }]] },
+  // The one where the steam throws you from rock to rock across the lava.
+  geyser: { half: 8.5, verge: 3, start: .24,
+    pts: [[0, 0, 26], [282, 0, 25], [282, 128, 23, { z: 3 }], [230, 128, 23, { z: 3 }], [226, 52, 21, { z: 1 }], [148, 52, 21, { z: 1 }], [142, 146, 22, { z: 4 }], [88, 146, 22, { z: 4 }], [92, 56, 20, { z: 1 }], [42, 52, 20, { z: 1 }], [18, 110, 20, { z: 2 }], [-32, 84, 23, { z: 1 }]],
+    feats: [['table', .6, { h: 3.1, up: 10, flat: 17, down: 14, hoop: 1, boost: 1 }], ['gap', 1.42, { h: 2.4, up: 9.5, gap: 11, land: 1.2, down: 13, hoop: 1 }], ['kick', 5.62, { h: 1.7, up: 8, gap: 12, land: .8, down: 10 }], ['whoops', 7.45, { n: 3, gap: 8.5, h: .7 }]],
+    patches: [['lavaside', 1.94, { side: -1, l: 16, w: 3 }], ['lavaside', 6.5, { side: -1, l: 18, w: 3 }], ['mud', 8.5, { lat: 4, l: 11, w: 6 }]],
+    coins: [[.34, .44, 3, 3], [2.3, 2.7, 0, 0], [4.25, 4.7, -4, 4], [7.7, 7.9, 0, 0], [9.3, 9.8, -3, 3], [10.3, 10.7, 0, 0]],
+    tnt: [[1.05, -5], [2.25, -5], [3.7, 5], [6.8, -5], [10.3, -5]], bangs: [[2.5, 1, 7, .1], [6.6, 1, 8, .5], [9.0, -1, 9, .8]],
+    cells: [[1.02, 0], [2.95, 3], [4.5, 0], [6.5, 3], [8.9, 0], [10.5, 0]], crates: [1.12, 3.98, 6.1, 9.1, 10.95],
+    cuts: [[3.36, 5.4, { w: 5.6, soft: 0, ride: 2 }]],
+    movers: [['geyser', .4, { lat: -3.5, every: 5, phase: 0 }], ['geyser', .84, { lat: 3.5, every: 5, phase: .5 }], ['geyser', 1.8, { lat: -3, every: 5.5, phase: .2 }], ['geyser', 3.8, { lat: -3.4, every: 5, phase: .6 }], ['geyser', 6.2, { lat: 3.8, every: 5, phase: .8 }], ['geyser', 7.15, { lat: -3.5, every: 5.2, phase: .4 }], ['geyser', 9.55, { lat: 2.5, every: 5, phase: .9 }], ['toad', 8.4, { every: 10, phase: .1 }], ['toad', 11.4, { every: 9, phase: .5, way: -1 }]] },
+  // The one inside the factory: conveyor belts under you, and stompers keeping the beat.
+  stomper: { half: 8.5, verge: 2.5, start: .24, metal: true,
+    pts: [[0, 0, 22], [222, 0, 21], [222, 50, 21], [62, 50, 21], [62, 104, 21], [158, 104, 20], [194, 138, 20], [158, 174, 20], [-6, 174, 24]],
+    feats: [['kick', .66, { h: 2.2, up: 9, gap: 15, land: 1.1, down: 12, over: 'lava', hoop: 1 }], ['kick', 8.5, { h: 3.1, up: 10.5, gap: 19, land: 1.6, down: 15, over: 'lava', hoop: 1 }], ['table', 7.35, { h: 2, up: 9, flat: 10, down: 11 }], ['whoops', 4.45, { n: 3, gap: 8.5, h: .6 }]],
+    patches: [['lavaside', 5.5, { side: 1, l: 24, w: 3 }], ['lavaside', 7.75, { side: -1, l: 20, w: 3 }]],
+    coins: [[.36, .5, 0, 0], [1.2, 1.8, 3, 3], [2.3, 2.6, 4.6, 4.6], [4.75, 4.9, 0, 0], [5.3, 5.7, -3, -3], [6.3, 6.7, 0, 0]],
+    tnt: [[1.5, -5], [3.4, 5], [5.1, -5], [6.6, -5]], bangs: [[1.5, 1, 6, 0], [3.5, -1, 8, .5], [6.5, 1, 7, .25], [7.6, 1, 8, .75]],
+    cells: [[.92, -3], [2.05, 0], [2.6, -5], [3.5, 0], [5.0, 0], [6.5, 0], [8.95, 3]], crates: [1.02, 3.1, 5.95, 8.0],
+    cuts: [[2.6, 4.32, { w: 3.1, gifts: [['cell', .5]], movers: [['stomper', .5, { every: 4, phase: .25 }]] }]],
+    movers: [['belt', 2.44, { l: 74, w: 5.4, lat: 4.8, pull: 13 }], ['belt', 2.44, { l: 74, w: 5.4, lat: -4.8, pull: -9 }], ['belt', 8.27, { l: 40, w: 9, lat: 0, pull: 12 }],
+      ['stomper', .45, { lat: -4, every: 4, phase: 0 }], ['stomper', .45, { lat: 4, every: 4, phase: .5 }], ['stomper', 2.2, { lat: 4.6, every: 4, phase: 0 }], ['stomper', 2.38, { lat: 4.6, every: 4, phase: .75 }], ['stomper', 2.56, { lat: 4.6, every: 4, phase: .5 }], ['stomper', 4.72, { lat: -3.6, every: 4, phase: .25 }], ['stomper', 7.12, { lat: -4, every: 4, phase: 0 }], ['stomper', 7.12, { lat: 4, every: 4, phase: .5 }]] },
+  // The one where the volcano fires you out like a cannonball.
+  kaboom: { half: 8.5, verge: 2.5, start: .2,
+    pts: [[-44, -12, 25], [172, -12, 28], [222, 48, 23, { z: 2 }], [312, 48, 25, { z: 4 }], [322, 138, 25, { z: 9 }], [240, 158, 21, { z: 11 }], [218, 108, 20, { z: 11 }], [162, 114, 21, { z: 12 }], [162, 196, 25, { z: 14, h: 7.5 }], [-14, 196, 28, { z: 4 }], [-14, 128, 23, { z: 4 }], [66, 98, 19, { z: 2.5 }], [-44, 56, 22, { z: 1 }]],
+    dips: [[8.55, -5]],
+    feats: [['gap', .48, { h: 3, up: 10.5, gap: 15, land: 1.6, down: 15, hoop: 1, boost: 1 }], ['table', 2.5, { h: 2.4, up: 9, flat: 12, down: 12, hoop: 1 }], ['kick', 3.46, { h: 1.8, up: 9, gap: 14, land: .9, down: 11 }], ['gap', 7.5, { h: 2.2, up: 9, gap: 9, land: 1.1, down: 12 }], ['kick', 11.45, { h: 1.8, up: 9, gap: 13, land: .9, down: 11, w: 7, lat: 4, hoop: 1 }]],
+    patches: [['lavaside', 1.5, { side: 1, l: 24, w: 3 }], ['lavaside', 4.5, { side: 1, l: 24, w: 3 }], ['lavaside', 10.5, { side: 1, l: 18, w: 3 }], ['mud', 12.2, { lat: 3, l: 10, w: 5 }]],
+    coins: [[.28, .34, 0, 0], [1.3, 1.7, -4, -4], [2.85, 3.05, 0, 0], [4.3, 4.7, -4, -4], [5.8, 6.3, 3, -3], [9.35, 9.65, 0, 0], [10.3, 10.6, -3, -3]],
+    tnt: [[1.1, -5], [2.2, 5], [5.3, -5], [7.15, 5], [10.8, 5]], bangs: [[1.9, -1, 7, .3], [4.1, 1, 6, .7], [9.2, 1, 7, .5], [11.2, -1, 8, .1]],
+    cells: [[.9, 3], [2.1, 0], [3.85, -3], [5.5, 0], [8.05, 0], [10.2, -3], [12.7, 3]], crates: [1.0, 3.12, 5.05, 6.98, 9.0, 11.05],
+    cuts: [[5.66, 7.22, { w: 3.2, sides: 1, hump: 1, gifts: [['coin', .3], ['cell', .5], ['coin', .7]] }]],
+    movers: [['cannon', 8.21, { to: 8.86, up: 20 }], ['fireball', 1.2, { to: 1.8, every: 4.2, phase: 0 }], ['fireball', 3.0, { to: 3.9, every: 3.8, phase: .4 }], ['fireball', 4.2, { to: 4.8, every: 4.4, phase: .7 }], ['fireball', 6.2, { to: 6.9, every: 4, phase: .2 }], ['fireball', 9.65, { to: 9.95, every: 4.1, phase: .55 }], ['fireball', 12.1, { to: 12.9, every: 4.5, phase: .85 }], ['geyser', 7.75, { lat: -3, every: 5.5, phase: .3 }], ['stomper', 12.35, { lat: 4, every: 4, phase: .5 }]] },
+  // ---------------------------------------------------------------- arenas are further down
+};
+
+// ---- Shapes as distances: positive inside.
+const inCircle = (x, y, cx, cy, r) => r - hypot(x - cx, y - cy);
+const inOval = (x, y, cx, cy, rx, ry, a = 0) => { const c = Math.cos(a), s = Math.sin(a), u = (x - cx) * c + (y - cy) * s, v = (y - cy) * c - (x - cx) * s, k = hypot(u / rx, v / ry); return (1 - k) * Math.min(rx, ry) * (k > 1 ? 1.2 : 1); };
+const inBox = (x, y, cx, cy, l, w, a = 0, r = 0) => { const c = Math.cos(a), s = Math.sin(a), u = Math.abs((x - cx) * c + (y - cy) * s) - l / 2 + r, v = Math.abs((y - cy) * c - (x - cx) * s) - w / 2 + r; return r - Math.min(Math.max(u, v), 0) - hypot(Math.max(u, 0), Math.max(v, 0)); };
+// 0 to 1 with a soft start and a straight finish, so a ramp ends in a crisp lip.
+// The face of a kicker: gentle at first, steepest right at the lip.
+const kickUp = t => (t <= 0 ? 0 : t >= 1 ? 1 : t ** 1.7);
+const rampUp = t => (t <= 0 ? 0 : t >= 1 ? 1 : (t < .5 ? t * t : t - .25) / .75);
+
+// ---- A closed polygon with rounded corners, sampled about every metre and gently smoothed.
+function tracePath(def) {
+  const P = def.pts, n = P.length, raw = [], tip = [];
+  const seg = (i) => { const a = P[i % n], b = P[(i + 1) % n], d = hypot(b[0] - a[0], b[1] - a[1]); return { x: (b[0] - a[0]) / d, y: (b[1] - a[1]) / d, d }; };
+  const cut = P.map((p, i) => { const a = seg(i + n - 1), b = seg(i), turn = Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y); return { turn, t: p[2] * Math.tan(Math.abs(turn) / 2) }; });
+  for (let i = 0; i < n; i++) { const d = seg(i).d, a = cut[i], b = cut[(i + 1) % n], over = (a.t + b.t) / (d - .5); if (over > 1) { a.k = Math.max(a.k || 1, over); b.k = Math.max(b.k || 1, over); } }
+  for (const c of cut) if (c.k) c.t /= c.k;
+  const S = .25;
+  for (let i = 0; i < n; i++) {
+    const p = P[i], a = seg(i + n - 1), b = seg(i), c = cut[i], r = Math.abs(c.turn) < .01 ? 0 : c.t / Math.tan(Math.abs(c.turn) / 2);
+    if (r) {
+      const sx = p[0] - a.x * c.t, sy = p[1] - a.y * c.t, w = Math.sign(c.turn), ox = sx - a.y * w * r, oy = sy + a.x * w * r, a0 = Math.atan2(sy - oy, sx - ox), k = Math.max(2, Math.round(Math.abs(c.turn) * r / S));
+      for (let j = 0; j < k; j++) { if (j === k >> 1) tip[i] = raw.length; const q = a0 + c.turn * j / k; raw.push([ox + Math.cos(q) * r, oy + Math.sin(q) * r]); }
+    } else { tip[i] = raw.length; raw.push([p[0], p[1]]); }
+    const len = b.d - c.t - cut[(i + 1) % n].t, k = Math.max(1, Math.round(len / S));
+    for (let j = 0; j < k; j++) raw.push([p[0] + b.x * (c.t + len * j / k), p[1] + b.y * (c.t + len * j / k)]);
+  }
+  // Even steps, then smoothing so the steering eases into each corner.
+  const even = (pts, marks, count) => {
+    const m = pts.length, acc = new Float64Array(m + 1); for (let i = 0; i < m; i++) { const q = pts[(i + 1) % m]; acc[i + 1] = acc[i] + hypot(q[0] - pts[i][0], q[1] - pts[i][1]); }
+    const len = acc[m], N = count || Math.round(len), out = []; let j = 0;
+    for (let i = 0; i < N; i++) { const s = i * len / N; while (acc[j + 1] < s) j++; const f = (s - acc[j]) / (acc[j + 1] - acc[j] || 1), a = pts[j], b = pts[(j + 1) % m]; out.push([lerp(a[0], b[0], f), lerp(a[1], b[1], f)]); }
+    return { pts: out, len, marks: marks.map(k => { const f = k - Math.floor(k); return lerp(acc[Math.floor(k)], acc[Math.floor(k) + 1], f) / len * N; }) };
+  };
+  let e = even(raw, tip), pts = e.pts;
+  for (let k = 0; k < 14; k++) pts = pts.map((p, i) => { const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length]; return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4]; });
+  e = even(pts, e.marks);
+  return { pts: e.pts, len: e.len, tips: e.marks };
+}
+
+const CELL = .5; // metres between the numbers in the grids
+
+class Track {
+  constructor(id) {
+    const def = this.def = Layouts[id] || Arenas[id];
+    this.id = id; this.name = TRACK_NAMES[id]; this.cup = cupOf(id).id; this.arena = !!def.arena; this.half = def.half || 0;
+    this.seed = ALL_TRACKS.concat(ARENAS).indexOf(id) + 1;
+    this.pickups = []; this.movers = []; this.blocks = []; this.boosts = []; this.pools = [];
+    if (this.arena) this.buildArena(def); else this.buildRace(def);
+    this.finish(def);
+  }
+
+  grids(w, h) {
+    this.size = [w, h]; const W = this.W = Math.round(w / CELL) + 1, HH = this.Hn = Math.round(h / CELL) + 1, n = W * HH, F = v => new Float32Array(n).fill(v);
+    this.E = F(-99);                   // to the wall
+    this.R = F(-99);                   // to the edge of the road
+    this.L = F(0); this.S = F(-1);     // left of the centre line, along it
+    this.H = F(0); this.V = null;      // ground; and what's seen where there's liquid
+    this.mud = F(-9); this.ice = F(-9); this.wet = F(-9); this.level = F(-99);
+  }
+  each(fn) { const { W, Hn } = this; for (let j = 0, k = 0; j < Hn; j++) for (let i = 0; i < W; i++, k++) fn(k, i * CELL, j * CELL); }
+  // fn(x, y) worked out every m cells only, and blended in between: for slow, gentle things like noise over a whole map.
+  coarse(m, fn) {
+    const { W, Hn } = this, w = Math.ceil(W / m) + 2, h = Math.ceil(Hn / m) + 2, G = new Float32Array(w * h), st = m * CELL; for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) G[k] = fn(i * st, j * st);
+    return k => { const j = (k / W) | 0, i = k - j * W, a = (i / m) | 0, b = (j / m) | 0, f = i / m - a, g = j / m - b, q = b * w + a, u = G[q] + (G[q + 1] - G[q]) * f, v = G[q + w] + (G[q + w + 1] - G[q + w]) * f; return u + (v - u) * g; };
+  }
+  // Every cell within r of a point.
+  around(cx, cy, r, fn) {
+    const { W, Hn } = this, i0 = Math.max(0, Math.floor((cx - r) / CELL)), i1 = Math.min(W - 1, Math.ceil((cx + r) / CELL)), j0 = Math.max(0, Math.floor((cy - r) / CELL)), j1 = Math.min(Hn - 1, Math.ceil((cy + r) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * W + i, i * CELL, j * CELL);
+  }
+
+  // ------------------------------------------------------------ races
+  buildRace(def) {
+    const path = tracePath(def), N = path.pts.length, step = path.len / N, tips = path.tips, nt = tips.length;
+    const s0 = p => { const i = Math.floor(p) % nt, f = p - Math.floor(p), a = tips[i], b = tips[(i + 1) % nt] + (i === nt - 1 ? N : 0); return lerp(a, b, f); };
+    const start = Math.round(s0(def.start)), at = p => { const s = (s0(p) - start) % N; return s < 0 ? s + N : s; }; // place to steps from the start line
+    this.at = at;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of path.pts) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const pad = 30, size = [Math.ceil((x1 - x0 + 2 * pad) / 2) * 2, Math.ceil((y1 - y0 + 2 * pad) / 2) * 2]; this.off = [pad - x0, pad - y0];
+    const F = () => new Float32Array(N), line = this.line = { n: N, step, x: F(), y: F(), tx: F(), ty: F(), half: F(), best: F(), z: F(), verge: F(), bend: F() };
+    for (let i = 0; i < N; i++) { const p = path.pts[(i + start) % N]; line.x[i] = p[0] - x0 + pad; line.y[i] = p[1] - y0 + pad; }
+    for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N, dx = line.x[b] - line.x[a], dy = line.y[b] - line.y[a], d = hypot(dx, dy); line.tx[i] = dx / d; line.ty[i] = dy / d; }
+    for (let i = 0; i < N; i++) { const a = (i + N - 2) % N, b = (i + 2) % N; line.bend[i] = wrap(Math.atan2(line.ty[b], line.tx[b]) - Math.atan2(line.ty[a], line.tx[a])) / (4 * step); }
+    this.length = path.len;
+    // Width, rough and height run from corner to corner, eased.
+    const attr = (key, base, soft) => {
+      let v = F(); const vals = def.pts.map(p => (p[3] && p[3][key] !== undefined ? p[3][key] : base)), marks = tips.map(t => ((t - start) % N + N) % N);
+      for (let i = 0; i < nt; i++) { const a = marks[i], b = marks[(i + 1) % nt], d = ((b - a) % N + N) % N; for (let k = 0; k <= d; k++) v[(Math.round(a) + k) % N] = lerp(vals[i], vals[(i + 1) % nt], smooth(0, 1, k / d) * .4 + k / d * .6); }
+      return blurRing(v, soft, 3);
+    };
+    line.half.set(attr('h', def.half, 6)); line.verge.set(attr('v', def.verge, 6)); line.z.set(attr('z', 0, 9)); const bank = attr('b', 1, 6);
+    if (def.dips) for (const [p, h] of def.dips) { const s = at(p); for (let i = 0; i < N; i++) { let d = Math.abs(i - s); d = Math.min(d, N - d) * step; line.z[i] += h * smooth(48, 0, d); } }
+    const curve = blurRing(line.bend.slice(), 5, 2);
+
+    this.grids(...size); this.base = this.elevation(line);
+    // The corridor: each step of the road paints the cells near it.
+    const { W, Hn, E, R, L, S, H } = this, D = new Float32Array(E.length).fill(1e9);
+    for (let i = 0; i < N; i++) {
+      const cx = line.x[i], cy = line.y[i], tx = line.tx[i], ty = line.ty[i], hf = line.half[i], full = hf + line.verge[i], r = full + 3;
+      const i0 = Math.max(0, Math.floor((cx - r) / CELL)), i1 = Math.min(W - 1, Math.ceil((cx + r) / CELL)), j0 = Math.max(0, Math.floor((cy - r) / CELL)), j1 = Math.min(Hn - 1, Math.ceil((cy + r) / CELL));
+      for (let j = j0; j <= j1; j++) for (let q = i0, k = j * W + i0; q <= i1; q++, k++) {
+        const dx = q * CELL - cx, dy = j * CELL - cy, al = dx * tx + dy * ty; if (al > .75 || al < -.75) { if (al > 3 || al < -3) continue; }
+        const d2 = dx * dx + dy * dy; if (d2 > r * r) continue;
+        const over = Math.max(0, Math.abs(al) - .5 * step), la = dx * -ty + dy * tx, d = Math.sqrt(la * la + over * over);
+        if (full - d > E[k]) E[k] = full - d;
+        if (hf - d > R[k]) R[k] = hf - d;
+        if (d < D[k]) { D[k] = d; L[k] = la; S[k] = i + clamp(al / step, -.5, .5); }
+      }
+    }
+    this.cuts = []; const mouth = def.cuts && new Float32Array(E.length).fill(-99); if (def.cuts) for (const c of def.cuts) this.cutThrough(at(c[0]), at(c[1]), c[2], mouth);
+    this.spread(E);
+
+    // Base height, banked corners, a little ridge where the wheels have pushed the dirt aside.
+    const cup = this.cup, sd = this.seed * 17, land = this.coarse(4, (x, y) => (noise2(x / 13 + sd, y / 13) - .32) * (cup === 'melt' ? 3 : 4.2)), lumps = this.coarse(3, (x, y) => noise2(x / 5, y / 5 + sd) - .5), rough = this.coarse(3, (x, y) => noise2(x / 5 + sd, y / 5) - .5), flat = this.base.flat, rise = flat ? null : this.coarse(4, (x, y) => this.lift(x, y));
+    this.each((k, x, y) => {
+      const e = E[k], o = Math.max(0, -e); let h = flat ? 0 : o > 0 ? rise(k) : this.lift(x, y);
+      if (e > -7 && S[k] >= 0) { const i = Math.round(S[k]) % N, c = curve[i], out = -Math.sign(c) * L[k], full = line.half[i] + line.verge[i]; if (out > 0) { const u = Math.min(1.2, out / full); h += Math.min(1.9, Math.abs(c) * 27) * bank[i] * u * u * smooth(-7, 0, e) * (mouth ? smooth(2, -5, mouth[k]) : 1); } }
+      if (e > -5 && R[k] < 1) h += .3 * smooth(.6, -1.6, R[k]) * smooth(-5, 0, e) + .1 * rough(k) * smooth(1, -2, R[k]);
+      if (o > 0) h += (o > 16 ? 1 : smooth(0, 16, o)) * (land(k) + lumps(k) * 1.1);
+      H[k] = h;
+    });
+
+    // Jumps, bumps and hollows.
+    for (const [kind, p, o] of def.feats || []) this.feature(kind, at(p), o);
+    for (const [kind, p, o] of def.patches || []) this.patch(kind, at(p), o, at);
+    for (const c of this.cuts) this.cutDress(c);
+    this.wild();
+
+    // The start grid.
+    this.spawns = Array.from({ length: 6 }, (_, k) => this.place(-6 - 5 * k, k % 2 ? -3.6 : 3.6));
+    const put = (kind, s, lat, z) => { const q = this.place(s, lat), over = this.wet[this.cell(q.x, q.y)] > -.5; z = z || (kind === 'crate' ? 1.4 : 1.2); this.pickups.push({ kind, x: q.x, y: q.y, z: over ? Math.max(z, 2.6) : z }); };
+    for (const [a, b, la, lb, up] of def.coins || []) { let sa = at(a), sb = at(b); if (sb < sa) sb += N; const n = clamp(Math.round((sb - sa) * step / 4.6), 4, 8), mid = (sa + sb) / 2, half = (n - 1) * 2.3 / step; for (let k = 0; k < n; k++) { const f = k / (n - 1); put('coin', mid - half + 2 * half * f, lerp(la, lb, smooth(0, 1, f)), up ? 1.2 + up * Math.sin(f * Math.PI) : 0); } }
+    for (const u of this.ups || []) {
+      const lip = u.s - (u.kind === 'table' ? u.flat / 2 : 0) / step, la = u.lat || 0; if (u.boost) { const q = this.place(lip - (u.up + 13) / step, la); this.boosts.push({ x: q.x, y: q.y, h: q.h, l: 7, w: 5.4 }); }
+      if (u.hoop) { // a line of coins up the flight, and a ring of them at the top
+        const a = this.place(lip, la), z0 = this.height(a.x, a.y), up = Math.min(13, u.h * 1.55 / u.up * 24), T = up / 11, air = (f, side, dz) => { const time = T * f, q = this.place(lip + 24 * time / step, la + side), z = z0 + up * time - 11 * time * time + 1 + dz; this.pickups.push({ kind: 'coin', x: q.x, y: q.y, z: Math.max(1.2, z - this.height(q.x, q.y)) }); };
+        air(.14, 0, 0); air(.32, 0, 0); for (let k = 0; k < 6; k++) air(.52, Math.cos(k / 6 * TAU) * 2.1, Math.sin(k / 6 * TAU) * 2.1); air(.74, 0, 0);
+      }
+    }
+    // Things to knock over. They never slow a truck down, and only this tablet's picture knows they fell.
+    this.toys = []; for (const [kind, p, o] of def.toys || []) {
+      const s = at(p), add = (d, lat, up = 0) => { const q = this.place(s + d / step, lat); this.toys.push({ kind, x: q.x, y: q.y, h: q.h, up }); }, la = o.lat || 0;
+      if (kind === 'pin') for (let r = 0; r < o.rows; r++) for (let k = 0; k <= r; k++) add(r * 2, la + (k - r / 2) * 2.3); else if (kind === 'bale') { for (let k = 0; k < o.n; k++) add(0, la + (k - (o.n - 1) / 2) * 1.75); for (let k = 0; k < o.n - 1; k++) add(0, la + (k - (o.n - 2) / 2) * 1.75, 1.15); } else for (let k = 0; k < o.n; k++) add((k - o.n / 2) * 6.5, la + (k % 2 ? 2.6 : -2.6));
+    }
+    for (const [p, lat] of def.cells || []) put('cell', at(p), lat);
+    for (const p of def.crates || []) { const i = Math.round(at(p)) % N, n = line.half[i] > 8.8 ? 4 : 3, w = (line.half[i] - 2.6) * 2 / (n - 1); for (let k = 0; k < n; k++) put('crate', at(p), (k - (n - 1) / 2) * w); }
+    for (const [kind, p, o] of def.movers || []) this.mover(kind, at(p), o, at);
+    for (const c of this.cuts) for (const r of c.rides || []) { const q = this.toss(r.x, r.y, r.to, r === c.rides[c.rides.length - 1] ? 17 : 12); this.movers.push({ id: this.movers.length, kind: 'vent', x: r.x, y: r.y, r: 2.9, ...q }); this.arcCoins(r.x, r.y, q, [.25, .5, .75]); }
+    for (const c of this.cuts) { const n = c.x.length, q = f => { const i = Math.round(f * (n - 1)); return { x: c.x[i], y: c.y[i], h: c.h[i] }; }; for (const [kind, f, o] of c.o.movers || []) this.mover(kind, c.a, { ...o, q: q(f), full: c.w + 1.2 }, at); for (const [kind, f] of c.o.gifts || []) { const p = q(f); this.pickups.push({ kind, x: p.x, y: p.y, z: kind === 'crate' ? 1.4 : 1.2 }); } }
+    for (const [p, lat] of def.tnt || []) { const q = this.place(at(p), lat); this.pickups.push({ kind: 'tnt', x: q.x, y: q.y, z: 0 }); }
+    this.bestLine(); this.bangs = [];
+    for (const [p, side, every, phase] of def.bangs || []) for (const d of [0, 6, -6, 12, -12, 18, -18, 24, -24, 30, -30, 38, -38, 46, -46]) { // a stack of drums that keeps blowing up, just behind the tyres
+      const s = at(p) + d / step, i = ((Math.round(s) % N) + N) % N, q = [side, -side].map(u => this.place(s, u * (line.half[i] + line.verge[i] + 4.2))).find(q => this.edge(q.x, q.y) < -2.6 && this.wet[this.cell(q.x, q.y)] < -1.2); if (!q) continue; this.bangs.push({ x: q.x, y: q.y, every, phase }); break;
+    }
+    this.shows = (this.ups || []).filter(u => u.hoop).map(u => { // fireworks (or flames) when somebody takes a big jump
+      const lip = u.s - (u.kind === 'table' ? u.flat / 2 : 0) / step, i = ((Math.round(lip) % N) + N) % N, a = this.place(lip, u.lat || 0), full = line.half[i] + line.verge[i] + 1.8; return { x: a.x, y: a.y, h: a.h, w: (u.w || 2 * line.half[i]) / 2 + 2, up: u.h, posts: [1, -1].map(k => this.place(lip + 1 / step, k * full)) };
+    });
+    this.explode();
+  }
+
+  // ------------------------------------------------------------ arenas
+  buildArena(def) {
+    this.grids(def.size, def.size); const c = this.cx = this.cy = def.size / 2, { E, R, L, S, H } = this, sd = this.seed * 17, turns = 12, melt = this.cup === 'melt';
+    this.each((k, x, y) => { const u = x - c, v = y - c, e = def.edge(u, v), o = Math.max(0, -e); E[k] = e; R[k] = def.road > 50 ? e + 1.2 : e - def.road; L[k] = hypot(u, v); S[k] = (Math.atan2(v, u) / TAU + .5) * 16 * turns;
+      let h = def.z(u, v, e) * smooth(-9, 0, e); h += smooth(0, 16, o) * (noise2(x / 13 + sd, y / 13) - .2) * 4.4 + .1 * (noise2(x / 5, y / 5 + sd) - .5); H[k] = h; });
+    if (def.ice) this.each((k, x, y) => { this.ice[k] = def.ice(x - c, y - c, E[k]) + (noise2(x / 3, y / 3) - .5) * 1.6; });
+    for (const [x, y, l, w, a] of def.mud || []) this.around(x + c, y + c, l, (k, X, Y) => { const v = inOval(X - c, Y - c, x, y, l / 2, w / 2, a) + (noise2(X / 3, Y / 3) - .5) * 2; if (v > this.mud[k]) this.mud[k] = v; this.H[k] -= .16 * smooth(-.8, 1.4, v); });
+    for (const [x, y, rx, ry, a] of def.wet || []) { this.around(x + c, y + c, rx + ry + 4, (k, X, Y) => this.pour(k, inOval(X - c, Y - c, x, y, rx, ry, a) + (noise2(X / 2.4, Y / 2.4) - .5) * 1.6, def.z(x, y, 9) - .12, .6)); this.pools.push({ kind: 'water', x: x + c, y: y + c, h: a, l: rx * 2, w: ry * 2, r: rx }); }
+    if (def.wetAll) this.each((k, x, y) => { if (E[k] > -4) this.pour(k, def.wetAll(x - c, y - c) + (noise2(x / 2.6, y / 2.6) - .5) * 1.1, -.2, .6); });
+    if (melt) this.wild();
+    for (const [x, y, rr, look] of def.blocks) this.blocks.push({ x: x + c, y: y + c, r: rr, look, a: x * 3 + y, tall: def.tall });
+    for (const [x, y, a] of def.boosts || []) this.boosts.push({ x: x + c, y: y + c, h: a, l: 7, w: 5.4 });
+    this.spawns = ring(6, 1, def.spawnOff || 0, (x, y, a) => { let d = def.spawn; while (def.edge(x * d, y * d) < 7) d -= 1; if (def.isles) { const I = def.isles, p = [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [0, 0]][Math.round((a - def.spawnOff) / TAU * 6)], q = I[p[0]]; const b = Math.atan2(q[1], q[0]); return { x: c + q[0] * (p[0] ? 1.02 : 1), y: c + q[1] * (p[0] ? 1.02 : 1) - (p[0] ? 0 : 3), h: p[0] ? wrap(b + Math.PI) : Math.PI / 2 }; } return { x: c + x * d, y: c + y * d, h: wrap(a + Math.PI) }; });
+    const put = (kind, x, y, z) => this.pickups.push({ kind, x: x + c, y: y + c, z: this.wet[this.cell(x + c, y + c)] > -.5 ? Math.max(z, 2.6) : z });
+    for (const [x, y] of def.crates) put('crate', x, y, 1.4); for (const [x, y] of def.cells) put('cell', x, y, 1.2);
+    for (const q of def.coins) for (let k = 0; k < q.n; k++) { const f = k / (q.n - 1), d = (f - .5) * (q.n - 1) * 2.4; put('coin', q.x + Math.cos(q.a) * d, q.y + Math.sin(q.a) * d, 1.2 + (q.up || 0) * Math.sin(f * Math.PI)); }
+    this.movers = def.movers(this); this.movers.forEach((m, i) => { m.id = i; });
+    for (const [x, y] of def.tnt || []) put('tnt', x, y, 0);
+    this.shows = []; this.bangs = []; for (let k = 0; k < (def.bangs || 0); k++) { const a = def.bangTurn + (k + .5) / def.bangs * TAU, q = [c + Math.cos(a) * 30, c + Math.sin(a) * 30]; while (this.edge(q[0], q[1]) > -4 && q[0] > 4 && q[1] > 4 && q[0] < def.size - 4 && q[1] < def.size - 4) { q[0] += Math.cos(a); q[1] += Math.sin(a); } this.bangs.push({ x: q[0], y: q[1], every: 9, phase: k / def.bangs }); }
+    this.explode();
+  }
+  // The web the computer drivers follow: neighbours with nothing solid, hot or wet between them.
+  web(def) {
+    const c = this.cx, P = def.roam.map(([x, y]) => ({ x: x + c, y: y + c, to: [] })).filter(p => this.edge(p.x, p.y) > 2.4 && this.wet[this.cell(p.x, p.y)] < -1);
+    const clear = (a, b) => { const d = hypot(a.x - b.x, a.y - b.y), n = Math.ceil(d); for (let k = 0; k <= n; k++) { const x = lerp(a.x, b.x, k / n), y = lerp(a.y, b.y, k / n); if (this.edge(x, y) < 1.9 || this.wet[this.cell(x, y)] > -.6) return false; } return true; };
+    P.forEach((a, i) => P.forEach((b, j) => { if (j > i && hypot(a.x - b.x, a.y - b.y) < 31 && clear(a, b)) { a.to.push(j); b.to.push(i); } })); this.roam = P;
+  }
+
+  // A short cut: a narrow way from one stretch of road over to a later one. Quicker if you dare and don't slip.
+  cutThrough(a, b, o, mouth) {
+    const A = this.place(a, 0), B = this.place(b, 0), n = this.line.n, cx = B.x - A.x, cy = B.y - A.y, len = hypot(cx, cy), w = o.w || 3.2, soft = o.soft === undefined ? 9 : o.soft, N = Math.ceil(len * 2), { E, R, L } = this, c = { a, b, o, w, x: [], y: [], h: [], len: 0 };
+    const X = [A.x, A.x + cx * .33 + Math.cos(A.h) * soft, B.x - cx * .33 - Math.cos(B.h) * soft, B.x], Y = [A.y, A.y + cy * .33 + Math.sin(A.h) * soft, B.y - cy * .33 - Math.sin(B.h) * soft, B.y], bez = (P, t) => { const u = 1 - t; return u * u * u * P[0] + 3 * u * u * t * P[1] + 3 * u * t * t * P[2] + t * t * t * P[3]; };
+    for (let i = 0; i <= N; i++) { const t = i / N; c.x.push(bez(X, t)); c.y.push(bez(Y, t)); if (i) c.len += hypot(c.x[i] - c.x[i - 1], c.y[i] - c.y[i - 1]); }
+    let u = 0; const hf = this.line.half[Math.round(a) % n]; for (let i = 0; i <= N; i++) { const j = Math.min(N, i + 1), k = Math.max(0, i - 1), h = Math.atan2(c.y[j] - c.y[k], c.x[j] - c.x[k]), sn = Math.sin(h), cs = Math.cos(h); c.h.push(h); if (i) u += hypot(c.x[i] - c.x[i - 1], c.y[i] - c.y[i - 1]);
+      const end = Math.min(u, c.len - u), wide = w + 3.5 * smooth(hf + 10, hf, end), full = wide + 1.3; this.around(c.x[i], c.y[i], full + 5, (k, x, y) => { const dx = x - c.x[i], dy = y - c.y[i], d = hypot(dx, dy); if (full - d > mouth[k]) mouth[k] = full - d; if (full - d > E[k]) { E[k] = full - d; if (this.S[k] < 0) L[k] = dy * cs - dx * sn; } if (wide - d > R[k]) R[k] = wide - d; }); }
+    let on = b - a; if (on < 0) on += n; c.skips = on * this.line.step; this.cuts.push(c);
+  }
+  // What makes it risky: a hump, lava or water close on both sides, ice or mud on the way.
+  cutDress(c) {
+    const o = c.o, n = c.x.length, st = c.len / (n - 1), W = this.W, hf = this.line.half[0]; if (o.ride) return this.steamRide(c);
+    if (o.kick) { const q = Math.round((c.len / 2 + 3) / st), i = Math.min(n - 1, q), K = o.kick, cs = Math.cos(c.h[i]), sn = Math.sin(c.h[i]); c.kick = { x: c.x[i], y: c.y[i], a: c.h[i], w: c.w * 2 + .6, up: K.up, h: K.h }; this.around(c.x[i], c.y[i], K.up + 3, (k, x, y) => { const d = (x - c.x[i]) * cs + (y - c.y[i]) * sn, l = Math.abs((y - c.y[i]) * cs - (x - c.x[i]) * sn); if (d > -K.up && d < 1) this.H[k] += K.h * (d < 0 ? kickUp(1 + d / K.up) : Math.max(0, 1 - d / .9)) * smooth(c.w + 1.6, c.w + .3, l); }); }
+    if (!o.hump && !o.sides && !o.ice && !o.mud) return;
+    const D = new Map(); for (let i = 0; i < n; i += 1) this.around(c.x[i], c.y[i], c.w + 9, (k, x, y) => { const d = hypot(x - c.x[i], y - c.y[i]), q = D.get(k); if (!q || d < q[0]) D.set(k, [d, i * st]); });
+    for (const [k, [d, u]] of D) {
+      const x = k % W * CELL, y = Math.floor(k / W) * CELL, mid = Math.abs(u - c.len / 2), wob = (noise2(x / 3.1 + this.seed, y / 3.1) - .5) * 1.6;
+      if (o.hump && mid < 11) this.H[k] += o.hump * (mid < 3 ? 1 : rampUp((11 - mid) / 8)) * smooth(c.w + 3, c.w, d);
+      if (o.ice) this.ice[k] = Math.max(this.ice[k], Math.min(c.len / 2 - hf - 3 - mid, c.w + 1 - d) + wob);
+      if (o.mud) { const v = Math.min(o.mud - mid, c.w + 1 - d) + wob; if (v > this.mud[k]) this.mud[k] = v; this.H[k] -= .16 * smooth(-.8, 1.4, v); }
+      if (o.sides) this.pour(k, Math.min(d - c.w - .7, c.w + 7 - d, (c.len / 2 - hf - 6.5 - mid) * .7) + wob * .5, this.lift(c.x[Math.round(u / st)], c.y[Math.round(u / st)]) - .35, .6);
+    }
+  }
+
+  // Steam vents on rocks in a lava lake: each one throws a truck on to the next, and the last back to the road.
+  steamRide(c) {
+    const o = c.o, n = c.x.length, st = c.len / (n - 1), i0 = Math.round(c.a) % this.line.n, i1 = Math.round(c.b) % this.line.n, near = this.line.half[i0] + this.line.verge[i0], far = this.line.half[i1] + this.line.verge[i1], P = u => { const i = clamp(Math.round(u / st), 0, n - 1); return [c.x[i], c.y[i]]; };
+    const from = near + 5.5, to = c.len - far - 1, stops = Array.from({ length: o.ride + 1 }, (_, k) => P(lerp(from, to, k / o.ride))), B = this.place(c.b, 0), E1 = P(c.len - this.line.half[i1] + .5), lv = this.lift(...P(c.len / 2)) - .6; stops[o.ride] = [E1[0] + Math.cos(B.h) * 5, E1[1] + Math.sin(B.h) * 5]; c.stops = stops;
+    const D = new Map(); for (let i = 0; i < n; i++) this.around(c.x[i], c.y[i], c.w + 9, (k, x, y) => { const d = hypot(x - c.x[i], y - c.y[i]), q = D.get(k); if (!q || d < q[0]) D.set(k, [d, i * st]); });
+    for (const [k, [d, u]] of D) { const x = k % this.W * CELL, y = Math.floor(k / this.W) * CELL; let rock = 99; for (const q of stops.slice(1, -1)) rock = Math.min(rock, hypot(x - q[0], y - q[1]) - 6.4); this.pour(k, Math.min(c.w + 6 - d, u - from - 4.4, to - 5.5 - u, rock) + (noise2(x / 2.6 + 9, y / 2.6) - .5) * 1.3, lv, .6); }
+    c.rides = stops.slice(0, -1).map((q, k) => ({ x: q[0], y: q[1], to: stops[k + 1] }));
+  }
+  // The throw that lands a truck at `to`: straight up at `up`, and as fast along as it takes.
+  toss(x, y, to, up) { const z = this.height(to[0], to[1]) - this.height(x, y), T = (up + Math.sqrt(Math.max(1, up * up - 44 * z))) / 22, vx = (to[0] - x) / T, vy = (to[1] - y) / T; return { up, vx, vy, T }; }
+  // Coins to pick up on the way through the air.
+  arcCoins(x, y, q, list) { const z0 = this.height(x, y); for (const f of list) { const t = q.T * f, X = x + q.vx * t, Y = y + q.vy * t; this.pickups.push({ kind: 'coin', x: X, y: Y, z: Math.max(1.2, z0 + q.up * t - 11 * t * t + 1 - this.height(X, Y)) }); } }
+
+  // A point s steps after the start line, lat metres to the left.
+  place(s, lat) { const L = this.line, n = L.n; s = ((s % n) + n) % n; const i = Math.floor(s), j = (i + 1) % n, f = s - i, tx = lerp(L.tx[i], L.tx[j], f), ty = lerp(L.ty[i], L.ty[j], f); return { x: lerp(L.x[i], L.x[j], f) - ty * lat, y: lerp(L.y[i], L.y[j], f) + tx * lat, h: Math.atan2(ty, tx) }; }
+
+  // How high the land lies: the road's height, spreading out over the country between. Worked out coarsely, read smoothly.
+  elevation(line) {
+    const C = 4, w = Math.ceil(this.size[0] / C) + 3, h = Math.ceil(this.size[1] / C) + 3, z = new Float32Array(w * h);
+    if (!line.z.every(v => v === 0)) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let a = 0, b = 0; const x = (i - 1) * C, y = (j - 1) * C; for (let k = 0; k < line.n; k += 4) { const dx = line.x[k] - x, dy = line.y[k] - y, q = dx * dx + dy * dy + 6, u = 1 / (q * q); a += u * line.z[k]; b += u; } z[j * w + i] = a / b; }
+    return { C, w, h, z, flat: line.z.every(v => v === 0) };
+  }
+  lift(x, y) { const b = this.base; return b && !b.flat ? spline(b.z, b.w, b.h, x / b.C + 1, y / b.C + 1) : 0; }
+
+  // Cells the painting didn't reach: how far off they are.
+  spread(G) {
+    const { W, Hn } = this, a = CELL, b = CELL * 1.4142;
+    for (let j = 0, k = 0; j < Hn; j++) for (let i = 0; i < W; i++, k++) { let v = G[k], q; if (i && (q = G[k - 1] - a) > v) v = q; if (j) { if ((q = G[k - W] - a) > v) v = q; if (i && (q = G[k - W - 1] - b) > v) v = q; if (i < W - 1 && (q = G[k - W + 1] - b) > v) v = q; } G[k] = v; }
+    for (let j = Hn - 1, k = W * Hn - 1; j >= 0; j--) for (let i = W - 1; i >= 0; i--, k--) { let v = G[k], q; if (i < W - 1 && (q = G[k + 1] - a) > v) v = q; if (j < Hn - 1) { if ((q = G[k + W] - a) > v) v = q; if (i < W - 1 && (q = G[k + W + 1] - b) > v) v = q; if (i && (q = G[k + W - 1] - b) > v) v = q; } G[k] = v; }
+  }
+
+  // Add f(metres past the feature, lat) to the ground along a stretch.
+  along(s, from, to, fn) {
+    const { line, S, L, E, W, Hn } = this, N = line.n, st = line.step, a = Math.floor(from / st) - 1, b = Math.ceil(to / st) + 1; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let q = a; q <= b; q++) { const i = ((Math.round(s) + q) % N + N) % N, r = line.half[i] + line.verge[i] + 5; x0 = Math.min(x0, line.x[i] - r); x1 = Math.max(x1, line.x[i] + r); y0 = Math.min(y0, line.y[i] - r); y1 = Math.max(y1, line.y[i] + r); }
+    const i0 = Math.max(0, Math.floor(x0 / CELL)), i1 = Math.min(W - 1, Math.ceil(x1 / CELL)), j0 = Math.max(0, Math.floor(y0 / CELL)), j1 = Math.min(Hn - 1, Math.ceil(y1 / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0, k = j * W + i0; i <= i1; i++, k++) { if (S[k] < 0) continue; let d = S[k] - s; if (d > N / 2) d -= N; else if (d < -N / 2) d += N; d *= st; if (d >= from && d <= to) fn(k, d, L[k], smooth(-3.4, -.2, E[k])); }
+  }
+
+  feature(kind, s, o) {
+    const { H } = this, side = o.w ? lat => smooth(o.w / 2 + 1.6, o.w / 2 - .2, Math.abs(lat - (o.lat || 0))) : () => 1;
+    const add = (a, b, f) => this.along(s, a, b, (k, d, lat, m) => { H[k] += f(d) * m * side(lat); });
+    this.ups = this.ups || []; const note = q => this.ups.push({ kind, side: !!o.w, s: ((s % this.line.n) + this.line.n) % this.line.n, ...o, ...q });
+    if (kind === 'jump') { add(-o.up, o.down, d => o.h * (d < 0 ? rampUp(1 + d / o.up) : rampUp(1 - d / o.down))); note({ from: -o.up, to: o.down }); }
+    if (kind === 'table') { const f = o.flat / 2; add(-f - o.up, f + o.down, d => o.h * (d < -f ? kickUp(1 + (d + f) / o.up) : d > f ? rampUp(1 - (d - f) / o.down) : 1)); note({ from: -f - o.up, to: f + o.down }); }
+    if (kind === 'whoops') { const l = o.n * o.gap; add(-l / 2, l / 2, d => o.h * .5 * (1 - Math.cos((d + l / 2) / o.gap * TAU))); note({ from: -l / 2, to: l / 2 }); }
+    if (kind === 'hill') add(-o.l / 2, o.l / 2, d => o.h * .5 * (1 + Math.cos(d / o.l * TAU)));
+    if (kind === 'dip') add(-o.l / 2, o.l / 2, d => -o.h * .5 * (1 + Math.cos(d / o.l * TAU)));
+    if (kind === 'kick') { // a built ramp, whatever it flies over, and a slope to land on
+      const w = o.w || 2 * this.line.half[((Math.round(s) % this.line.n) + this.line.n) % this.line.n] - .4, la = o.lat || 0, g = o.gap || 14, lane = lat => smooth(w / 2 + .6, w / 2 - .1, Math.abs(lat - la)), wide = lat => smooth(w / 2 + 2.6, w / 2 + .4, Math.abs(lat - la));
+      this.along(s, -o.up, 1, (k, d, lat, m) => { H[k] += o.h * (d < 0 ? kickUp(1 + d / o.up) : Math.max(0, 1 - d / .9)) * lane(lat) * m; });
+      const land = Math.min(o.land || 0, 1.1); if (land) this.along(s, g - 8, g + 1.5 + o.down, (k, d, lat, m) => { H[k] += land * (d < g ? smooth(g - 8, g, d) : 1 - smooth(g + 1.5, g + 1.5 + o.down, d)) * wide(lat) * m; });
+      const i = ((Math.round(s) % this.line.n) + this.line.n) % this.line.n, c = this.line;
+      if (o.over === 'cars' || o.over === 'logs') { const l = o.over === 'cars' ? 4.9 : 3.4, a = 2.6; for (let r = 0; r < o.rows; r++) this.along(s, a + r * l - 1, a + (r + 1) * l + 1, (k, d, lat, m) => { const u = Math.min(d - a - r * l, a + (r + 1) * l - d); this.bump(k, (o.over === 'cars' ? 1.05 : .8) * smooth(-.7, 1.1, u) * wide(lat) * m); }); }
+      if (o.over === 'bus') this.along(s, 3.6, 8.4, (k, d, lat, m) => { this.bump(k, 2.1 * smooth(0, .9, Math.min(d - 3.6, 8.4 - d)) * smooth(w / 2 + .4, w / 2 - .4, Math.abs(lat - la)) * m); });
+      if (o.over === 'creek' || o.over === 'lava') { const lv = this.lift(c.x[i], c.y[i]) - .3, b = g - 7; this.along(s, 0, g, (k, d, lat) => { if (this.E[k] > -9) this.pour(k, Math.min(d - 1.7, b - d) + (noise2(k % this.W * CELL / 2.4 + 3, Math.floor(k / this.W) * CELL / 2.4) - .5) * 1.2, lv, .6); }); }
+      note({ from: -o.up, to: g + 1.5 + (o.land ? o.down : 0), wide: w, lat: la });
+    }
+    if (kind === 'canyon') { // a gulch right across the country, with a creek at the bottom
+      const c = this.line, i = Math.round(s) % c.n, g = o.gap, lv = this.lift(c.x[i], c.y[i]) - o.deep, nx = -c.ty[i], ny = c.tx[i], sd = this.seed, wave = Array.from({ length: 133 }, (_, q) => (noise2((q - 66) / 14 + sd, 3) - noise2(sd, 3)) * .9);
+      this.along(s, -o.up, 0, (k, d, lat, m) => { H[k] += o.h * kickUp(1 + d / o.up) * m; }); this.along(s, g, g + 14, (k, d, lat, m) => { H[k] += 1.1 * (1 - smooth(g + 1.5, g + 14, d)) * m; });
+      const full = c.half[i] + c.verge[i] + 1; this.around(c.x[i], c.y[i], 66, (k, x, y) => {
+        const dx = x - c.x[i], dy = y - c.y[i], lat = dx * nx + dy * ny, a = Math.abs(lat); if (a > 62) return; const o2 = Math.max(0, a - full), d = dx * c.tx[i] + dy * c.ty[i] + wave[Math.round(lat) + 66] * o2; if (d < -1 || d > g + 1) return;
+        const other = this.S[k] >= 0 && Math.abs(((this.S[k] - s + c.n * 1.5) % c.n) - c.n / 2) > 40 ? 1 : 0; if (other) return; const u = Math.min(d + .3, g + .3 - d) / g * 2, open = smooth(62, 40, a) * (this.E[k] < 0 && this.S[k] < 0 ? smooth(0, 8, -this.E[k] + (a < full + 14 ? 9 : 0)) : 1);
+        const base = H[k]; H[k] = lerp(base, Math.min(base, lerp(lv + o.deep, lv - .2, smooth(0, .62, u))), open); if (open > .9 && u > .5) this.pour(k, (u - .7) * g * .5, lv + .35, .5);
+      });
+      note({ from: -o.up, to: g + 14, wide: 2 * c.half[i] - .4, lat: 0 });
+    }
+    if (kind === 'pipe') { const c = this.line; this.along(s, -o.l / 2, o.l / 2, (k, d, lat) => { const i = Math.round(this.S[k]) % c.n, u = Math.min(1.12, Math.abs(lat) / (c.half[i] + c.verge[i])); H[k] += o.h * u ** 2.3 * smooth(o.l / 2, o.l / 2 - 16, Math.abs(d)) * smooth(-9, -1, this.E[k]); }); note({ from: -o.l / 2, to: o.l / 2 }); }
+    if (kind === 'shelf') this.along(s, -o.l / 2 - 7, o.l / 2 + 7, (k, d, lat, m) => { H[k] += o.h * smooth(o.lat - 1.3, o.lat + 1.3, lat) * smooth(o.l / 2 + 7, o.l / 2 - 3, Math.abs(d)) * m; });
+    if (kind === 'gap') { // up, over the lava, and down the other side
+      const g = o.gap, c = this.line, i = Math.round(s) % c.n, lv = this.lift(c.x[i], c.y[i]) - .35;
+      add(-o.up, g + o.down, d => (d <= 0 ? o.h * kickUp(1 + d / o.up) : d >= g ? o.land * rampUp(1 - (d - g) / o.down) : o.land * smooth(g - 3.2, g, d)));
+      this.along(s, -3, g + 3, (k, d, lat, m) => { if (this.E[k] > -3.2) this.pour(k, Math.min(d - .3, (g - 2.9 - d) * .6, this.E[k] + 3.2), lv, .7); });
+      note({ from: -o.up, to: g + o.down });
+    }
+  }
+
+  // Ground that is really the roof of something: it holds trucks up, but isn't drawn.
+  bump(k, h) { if (h <= 0) return; this.H[k] += h; (this.roofs = this.roofs || new Map()).set(k, h); }
+  // Liquid in a cell: v metres inside its edge, surface at lv, so deep.
+  pour(k, v, lv, deep) {
+    if (v <= this.wet[k]) return;
+    this.wet[k] = v; if (v < -1.4) return;
+    const t = smooth(-1, .7, v); this.H[k] = lerp(this.H[k], lv - (this.arena ? .1 : .45), t); this.level[k] = lv;
+  }
+
+  patch(kind, s, o, at) {
+    const N = this.line.n, st = this.line.step, wob = (x, y, a) => (noise2(x / 3.1 + this.seed * 7, y / 3.1) - .5) * a + (noise2(x / 1.3, y / 1.3 + this.seed) - .5) * a * .35;
+    if (kind === 'boost') { const q = this.place(s, o.lat || 0); this.boosts.push({ x: q.x, y: q.y, h: q.h, l: 7, w: 5.4 }); return; }
+    if (kind === 'icezone') { // a whole stretch of it
+      let len = at(o.to) - s; if (len < 0) len += N; len *= st;
+      this.along(s, -2, len + 2, (k, d, lat) => { const x = k % this.W * CELL, y = Math.floor(k / this.W) * CELL; this.ice[k] = Math.max(this.ice[k], Math.min(d, len - d, lat - o.a, o.b - lat, 6) + wob(x, y, 3)); }); return;
+    }
+    if (kind === 'lavaside') { // lava eats into one side of the road
+      const c = this.line, i0 = Math.round(s) % N, lv = this.lift(c.x[i0], c.y[i0]) - .3;
+      this.along(s, -o.l / 2 - 4, o.l / 2 + 4, (k, d, lat) => { const x = k % this.W * CELL, y = Math.floor(k / this.W) * CELL, u = clamp(1 - (2 * d / o.l) ** 2, -1, 1), i = Math.round(this.S[k]) % N, from = c.half[i] + c.verge[i] - o.w * (u > 0 ? Math.sqrt(u) : u * 2); this.pour(k, Math.min(lat * o.side - from, 4) + wob(x, y, .9), lv, .6); }); return;
+    }
+    const q = this.place(s, o.lat || 0), c = Math.cos(q.h), sn = Math.sin(q.h), lv = kind === 'water' ? this.lift(q.x, q.y) - .12 : 0, wv = kind === 'water' || kind === 'lava';
+    this.around(q.x, q.y, o.l * .7 + 5, (k, x, y) => {
+      const v = inOval(x, y, q.x, q.y, o.l / 2, o.w / 2, q.h) + wob(x, y, 2.2);
+      if (wv) this.pour(k, v, lv, .6); else { const G = this[kind]; if (v > G[k]) G[k] = v; if (kind === 'mud') this.H[k] -= .16 * smooth(-.8, 1.4, v); }
+    });
+    if (wv) this.pools.push({ kind, x: q.x, y: q.y, r: Math.max(o.l, o.w) / 2, h: q.h, l: o.l, w: o.w });
+  }
+
+  // Lava lakes and frozen ponds out in the country, away from the road.
+  wild() {
+    const { E, wet, ice } = this, sd = this.seed * 31;
+    const [w, h] = this.size, pools = this.coarse(3, (x, y) => 3.6 - Math.abs(noise2(x / 24 + sd, y / 24) - .5) * 21.6), ragged = this.coarse(2, (x, y) => (noise2(x / 4, y / 4 + sd) - .5) * 2.4), rim = this.coarse(4, (x, y) => noise2(x / 9, y / 9 + sd) * 9);
+    if (this.cup === 'melt') this.each((k, x, y) => {
+      const o = -E[k]; if (o < 1.5) return; const p = pools(k); if (p < -2.7) return;
+      const v = Math.min(p + ragged(k), (o - 2.6) * .9, 5, Math.min(x, y, w - x, h - y) * .5 - 3.4 - rim(k));
+      if (v > -1.4 && v > wet[k]) this.pour(k, v, this.lift(x, y) - .5, .6);
+    });
+    const ponds = this.cup === 'frost' && this.coarse(2, (x, y) => (noise2((x + noise2(x / 8, y / 8 + sd) * 14) / 19 + sd, (y + noise2(x / 8 + sd, y / 8) * 14) / 19) - .7) * 34);
+    if (ponds) this.each((k, x, y) => { const o = -E[k]; if (o > 2) { const v = Math.min(ponds(k), o - 3, Math.min(x, y, this.size[0] - x, this.size[1] - y) - 5); if (v > ice[k]) ice[k] = v; } });
+  }
+
+  // ------------------------------------------------------------ things that move and hurt
+  mover(kind, s, o, at) {
+    const M = this.movers, line = this.line, add = m => { m.id = M.length; M.push(m); return m; };
+    const i = Math.round(s) % line.n, q = o.q || this.place(s, o.lat || 0), full = o.full || line.half[i] + line.verge[i];
+    if (kind === 'hay') return add({ kind, x: q.x, y: q.y, h: q.h, r: 1.5, still: true });
+    if (kind === 'tumble') { const c = this.crossing(q, o.way || 1, full + 9); return add({ kind, snow: !!o.snow, ...c, speed: 5.5, every: Math.max(o.every, c.len / 5.5 + .4), phase: o.phase, r: 1.25 }); }
+    if (kind === 'cow') return add({ kind, ...this.crossing(q, o.way || 1, full + 7), speed: 2.7, stop: 3.5, every: o.every, phase: o.phase, r: 1.7 });
+    if (kind === 'toad') { const c = this.crossing(q, o.way || 1, full + 4); return add({ kind, ...c, speed: 4.4, every: Math.max(o.every, c.len / 4.4 + .5), phase: o.phase, r: 1.25 }); }
+    if (kind === 'tramp') return add({ kind, x: q.x, y: q.y, h: q.h, r: 2.5, up: o.up || 10.6, still: true });
+    if (kind === 'hole') return add({ kind, x: q.x, y: q.y, r: o.r, from: o.from });
+    if (kind === 'cannon') { const e = this.place(at(o.to), 0), t = this.toss(q.x, q.y, [e.x, e.y], o.up); for (const f of [.16, .28, .4, .52, .64, .76]) this.arcCoins(q.x, q.y, t, [f]); this.cannon = { s, x: q.x, y: q.y, h: q.h, to: e, r: line.half[i] }; return add({ kind, x: q.x, y: q.y, h: q.h, r: line.half[i] + .4, ...t }); }
+    if (kind === 'belt') { const spots = [], n = Math.round(o.l / o.w); for (let k = 0; k < n; k++) { const p = this.place(s + (k + .5 - n / 2) * o.w / line.step, o.lat); spots.push([p.x, p.y, Math.cos(p.h) * o.pull, Math.sin(p.h) * o.pull]); } return add({ kind, x: q.x, y: q.y, h: q.h, spots, l: o.l, w: o.w, pull: o.pull, r: o.w / 2 - .9 }); }
+    if (kind === 'tide') { const spots = [], n = Math.round(o.l / 4); for (let k = 0; k < n; k++) { const p = this.place(s + (k + .5 - n / 2) * 4 / line.step, o.lat); spots.push([p.x, p.y]); } const e = (o.l / 2 + 4) / line.step; return add({ kind, x: q.x, y: q.y, h: q.h, z: this.height(q.x, q.y), spots, l: o.l + 5, w: o.w, every: o.every, phase: o.phase, r: o.w / 2 - 1.5, lamps: [this.place(s - e - 14, full + .9), this.place(s - e - 14, -full - .9)] }); }
+    if (kind === 'sled') { let len = at(o.to) - s, lip = at(o.lip) - s; if (len < 0) len += line.n; if (lip < 0) lip += line.n; const l = this.place(s + lip, o.lat); for (let k = 0; k < 4; k++) add({ kind, s, len, lip, lat: o.lat, zl: this.height(l.x, l.y), speed: 16, every: Math.max(16, len * line.step / 16 + 1), phase: o.phase + k / 4, r: .9 }); return; }
+    if (kind === 'boulder') { const w = o.way || 1; return add({ kind, ...this.crossing(q, w, full + 5), speed: 11, every: o.every, phase: o.phase, r: 2.6, lamps: [this.place(s - 12, full + .9), this.place(s - 12, -full - .9)] }); }
+    if (kind === 'penguins') { const w = o.way || 1; for (let k = 0; k < o.n; k++) add({ kind: 'penguin', ...this.crossing(this.place(s + (k % 2) * .5, 0), w, full + 5), speed: 2.7, every: o.every, phase: o.phase, late: k * .85, r: .85, k }); return; }
+    if (kind === 'chaser') { let len = at(o.to) - s; if (len < 0) len += line.n; return add({ kind, s, len, lat: o.lat, speed: 19, every: o.every, phase: o.phase, r: 3.1, lamps: [this.place(s + 4, full + .9), this.place(s + 4, -full - .9)] }); }
+    if (kind === 'geyser') return add({ kind, x: q.x, y: q.y, every: o.every, phase: o.phase, r: 2.3 });
+    if (kind === 'stomper') return add({ kind, x: q.x, y: q.y, h: q.h, every: o.every, phase: o.phase, r: 2.9 });
+    if (kind === 'fireball') { let len = at(o.to) - s; if (len < 0) len += line.n; const spots = Array.from({ length: 7 }, (_, k) => { const r = seeded(this.seed * 100 + M.length * 10 + k), z = this.place(s + r() * len, (r() * 2 - 1) * (full - 5.5)); return [z.x, z.y]; }); return add({ kind, spots, every: o.every, phase: o.phase, r: 2.7 }); }
+  }
+  crossing(q, w, d) { const nx = -Math.sin(q.h) * w, ny = Math.cos(q.h) * w; return { x0: q.x - nx * d, y0: q.y - ny * d, dx: nx, dy: ny, len: d * 2 }; }
+
+  // Where a mover is at a time, dangerous or not. What it shows is all a function of time, so every tablet agrees.
+  state(m, time) {
+    const lap = time / (m.every || 1) + (m.phase || 0), turn = Math.floor(lap), t = (lap - turn) * (m.every || 1), H = (x, y) => this.height(x, y);
+    switch (m.kind) {
+      case 'hay': return { on: true, x: m.x, y: m.y, z: H(m.x, m.y), h: 1.6, hit: 'bump', hurt: 0 };
+      case 'tramp': return { on: true, x: m.x, y: m.y, z: H(m.x, m.y), h: 1.3, hit: 'fling', up: m.up };
+      case 'vent': case 'cannon': case 'spring': return { on: true, x: m.x, y: m.y, z: H(m.x, m.y), h: 1.6, hit: 'fling', up: m.up, vx: m.vx, vy: m.vy };
+      case 'belt': return { on: true, x: m.x, y: m.y, z: H(m.x, m.y), h: 1, hit: 'push', spots: m.spots };
+      case 'hole': { const a = time - m.from, open = m.from ? smooth(0, 1.6, a) : 1; return a < -3.5 ? null : { on: open > .55, x: m.x, y: m.y, z: H(m.x, m.y), h: 1.1, r: m.r * open * .82, open, warn: a < 0 && m.from ? 1 + a / 3.5 : 0, hit: 'pop', hurt: 4 }; }
+      case 'tide': { const e = m.every, hi = smooth(e * .44, e * .56, t) * smooth(e, e * .88, t), warn = t > e * .44 - 1.6 && t < e * .5 ? 1 : 0; return { on: hi > .45, x: m.x, y: m.y, z: m.z, h: .7, hit: 'burn', hurt: 8, up: hi, warn, spots: m.spots }; }
+      case 'cow': case 'toad': {
+        const mid = m.len / 2, stop = m.stop || 0; let go = t * m.speed; if (go > mid) go = Math.max(mid, go - stop * m.speed); if (go > m.len) return null; const still = stop && go === mid; let hop = 0;
+        if (m.kind === 'toad') { const b = go / 3.6, f = b - Math.floor(b), u = clamp((f - .35) / .65, 0, 1); go = (Math.floor(b) + smooth(0, 1, u)) * 3.6; hop = Math.sin(u * Math.PI) * 1.9; if (go > m.len) return null; }
+        const x = m.x0 + m.dx * go, y = m.y0 + m.dy * go; return { on: this.edge(x, y) > -1.5, x, y, z: H(x, y) + hop, h: m.kind === 'cow' ? 2.6 : 1.7, hit: 'bump', hurt: m.kind === 'cow' ? 0 : 3, vx: still ? 0 : m.dx * m.speed, vy: still ? 0 : m.dy * m.speed, go, still, hop, dir: Math.atan2(m.dy, m.dx) };
+      }
+      case 'sled': {
+        const go = t * m.speed / this.line.step; if (go > m.len) return null; const q = this.place(m.s + go, m.lat + Math.sin(go * .09 + m.id) * .5), g = H(q.x, q.y), d = (go - m.lip) * this.line.step, z = d > 0 ? Math.max(g, m.zl + d * .42 - 11 * (d / m.speed) ** 2) : g;
+        return { on: true, x: q.x, y: q.y, z, h: 1.4, hit: 'bump', hurt: 0, vx: Math.cos(q.h) * m.speed, vy: Math.sin(q.h) * m.speed, go, dir: q.h, fly: z > g + .1, end: smooth(m.len, m.len - 6, go) * smooth(0, 5, go) };
+      }
+      case 'tumble': case 'boulder': case 'penguin': {
+        const go = (t - (m.late || 0) - (m.kind === 'boulder' ? 1.6 : 0)) * m.speed; if (go < 0 || go > m.len) return m.kind === 'boulder' && go < 0 ? { warn: 1 + go / (1.6 * m.speed), x: m.x0, y: m.y0, z: H(m.x0, m.y0) } : null;
+        const x = m.x0 + m.dx * go, y = m.y0 + m.dy * go, g = H(x, y), hop = m.kind === 'tumble' ? Math.abs(Math.sin(go / m.len * Math.PI * 5)) * 1.5 : m.kind === 'boulder' ? Math.abs(Math.cos(go / m.len * Math.PI * 2)) ** 3 * 2.2 * smooth(m.len * .4, 0, Math.abs(go - m.len / 2) < m.len * .3 ? m.len : 0) + 2.6 * smooth(6, 0, Math.min(go, m.len - go)) : m.len / 2 - Math.abs(go - m.len / 2) < 6.5 ? .9 * Math.sin(Math.PI * clamp((m.len / 2 - Math.abs(go - m.len / 2) - 3) / 3.5, 0, 1)) : 0;
+        const k = { tumble: ['bump', 3, 2.4], boulder: ['squash', 16, 4], penguin: ['bump', 2, 1.8] }[m.kind];
+        return { on: this.edge(x, y) > -1.5, x, y, z: g + hop, h: k[2], hit: k[0], hurt: k[1], vx: m.dx * m.speed, vy: m.dy * m.speed, go };
+      }
+      case 'chaser': {
+        const go = (t - 1.8) * m.speed / this.line.step; if (go < 0) return { warn: t / 1.8, x: 0, y: 0, z: 0, wait: true };
+        if (go > m.len + 6) return null;
+        const f = go / m.len, q = this.place(m.s + go, m.lat + Math.sin(go * .06 + m.id) * 2.2), r = m.r * lerp(.62, 1.12, Math.min(1, f)); if (f > 1) return { burst: (go - m.len) / 6, x: q.x, y: q.y, z: H(q.x, q.y), r };
+        return { on: true, x: q.x, y: q.y, z: H(q.x, q.y) + 3 * smooth(7, 0, go), r, h: r * 2, hit: 'squash', hurt: 14, vx: Math.cos(q.h) * m.speed, vy: Math.sin(q.h) * m.speed, go, dir: q.h };
+      }
+      case 'geyser': { const up = 1.35, z = H(m.x, m.y), on = t < up; return { on: on && t > .06, x: m.x, y: m.y, z, h: 9, hit: 'pop', hurt: 7, blast: on ? Math.sin(Math.PI * Math.min(1, t / up)) ** .4 : 0, warn: t > m.every - 1.3 ? (t - m.every + 1.3) / 1.3 : 0 }; }
+      case 'stomper': { // up, shake, slam, hold, lift
+        const z = H(m.x, m.y), e = m.every, top = 7.2; let hi, warn = 0, on = false, hit = 'squash';
+        if (t < .16) { hi = top * (1 - (t / .16) ** 2); on = hi < 3; } else if (t < .75) { hi = 0; on = true; hit = t < .3 ? 'squash' : 'bump'; } else if (t < 2) { hi = top * smooth(0, 1, (t - .75) / 1.25); on = hi < 1.2; hit = 'bump'; } else { hi = top; warn = clamp((t - e + 1.1) / 1.1, 0, 1); }
+        return { on, x: m.x, y: m.y, z, up: hi, h: 3, hit, hurt: hit === 'squash' ? 16 : 0, warn };
+      }
+      case 'fireball': { // its shadow first, then the ball, then a burning patch
+        const [x, y] = m.spots[(turn % 7 + 7) % 7], z = H(x, y), land = 1.9; return t < land ? { x, y, z, warn: t / land, up: (land - t) * 26, lean: (land - t) * 9 } : t < land + .9 ? { on: true, x, y, z, h: 2.4, hit: 'burn', hurt: 12, blast: (t - land) / .9 } : null;
+      }
+      case 'roller': { const a = m.way * time * m.speed / m.R + m.phase * TAU, x = m.x + Math.cos(a) * m.R, y = m.y + Math.sin(a) * m.R * (m.sq || 1), vx = -Math.sin(a) * m.speed * m.way, vy = Math.cos(a) * m.speed * m.way * (m.sq || 1); return { on: true, x, y, z: H(x, y), h: m.r * 2, hit: 'squash', hurt: 14, vx, vy, go: time * m.speed, dir: Math.atan2(vy, vx) }; }
+    }
+    return null;
+  }
+
+  hazards(time, out = []) {
+    out.length = 0;
+    for (const m of this.movers) {
+      const s = this.state(m, time); if (!s || !s.on) continue;
+      const put = (x, y, vx, vy) => out.push({ kind: m.kind, x, y, z: s.z, r: s.r || m.r, h: s.h, hit: s.hit, hurt: s.hurt, up: s.up, vx, vy, id: m.id });
+      if (s.spots) for (const q of s.spots) put(q[0], q[1], q[2] || 0, q[3] || 0); else put(s.x, s.y, s.vx, s.vy);
+    }
+    return out;
+  }
+
+  // Explosions that belong to the scenery, for the picture and the shaking; what hurts is in hazards(). Each goes off at
+  // t0 + n * every. Sizes stay under .8 for the ones that keep coming, so the screen doesn't flash all the time.
+  explode() {
+    const B = [], H = (x, y) => this.height(x, y) + .4, add = (x, y, t0, every, size) => { const b = { x, y, z: H(x, y), t0, every, size }; B.push(b); return b; }, moving = [];
+    for (const b of this.bangs) add(b.x, b.y, -b.phase * b.every, b.every, .78);
+    for (const m of this.movers) {
+      const t0 = -(m.phase || 0) * (m.every || 1), e = m.every;
+      if (m.kind === 'boulder') add(m.x0, m.y0, t0 + 1.6, e, .95); // dynamite sets it off
+      if (m.kind === 'geyser') add(m.x, m.y, t0, e, .45);
+      if (m.kind === 'chaser' && m.lamps) for (const p of m.lamps) add(p.x, p.y, t0 + 1.8, e, 1.15);
+      if (m.kind === 'hole' && m.from) add(m.x, m.y, m.from, 1e6, .8);
+      if (m.kind === 'tide') for (const k of [0, m.spots.length - 1]) add(m.spots[k][0], m.spots[k][1], t0 + e * .46, e, .6);
+      if (m.kind === 'cannon') for (const u of [1, -1]) add(m.x - Math.sin(m.h) * u * (m.r + 3), m.y + Math.cos(m.h) * u * (m.r + 3), u * .9, 3.6, .75);
+      if (m.kind === 'fireball') moving.push([add(m.spots[0][0], m.spots[0][1], t0 + 1.9, e, .75), m]);
+    }
+    // Fireballs come down somewhere else each time.
+    this.booms = time => { for (const [b, m] of moving) { const n = Math.floor(time / m.every + m.phase), q = m.spots[(n % m.spots.length + m.spots.length) % m.spots.length]; b.x = q[0]; b.y = q[1]; b.z = H(q[0], q[1]); } return B; };
+  }
+
+  // The quick way round: the straightest line that stays on good ground.
+  bestLine() {
+    const L = this.line, n = L.n, lo = new Float32Array(n), hi = new Float32Array(n), o = L.best;
+    for (let i = 0; i < n; i++) { // the widest clear strip across the road here
+      const w = L.half[i] - 1.7; let a = null, best = [-.1, .1], size = -1;
+      for (let lat = -w; lat <= w + 1.01; lat += .5) { const x = L.x[i] - L.ty[i] * lat, y = L.y[i] + L.tx[i] * lat, k = this.cell(x, y), ok = lat <= w && this.mud[k] < .1 && this.wet[k] < -1.3 && this.E[k] > 1.8; if (ok) { if (a === null) a = lat; } else if (a !== null) { if (lat - .5 - a > size) { size = lat - .5 - a; best = [a, lat - .5]; } a = null; } }
+      lo[i] = best[0]; hi[i] = best[1];
+    }
+    const lo2 = lo.slice(), hi2 = hi.slice(); // keep clear a little before and after
+    for (let i = 0; i < n; i++) for (let k = -7; k <= 7; k++) { const j = (i + k + n) % n; if (Math.min(hi[i], hi2[j]) - Math.max(lo[i], lo2[j]) > 1) { hi[i] = Math.min(hi[i], hi2[j]); lo[i] = Math.max(lo[i], lo2[j]); } }
+    for (const reach of [24, 16, 10, 6, 4, 3]) for (let r = 0; r < 60; r++) for (let i = 0; i < n; i++) {
+      const a = (i + n - reach) % n, b = (i + reach) % n, ax = L.x[a] - L.ty[a] * o[a], ay = L.y[a] + L.tx[a] * o[a], bx = L.x[b] - L.ty[b] * o[b], by = L.y[b] + L.tx[b] * o[b];
+      const want = ((ax + bx) / 2 - L.x[i]) * -L.ty[i] + ((ay + by) / 2 - L.y[i]) * L.tx[i]; o[i] = clamp(o[i] + (want - o[i]) * .7, lo[i], hi[i]);
+    }
+    o.set(blurRing(o.slice(), 4, 2)); for (let i = 0; i < n; i++) o[i] = clamp(o[i], lo[i], hi[i]);
+  }
+
+  near(x, y, hint = -1) {
+    const L = this.line, n = L.n; let b = 1e18, at = 0;
+    if (hint === undefined || hint < 0) { for (let i = 0; i < n; i++) { const dx = L.x[i] - x, dy = L.y[i] - y, d = dx * dx + dy * dy; if (d < b) { b = d; at = i; } } return at; }
+    for (let k = -14; k <= 22; k++) { let i = hint + k; if (i < 0) i += n; else if (i >= n) i -= n; const dx = L.x[i] - x, dy = L.y[i] - y, d = dx * dx + dy * dy; if (d < b) { b = d; at = i; } }
+    return at;
+  }
+
+  // ------------------------------------------------------------ reading the ground
+  finish(def) {
+    const { E, R, W, Hn } = this;
+    for (const b of this.blocks) this.around(b.x, b.y, b.r + 8, (k, x, y) => { E[k] = Math.min(E[k], hypot(x - b.x, y - b.y) - b.r); });
+    const kind = this.kind = new Uint8Array(E.length), wetKind = SURF_LIST.indexOf(this.cup === 'melt' ? 'lava' : 'water'), off = SURF_LIST.indexOf(this.cup === 'frost' ? 'snow' : 'off');
+    for (let k = 0; k < kind.length; k++) kind[k] = this.wet[k] > .3 ? wetKind : this.ice[k] > 0 ? 3 : this.mud[k] > 0 ? 2 : R[k] > 0 ? 0 : off;
+    for (const b of this.boosts) this.around(b.x, b.y, b.l, (k, x, y) => { if (inBox(x, y, b.x, b.y, b.l, b.w, b.h) > 0) kind[k] = 6; });
+    if (this.arena) this.web(def);
+  }
+  cell(x, y) { const i = clamp(Math.round(x / CELL), 0, this.W - 1), j = clamp(Math.round(y / CELL), 0, this.Hn - 1); return j * this.W + i; }
+  surface(x, y) { return SURF_LIST[this.kind[this.cell(x, y)]]; }
+  height(x, y) { return spline(this.H, this.W, this.Hn, x / CELL, y / CELL); }
+  normal(x, y, out = [0, 0, 1]) { const g = slopes(this.H, this.W, this.Hn, x / CELL, y / CELL), a = -g[0] / CELL, b = -g[1] / CELL, l = 1 / Math.sqrt(a * a + b * b + 1); out[0] = a * l; out[1] = b * l; out[2] = l; return out; }
+  read(G, x, y) {
+    const { W, Hn } = this, u = clamp(x / CELL, 0, W - 1.001), v = clamp(y / CELL, 0, Hn - 1.001), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, k = j * W + i;
+    return (G[k] * (1 - f) + G[k + 1] * f) * (1 - g) + (G[k + W] * (1 - f) + G[k + W + 1] * f) * g;
+  }
+  edge(x, y) { const out = Math.max(0, -x, x - this.size[0], -y, y - this.size[1]); return this.read(this.E, x, y) - out; }
+  edgeNormal(x, y, out = [0, 0]) { const d = .6, a = this.read(this.E, x + d, y) - this.read(this.E, x - d, y), b = this.read(this.E, x, y + d) - this.read(this.E, x, y - d), l = hypot(a, b); if (l < 1e-5) { out[0] = this.size[0] / 2 - x; out[1] = this.size[1] / 2 - y; const m = hypot(out[0], out[1]) || 1; out[0] /= m; out[1] /= m; } else { out[0] = a / l; out[1] = b / l; } return out; }
+  mapXY(x, y) { return [x / this.size[0], 1 - y / this.size[1]]; } // as a share of the map's width and height, from its top left
+}
+
+// Smooth reading of a grid (quadratic B-spline): no creases, and slopes() is exactly its slope.
+function spline(G, W, H, u, v) {
+  u = u < 1 ? 1 : u > W - 2 ? W - 2 : u; v = v < 1 ? 1 : v > H - 2 ? H - 2 : v;
+  const i = Math.floor(u + .5), j = Math.floor(v + .5), f = u - i, g = v - j, a = .5 * (.5 - f) * (.5 - f), c = .5 * (.5 + f) * (.5 + f), b = 1 - a - c, d = .5 * (.5 - g) * (.5 - g), e = .5 * (.5 + g) * (.5 + g), k = j * W + i;
+  return d * (a * G[k - W - 1] + b * G[k - W] + c * G[k - W + 1]) + (1 - d - e) * (a * G[k - 1] + b * G[k] + c * G[k + 1]) + e * (a * G[k + W - 1] + b * G[k + W] + c * G[k + W + 1]);
+}
+const slopeOut = [0, 0];
+function slopes(G, W, H, u, v) {
+  u = u < 1 ? 1 : u > W - 2 ? W - 2 : u; v = v < 1 ? 1 : v > H - 2 ? H - 2 : v;
+  const i = Math.floor(u + .5), j = Math.floor(v + .5), f = u - i, g = v - j, a = .5 * (.5 - f) * (.5 - f), c = .5 * (.5 + f) * (.5 + f), b = 1 - a - c, d = .5 * (.5 - g) * (.5 - g), e = .5 * (.5 + g) * (.5 + g), m = 1 - d - e, k = j * W + i, a1 = f - .5, c1 = f + .5, b1 = -2 * f, d1 = g - .5, e1 = g + .5, m1 = -2 * g;
+  const A = G[k - W - 1], B = G[k - W], C = G[k - W + 1], D = G[k - 1], E = G[k], F = G[k + 1], P = G[k + W - 1], Q = G[k + W], R = G[k + W + 1];
+  slopeOut[0] = d * (a1 * A + b1 * B + c1 * C) + m * (a1 * D + b1 * E + c1 * F) + e * (a1 * P + b1 * Q + c1 * R);
+  slopeOut[1] = d1 * (a * A + b * B + c * C) + m1 * (a * D + b * E + c * F) + e1 * (a * P + b * Q + c * R);
+  return slopeOut;
+}
+// Average round a closed ring, r steps each way, a few times.
+function blurRing(v, r, times) {
+  const n = v.length, w = 2 * r + 1;
+  for (let t = 0; t < times; t++) { const o = new Float32Array(n); let s = 0; for (let k = -r; k <= r; k++) s += v[(k + n) % n]; for (let i = 0; i < n; i++) { o[i] = s / w; s += v[(i + r + 1) % n] - v[(i - r + n) % n]; } v = o; }
+  return v;
+}
+
+// ---- Arenas: a rounded pit, described by distances from the middle. x and y count from the centre.
+const oval = (rx, ry, wob = 0) => (x, y) => { const a = Math.atan2(y, x), k = (Math.abs(x / rx) ** 2.6 + Math.abs(y / ry) ** 2.6) ** (1 / 2.6); return (1 - k) * Math.min(rx, ry) + wob * Math.sin(a * 5 + 1); };
+const ring = (n, r, off = 0, fn) => Array.from({ length: n }, (_, k) => { const a = off + k / n * TAU; return fn(Math.cos(a) * r, Math.sin(a) * r, a, k); });
+// A wedge to jump off: pointing along a, l long, w wide, h high at its lip, then a short drop back to the ground.
+const wedge = (x, y, cx, cy, a, l, w, h) => { const c = Math.cos(a), s = Math.sin(a), u = (x - cx) * c + (y - cy) * s, v = Math.abs((y - cy) * c - (x - cx) * s); return u < -l || u > l * .5 ? 0 : h * (u < 0 ? rampUp(1 + u / l) : rampUp(1 - u / (l * .5))) * smooth(w / 2 + 2.2, w / 2 - .6, v); };
+
+const Arenas = {
+  pit: { arena: true, size: 176, edge: oval(58, 50, .8), road: 3.4,
+    z(x, y, e) { // a high plateau with four ways up, a banked rim, and ramps between
+      const d = hypot(x, y), a = Math.atan2(y, x), arm = Math.min(Math.abs(x), Math.abs(y)), ramp = smooth(8.6, 4.4, arm), steep = 1 - smooth(11.5, 16, d), easy = 1 - clamp((d - 11.5) / 17, 0, 1);
+      let h = 3.7 * Math.max(steep, ramp * easy * easy * (3 - 2 * easy)); h += 2.1 * smooth(8, 0, e) ** 1.6;
+      for (const q of Arenas.pit.wedges) h = Math.max(h, wedge(x, y, ...q)); return h; },
+    wedges: ring(4, 35, Math.PI / 4, (x, y, a) => [x, y, a + Math.PI / 2, 10, 9, 2.9]),
+    mud: [[-30, 3, 13, 8, .4], [31, -4, 13, 8, -.5]], boosts: ring(4, 43, 0, (x, y, a) => [x, y * .86, a + Math.PI / 2]),
+    blocks: [...ring(4, 27, Math.PI / 4, (x, y) => [x, y, 2.3, 'rock']), [-46, 16, 1.9, 'crates'], [46, -16, 1.9, 'crates'], [-16, 40, 1.9, 'crates'], [16, -40, 1.9, 'crates'], [44, 22, 2.2, 'rock'], [-44, -22, 2.2, 'rock']],
+    tnt: [[0, 0], [0, 28], [0, -28], [-32, 12], [32, -12], [-36, -12], [32, 16]], bangs: 4, bangTurn: .4,
+    crates: [[0, 4.5], [0, -4.5], [4.5, 0], [-4.5, 0], [50, 0], [-50, 0], [0, 42], [0, -42]], cells: ring(6, 22, .52, (x, y) => [x, y]).concat([[38, 34], [-38, 34], [38, -34], [-38, -34]]),
+    coins: [...ring(4, 35, Math.PI / 4, (x, y, a) => ({ x: x - Math.sin(a) * 3, y: y + Math.cos(a) * 3, a: a + Math.PI / 2, n: 5, up: 2.6 })), ...ring(4, 20, 0, (x, y, a) => ({ x, y, a, n: 5 }))],
+    spawn: 38, movers: t => [...ring(4, 20.5, Math.PI / 4, (x, y) => ({ kind: 'spring', x: t.cx + x, y: t.cy + y, r: 2.5, ...t.toss(t.cx + x, t.cy + y, [t.cx + x * .12, t.cy + y * .12], 14) })), { kind: 'roller', x: t.cx, y: t.cy, R: 50, sq: .86, speed: 12.5, way: 1, phase: .1, r: 2.3 }],
+    roam: [[0, 0], ...ring(4, 22, 0, (x, y) => [x, y]), ...ring(8, 34, .39, (x, y) => [x, y]), ...ring(12, 45, 0, (x, y) => [x, y * .86])] },
+  rink: { arena: true, size: 176, edge: oval(58, 48, .5), road: 99,
+    z(x, y, e) { let h = 1.7 * smooth(6.5, 0, e) ** 1.7; for (const q of Arenas.rink.wedges) h = Math.max(h, wedge(x, y, ...q)); h += 1.1 * smooth(8.5, 3, hypot(x, y - 27)) + 1.1 * smooth(8.5, 3, hypot(x, y + 27)); return h; },
+    wedges: [[-10.5, 0, 0, 10, 9, 2.7], [10.5, 0, Math.PI, 10, 9, 2.7], [-30, -20, .9, 9, 8, 2.3], [30, 20, .9 + Math.PI, 9, 8, 2.3]],
+    ice: (x, y, e) => { let v = e - 3.4; for (const [a, b] of [[-34, 16], [34, -16], [0, 27], [0, -27]]) v = Math.min(v, hypot(x - a, y - b) - 9.5); for (const q of Arenas.rink.wedges) v = Math.min(v, -inBox(x, y, q[0] - Math.cos(q[2]) * 3, q[1] - Math.sin(q[2]) * 3, 16, 9.5, q[2], 1.5)); return v; },
+    wet: [[0, 0, 7.4, 4.6, 0], [-21, -33, 5, 4, .4], [22, 33, 5, 4, .4], [44, 4, 4.6, 5.4, 0], [-45, -5, 4.6, 5.4, 0]],
+    blocks: [...[[-34, 16], [34, -16]].flatMap(([x, y]) => ring(5, 5.4, y > 0 ? 2.2 : -.95, (a, b, q, k) => (k < 4 ? [x + a, y + b, 1.7, 'fort'] : null)).filter(Boolean)), [-13, 38, 1.6, 'fort'], [13, -38, 1.6, 'fort'], [20, 12, 1.7, 'fort'], [-20, -12, 1.7, 'fort'], [-14, 17, 1.6, 'fort'], [14, -17, 1.6, 'fort']], tall: 1.5,
+    boosts: [[-26, 38, 0], [26, -38, Math.PI]],
+    tnt: [[-16, 4], [16, -8], [-48, 8], [48, -4], [8, 16], [4, -20], [44, 20], [-40, -28]], bangs: 4, bangTurn: .4,
+    crates: [[-34, 16], [34, -16], [0, 27], [0, -27], [50, 20], [-50, -20], [0, 42], [0, -42]], cells: [[25, 0], [-25, 0], [44, 26], [-44, -26], [40, -30], [-40, 30], [10, 10], [-10, -10]],
+    coins: [{ x: 0, y: 0, a: 0, n: 7, up: 2.8 }, { x: -44, y: 14, a: 1.6, n: 5 }, { x: 46, y: -14, a: 1.6, n: 5 }, { x: 24, y: 22, a: .9, n: 5 }, { x: -24, y: -22, a: .9, n: 5 }, { x: 0, y: 36, a: 0, n: 5 }, { x: 0, y: -36, a: 0, n: 5 }],
+    spawn: 38, spawnOff: .262, movers: t => { const l = []; for (const [x, dx, ph, w] of [[-7, 0, 0, 1], [27, 0, .5, -1]]) for (let k = 0; k < 5; k++) l.push({ kind: 'penguin', x0: t.cx + x + (k % 2) * .5, y0: t.cy - 53 * w, dx: 0, dy: w, len: 106, speed: 3, every: 40, phase: ph, late: k * .85, r: .85, k }); l.push({ kind: 'roller', x: t.cx, y: t.cy, R: 40, sq: .82, speed: 10.5, way: -1, phase: .6, r: 2.3 }); [[34, 31, 24], [-34, -31, 24], [-30, 8, 48], [30, -6, 48], [12, 22, 72], [-12, -22, 72], [-8, 42, 96], [8, -42, 96]].forEach(([x, y, from]) => l.push({ kind: 'hole', x: t.cx + x, y: t.cy + y, r: 3.5, from })); return l; },
+    roam: [[17, 7], [-17, -7], [14, -7], [-14, 7], ...ring(6, 24, .5, (x, y) => [x, y]), ...ring(10, 32, 0, (x, y) => [x, y * .9]), ...ring(12, 46, .2, (x, y) => [x, y * .82])] },
+  caldera: { arena: true, size: 180, edge: oval(60, 54, .6), road: 99,
+    // One island in the middle, five around it, bridges between, lava everywhere else.
+    isles: [[0, 0, 14.5, 1.3], ...ring(5, 37, Math.PI / 2, (x, y, a, k) => [x * 1.04, y * .95, 15, .8 + (k % 2) * .3])],
+    land(x, y) { const I = Arenas.caldera.isles; let v = -99, b = -99; for (const [a, c, r] of I) v = Math.max(v, r - hypot(x - a, y - c)); const seg = (p, q, w) => { const dx = q[0] - p[0], dy = q[1] - p[1], f = clamp(((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy), 0, 1); return w - hypot(x - p[0] - dx * f, y - p[1] - dy * f); }; for (let k = 1; k <= 5; k++) { b = Math.max(b, seg(I[0], I[k], 6.2), seg(I[k], I[k % 5 + 1], 5.8)); } return [v, b]; },
+    z(x, y) { const [v, b] = this.land(x, y), I = Arenas.caldera.isles; let s = 0, w = 0; for (const [a, c, r, h] of I) { const u = 1 / (1 + Math.max(0, hypot(x - a, y - c) - r * .55) ** 3); s += u * h; w += u; } const top = s / w; return (top + .15 * smooth(2, -7, v) * smooth(0, 3, b)) * smooth(-2.4, 4, Math.max(v, b)); },
+    wetAll(x, y) { const [v, b] = this.land(x, y); return -Math.max(v, b) - .2; },
+    blocks: [...ring(5, 7.4, Math.PI / 2 + .63, (x, y) => [x, y, 1.5, 'rock']), ...ring(5, 44, Math.PI / 2, (x, y) => [x * 1.04, y * .95, 1.8, 'rock'])], boosts: ring(5, 21, Math.PI / 2, (x, y, a) => [x * 1.02, y * .96, a]),
+    tnt: [[-26, 17], [26, 17], [-24, -19], [24, -19], [12, 33], [-22, -40]], bangs: 4, bangTurn: .2,
+    crates: [[0, 0], ...ring(5, 37, Math.PI / 2, (x, y) => [x * 1.04, y * .95])].concat([[3, 3]]), cells: ring(5, 41, Math.PI / 2 + .19, (x, y) => [x * 1.04, y * .95]).concat(ring(5, 10.4, Math.PI / 2, (x, y) => [x, y])),
+    coins: [...ring(5, 24, Math.PI / 2, (x, y, a) => ({ x, y, a, n: 4 })), ...ring(5, 31, Math.PI / 2 + .628, (x, y, a) => ({ x: x * 1.04, y: y * .95, a: a + Math.PI / 2, n: 5 }))],
+    spawn: 33, spawnOff: Math.PI / 2, movers: t => [...ring(5, 24, Math.PI / 2 + .628, (x, y, a, k) => ({ kind: 'geyser', x: t.cx + x, y: t.cy + y, every: 6, phase: k * .2, r: 2.6 })), ...ring(5, 41, Math.PI / 2 - .17, (x, y) => { const X = t.cx + x * 1.04, Y = t.cy + y * .95; return { kind: 'vent', x: X, y: Y, r: 2.4, ...t.toss(X, Y, [t.cx + x * .09, t.cy + y * .09], 14) }; }), ...ring(2, 1, 0, (x, y, a, k) => ({ kind: 'fireball', every: 4.6, phase: k * .5, r: 2.7, spots: Array.from({ length: 7 }, (_, q) => { const I = Arenas.caldera.isles[(q * 2 + k * 3 + (q >> 1)) % 6], f = seeded(q * 7 + k * 31 + 5), b = f() * TAU, d = 4 + f() * 5; return [t.cx + I[0] + Math.cos(b) * d, t.cy + I[1] + Math.sin(b) * d]; }) }))],
+    roam: [[4, -4], ...ring(5, 10.8, Math.PI / 2, (x, y) => [x, y]), ...ring(5, 27, Math.PI / 2, (x, y) => [x * 1.03, y * .96]), ...ring(5, 37, Math.PI / 2 + .2, (x, y) => [x * 1.04, y * .95]), ...ring(5, 37, Math.PI / 2 - .2, (x, y) => [x * 1.04, y * .95]), ...ring(5, 30, Math.PI / 2 + .628, (x, y) => [x * 1.04, y * .95])] },
+};
+
+const Tracks = { ids: ALL_TRACKS.concat(ARENAS), build: id => new Track(id) };

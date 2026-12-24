@@ -1,0 +1,245 @@
+// How everything works, shown inside the game: the HOW IT WORKS screen with a moving demo of every weapon, gadget, special
+// and crate, a TRY IT range to drive round with any of them, hints in the first races, and the frame round the little
+// GOTCHA picture (view.js draws what's in it). The words are made from the real numbers in data.js, so they stay true
+// when those change. Learn.facts() is plain: test/mech-guide.cjs uses it in Node to write HOW-IT-WORKS.md.
+var Learn = (() => {
+  // ---- The facts.
+  const half = s => Math.round(s * 2) / 2, secs = s => { const n = Math.max(.5, half(s)); return n === .5 ? 'half a second' : n === 1 ? '1\u00a0second' : n + '\u00a0seconds'; }, pct = v => Math.round(v * 100) + '%';
+  const STUN = {
+    slow: s => `Slows them down for ${s}.`, chill: s => `They go slow and slippery for ${s}.`, flat: s => `Flat tires! Slow and wobbly for ${s}.`, stuck: s => `Stuck in goo! They crawl for ${s}.`, tiny: s => `They shrink for ${s}. Tiny trucks are slow!`,
+    spin: () => 'They spin round and round.', freeze: s => `Freezes them solid for ${s}.`, pop: () => 'They fly up in the air!', squash: s => `Flat as a pancake for ${s}.`, stall: s => `Their engine stops for ${s}.`, halt: s => `They have to stop for ${s}.`,
+    lift: s => `A UFO holds them in the air for ${s}.`, ablaze: s => `They are on fire for ${s} and can't drive straight!`, shove: (s, h) => (h.push < 0 ? 'Yanks them back.' : 'Shoves them away.'),
+  };
+  const stun = id => { const h = ruleOf(id).hit; return STUN[h.stun](secs(h.secs), h); };
+  // What to say about each: from its own rules (q), two or three short sentences.
+  const SAY = {
+    tomato: q => [stun('tomato'), 'Shoots fast. Keep tapping!'], popcorn: q => [`${q.many} popcorns at once.`, stun('popcorn'), 'Get close first!'],
+    oil: q => ['Drive over it? WHOOPS!', stun('oil')], tacks: q => [stun('tacks')], gum: q => [stun('gum')], jack: q => ['A box with a surprise.', stun('jack')],
+    snowball: q => [stun('snowball')], gloves: q => ['Punches trucks next to you.', stun('gloves')], rocket: q => [`${q.many} rockets that chase the truck ahead.`, stun('rocket')],
+    zap: q => [`Zaps up to ${q.most} trucks close to you.`, stun('zap')], melon: q => ['Flies up high and lands on the truck ahead.', 'Big splash! ' + stun('melon')], bales: q => [`Drops ${q.many} hay bales across the road.`, 'CRUNCH! They bump into them and stop.'],
+    bubble: q => ['The next hit pops the bubble, not you.', `Lasts ${secs(q.lasts)}.`], smoke: q => [`Nobody can aim at you for ${secs(q.lasts)}.`, 'Rockets get lost.'], wash: q => ['Washes off gum, fire, snow and flat tires.', `Then nothing can stun you for ${secs(q.safe)}.`],
+    mirror: q => [`Shots fly back to the truck that fired, for ${secs(q.lasts)}.`], repair: q => [`Fixes your truck for ${secs(q.lasts)}.`, `You get ${Math.round(q.lasts * q.heal)} health back.`], decoy: q => ['Leaves a balloon truck behind you.', 'Shots and rockets hit it, not you.', `Stays ${secs(q.trap.secs)}.`],
+    dome: q => [`Nothing can hurt you for ${secs(q.lasts)}.`, 'Trucks bounce off you!'], iron: q => [`You are super heavy for ${secs(q.lasts)}.`, 'Ram them! Hits hardly hurt you.'], tennis: q => [`Swats away every shot for ${secs(q.lasts)}.`],
+    nitro: q => [`${pct(q.boost)} faster for ${secs(q.lasts)}.`, 'Ram somebody with it: CRUNCH!'], spring: q => ['Jump! And a push forward.', 'Hop over traps on the road.'], magnet: q => [`Coins and blue cells fly to you for ${secs(q.lasts)}.`],
+    hook: q => ['Grabs the truck ahead.', 'It gets yanked back. You get pulled forward!'], claws: q => [`No sliding for ${secs(q.lasts)}.`, 'Great on ice, snow and mud.'], hover: q => [`Float for ${secs(q.lasts)}.`, 'Over traps, mud, ice and lava!'],
+    jet: q => [`${pct(q.boost)} faster for ${secs(q.lasts)}.`, 'Ram somebody with it: CRUNCH!'], mega: q => [`You are ${q.scale === 2 ? 'twice' : q.scale + ' times'} as big for ${secs(q.lasts)}.`, 'Drive over trucks to squash them!'], shrink: q => ['Everyone near you goes tiny.', STUN.tiny(secs(q.hit.secs))],
+    wind: q => [`Fixes ${pct(q.heal)} of your truck.`, `And blows you forward for ${secs(q.lasts)}.`], hop: q => ['A big jump over trucks and traps.', 'Land on somebody: SQUISH!'], freeze: q => ['Freezing wind all around you.', stun('freeze')],
+    chomp: q => ['Bites the truck in front.', `Steals up to ${q.coins} coins!`, stun('chomp')], stop: q => ['All trucks near you hit the brakes.', stun('stop')], stomp: q => ['You jump up and slam down.', 'Everyone near you flies up in the air!'], honk: q => ['HOOOONK!', 'Blows trucks in front off the road.'],
+    fort: q => [`Pillows all around you for ${secs(q.lasts)}.`, 'Nothing can hurt you.', `Fixes ${pct(q.heal)} of your truck.`], poof: q => ['Vanish!', `You pop up ${q.ahead} meters further on.`], grab: q => [`Grabs up to ${q.most} trucks in front.`, 'They get yanked back. You get pulled forward!'],
+    storm: q => [`${q.many} snowballs, all at once.`, STUN.freeze(secs(GEAR.snowball.hit.secs))], boom: q => ['BOOM! Everyone near you flies up in the air.', 'And it shoots you forward.'],
+    dragon: q => ['A giant dragon flies up the road.', 'It sets the trucks in front on fire!'], ride: q => ['You sit on a rocket! It steers by itself.', `Super fast for ${secs(q.lasts)}. Trucks you hit go flying.`], thunder: q => ['Lightning hits everyone ahead of you.', stun('thunder')],
+    tiny: q => ['Everyone else goes tiny.', STUN.tiny(secs(GEAR.shrink.hit.secs))], piano: q => ['A piano falls on the truck in first place.', stun('piano')], meteors: q => [`${q.many} burning rocks fall on the road ahead.`, 'KABLAM!'],
+    ufo: q => ['A UFO beams up the truck ahead of you.', `You get ${q.coins} of its coins!`], twister: q => ['A tornado drives up the road.', 'It throws trucks all over the place.'], duck: q => ['Drops a duck bigger than a truck.', 'Trucks bounce off. You too!'],
+    disco: q => ['Party! Everyone near you has to dance.', stun('disco')], charge: q => ['Fixes your truck. Fills your energy.', `Gear is free for ${secs(q.lasts)}. Go crazy!`], gold: q => [`${q.coins} coins for you!`],
+  };
+  const WAY = {}, way = (w, ids) => ids.split(' ').forEach(i => { WAY[i] = w; });
+  way('ahead', 'tomato popcorn snowball rocket melon hook chomp honk grab storm dragon meteors twister ufo'); way('back', 'oil tacks gum jack bales decoy duck'); way('sides', 'gloves'); way('round', 'zap shrink freeze stop stomp boom tiny disco');
+  way('you', 'bubble smoke wash mirror repair dome iron tennis nitro spring magnet claws hover jet mega wind hop fort poof ride charge gold'); way('sky', 'thunder piano');
+  const WAYS = { ahead: 'GOES AHEAD', back: 'DROPS BEHIND YOU', sides: 'BOTH SIDES', round: 'ALL AROUND', you: 'FOR YOU', sky: 'FROM THE SKY' };
+  // What saves you from it, by the rules in race.js and sim.js.
+  function beaten(id) {
+    if (id === 'gold' || id === 'charge' || id === 'duck' || WAY[id] === 'you' && id !== 'mega' && id !== 'ride') return [];
+    const all = ['bubble', 'dome']; if (['tomato', 'popcorn', 'snowball', 'rocket', 'hook', 'storm'].includes(id)) return ['mirror', 'tennis', 'bubble', 'decoy', id === 'rocket' ? 'smoke' : 'dome'];
+    if (id === 'melon' || id === 'zap') return [...all, 'smoke']; if (id === 'oil' || id === 'gum') return ['hover', 'spring', 'claws', 'bubble']; if (id === 'tacks' || id === 'jack' || id === 'bales') return ['hover', 'spring', 'bubble', 'dome'];
+    if (id === 'dragon' || id === 'freeze' || id === 'stop' || id === 'tiny' || id === 'shrink') return [...all, 'wash']; if (id === 'decoy') return []; return all;
+  }
+  const PLUS = { spring: 'JUMPS HIGHER', decoy: 'STAYS LONGER', repair: 'FIXES MORE', wash: 'SAFE LONGER' };
+  function facts(id, o = {}) { // o: { plus: how good mine is, max: my truck's energy }
+    const g = GEAR[id], s = SPECIALS[id], c = !g && !s && CRATES[id], q = ruleOf(id), plus = o.plus || 0, h = q.hit || (c && q.like && GEAR[q.like].hit) || (id === 'storm' ? GEAR.snowball.hit : null), many = { popcorn: q.many, rocket: q.many, storm: q.many }[id] || 1;
+    const hurt = h && id !== 'mega' ? Math.round(h.hurt * (q.power || 1) * (g ? gearPower(plus) : 1)) : 0, cost = g ? gearCost(id, plus) : 0;
+    return { id, name: q.name, group: g ? g.kind : s ? 'special' : 'crate', line: q.line || '', say: SAY[id](id === 'mega' ? GEAR.mega : q), way: WAY[id], wayText: id === 'thunder' ? 'EVERYONE AHEAD' : id === 'piano' ? 'THE LEADER' : WAYS[WAY[id]], hurt, many, beaten: beaten(id),
+      cost, cells: g ? clamp(Math.round(cost / (o.max || 106) * 10), 1, 6) : 0, free: s ? `FREE! READY AGAIN IN ${Math.round(o.special || s.secs)} SECONDS` : c ? 'FREE! ONE GO' : '', stays: q.trap ? q.trap.secs : 0,
+      better: g ? `${PLUS[id] || (h ? (q.trap && q.grow ? 'BIGGER' : 'HITS HARDER') : 'LASTS LONGER')} AND COSTS LESS` : '' };
+  }
+  const push = () => [GEAR, SPECIALS, CRATES].some(l => Object.values(l).some(q => q.hit && q.hit.tow > 0)); // does landing a hit give a little push?
+  const L = { facts, WAY, push, order: { weapon: () => gearOf('weapon'), defense: () => gearOf('defense'), utility: () => gearOf('utility'), special: () => PLAYER_TRUCKS.map(t => TRUCKS[t].special), crate: () => Object.keys(CRATES) } };
+  if (typeof document === 'undefined') return L;
+
+  // ---- A stage for demos: a race with only a few trucks in it, on the track behind the menus.
+  // who: where the others are, metres ahead (minus: behind) and to the left. foe: what the first of them fires at me. more: seconds to show it.
+  const A = [[13, 0], [24, 2.5]], N = [[9, 2.5], [10, -3], [-7, 3]], B = [[-9, 0], [-18, 1.5]], C = [[10, -2.6], [18, 0], [26, 2.6]];
+  const HOW = {
+    tomato: { who: A, again: .5 }, popcorn: { who: [[9, 0], [20, 3]], again: 1 }, snowball: { who: A }, rocket: { who: [[20, 2], [30, -2]] }, zap: { who: N }, melon: { who: [[20, 0], [24, 3]] }, gloves: { who: [[0, 5], [1, -5]] }, oil: { who: B }, tacks: { who: B }, gum: { who: B }, jack: { who: B }, bales: { who: B },
+    bubble: { who: B, foe: 'tomato' }, smoke: { who: B, foe: 'rocket' }, wash: { who: A, fx: { stuck: 3, flat: 3 }, wait: 1.3 }, mirror: { who: B, foe: 'snowball' }, repair: { who: A, hull: .25, more: 5 }, decoy: { who: [[-14, 0], [-22, 1.5]], foe: 'rocket', later: .7 }, dome: { who: [[-9, 0], [2, 4.5]], foe: 'rocket' }, iron: { who: [[10, -.4], [18, .4]], slow: .3, more: 4 }, tennis: { who: B, foe: 'tomato' },
+    nitro: { who: [[5, 3], [10, -3]] }, spring: { who: [[7, 0], [15, 3]] }, magnet: { who: [[12, 4]], coins: 1 }, hook: { who: [[18, 0], [28, 2]] }, claws: { who: [[5, 3]] }, hover: { who: [[6, 3]], trap: 1 }, jet: { who: [[5, 3], [12, -3]], more: 4 }, mega: { who: [[13, -.4], [21, .4]], slow: .35, more: 5 }, shrink: { who: N, more: 4.5 },
+    wind: { who: [[6, 3]], hull: .3 }, hop: { who: [[7, 0], [18, 2]] }, freeze: { who: N }, chomp: { who: [[7, 0], [18, 2]], purse: 1 }, stop: { who: N }, stomp: { who: N }, honk: { who: [[8, 1.5], [12, -1.5]] }, fort: { who: B, foe: 'rocket', more: 4 }, poof: { who: [[9, 0], [16, 2]] }, grab: { who: [[14, 2], [19, -2]] }, storm: { who: [[12, -3], [15, 3], [20, 0]] }, boom: { who: N },
+    dragon: { who: C, more: 7 }, ride: { who: [[9, 0], [18, 2], [30, -1]], more: 4.4 }, thunder: { who: C }, tiny: { who: N, more: 4.5 }, piano: { who: [[14, 0]], more: 4 }, meteors: { who: C, more: 4 }, ufo: { who: [[13, 0]], purse: 1, more: 4.2 }, twister: { who: C, more: 4.5 }, duck: { who: B, more: 4 }, disco: { who: N, more: 3.6 }, charge: { who: [[6, 3]], hull: .3, more: 4 }, gold: { who: [[7, 3]] },
+  };
+  const kindOf = id => (GEAR[id] ? 0 : SPECIALS[id] ? 'special' : 'crate'), COLORS = ['#e2342b', '#2a6fe0', '#3fae3a', '#f9c81e'], RIDES = [['pete', 'teal'], ['melty', 'stock'], ['bugsy', 'orange']];
+  let stand = null; // the straightest, flattest stretch of this track
+  const place = T => { if (stand && stand.T === T) return stand.i; const L = T.line; let best = 0, k = 1e9; for (let i = Math.round(26 / L.step); i < L.n - 150 / L.step; i += 4) { let c = 0; for (let d = -24; d < 108; d += 6) { const a = (i + Math.round(d / L.step) + L.n) % L.n, b = (a + Math.round(6 / L.step)) % L.n; c += Math.abs(wrap(Math.atan2(L.ty[b], L.tx[b]) - Math.atan2(L.ty[a], L.tx[a]))) + Math.abs(T.height(L.x[a], L.y[a]) - T.height(L.x[b], L.y[b])) * .5; } if (c < k) { k = c; best = i; } } stand = { T, i: best }; return best; };
+
+  class Range extends Race {
+    constructor(track, id, mine) {
+      const H = HOW[id], own = App.me.trucks[App.me.truck], fits = t => !GEAR[id] || TRUCKS[t].slots.some(z => fitsSize(GEAR[id].size, z)), truck = SPECIALS[id] ? Object.keys(TRUCKS).find(t => TRUCKS[t].special === id) : fits(App.me.truck) ? App.me.truck : ['trex', 'recess', 'king'].find(fits);
+      const plus = GEAR[id] && App.me.gear[id] || 0, slot = GEAR[id] ? Math.max(0, TRUCKS[truck].slots.findIndex(z => fitsSize(GEAR[id].size, z))) : 0, gear = [null, null]; if (GEAR[id]) gear[slot] = id;
+      const field = [{ key: App.me.id, name: App.me.name || 'YOU', truck, own: { ...newTruck(gear), paint: truck === App.me.truck && own ? own.paint : 'stock' }, plus: { [id]: plus }, help: { ...App.me.help, autouse: false, autogas: mine ? App.me.help.autogas : true, catchup: false }, human: true, color: '#ffd02e' }];
+      H.who.forEach((w, i) => { const [n, paint] = RIDES[i], g = i === 0 && H.foe; field.push({ key: null, rival: n, name: RIVALS[n].name, truck: g ? 'king' : RIVALS[n].truck, own: { ...newTruck([g || null, null]), paint: g ? 'red' : paint }, plus: {}, human: false, color: COLORS[i] }); });
+      super({ mode: 'vs', track: track.id, laps: 99, seed: 7, skill: 'easy', field }, track, 0, true); Object.assign(this, { id, H, slot, practice: !!mine, auto: !mine, time: .1, clock: 0, fired: 0 });
+      for (const d of this.drivers) if (d) d.gear = d.helpers = () => {};
+      this.pickups = this.pickups.filter(p => p.kind === 'coin' || p.kind === 'cell'); this.pickups.forEach((p, i) => { p.i = i; }); this.tnt = []; if (!mine && !H.coins) for (const p of this.pickups) p.off = 1e9; this.stage();
+    }
+    put(t, d, off, base) { const L = this.track.line, j = ((base + Math.round(d / L.step)) % L.n + L.n) % L.n, v = 17; for (const f in t.fx) delete t.fx[f]; Object.assign(t, { immune: 0, hull: t.stats.hull, x: L.x[j] - L.ty[j] * off, y: L.y[j] + L.tx[j] * off, h: Math.atan2(L.ty[j], L.tx[j]), gz: undefined, vz: 0, air: false, idx: j, w: 0, rammed: 0, stuck: 0, far: 0, wrong: 0, goo: null }); t.px = t.x; t.py = t.y; t.z = this.track.height(t.x, t.y); t.vx = Math.cos(t.h) * v; t.vy = Math.sin(t.h) * v; t.dist = 5000 + d; }
+    stage() { // everybody to their places
+      const H = this.H, t = this.player, at = place(this.track); this.shots.length = this.drops.length = this.blasts.length = this.later.length = 0; this.clock = 0; this.fired = 0; this.next = H.wait || .7; this.put(t, 0, 0, at); this.trucks.forEach((o, i) => { if (i) this.put(o, H.who[i - 1][0], H.who[i - 1][1], at); o.coins = H.purse && i ? 9 : 0; }); this.ready(); if (H.hull) t.hull = t.stats.hull * H.hull; if (!this.practice) for (const f in H.fx || {}) t.fx[f] = H.fx[f];
+      if (H.coins) { const L = this.track.line; this.pickups.forEach((p, n) => { if (n > 11) return; const j = (at + Math.round((9 + n * 3.4) / L.step)) % L.n, off = n % 2 ? 6 : -6; p.x = L.x[j] - L.ty[j] * off; p.y = L.y[j] + L.tx[j] * off; p.ground = this.track.height(p.x, p.y); p.off = -1; p.hold = 0; }); }
+      if (H.trap) this.drops.push(...[14, 24, 34].map((d, i) => { const L = this.track.line, j = (at + Math.round(d / L.step)) % L.n; return { kind: i % 2 ? 'gum' : 'oil', id: 90000 + i, by: 1, x: L.x[j], y: L.y[j], z: this.track.height(L.x[j], L.y[j]), h: 0, r: 2.6, life: 60, pow: 1, born: this.time - 9, last: {} }; }));
+    }
+    ready() { const t = this.player; t.energy = t.stats.energy; if (kindOf(this.id) === 'crate') { if (!t.crate) { t.crate = this.id; t.rolling = 0; } } else if (kindOf(this.id) === 'special' && !(t.specialAge < 2)) t.charge = 1; }
+    go() { const k = kindOf(this.id); return this.use(this.player, k === 0 ? this.slot : k); }
+    attack() { const o = this.trucks[1]; if (!this.H.foe || !o || o.out) return; o.energy = 999; o.cool = [0, 0]; this.use(o, 0); }
+    rank() { this.trucks.forEach((t, i) => { t.place = i ? i : this.trucks.length; }); return this.trucks; }
+    referee() {}
+    // Everyone keeps their distance from me, so there is always somebody to use it on.
+    pace(t) {
+      const me = this.player; if (t === me) { t.boost = this.practice ? 1 : .72; return; } const w = this.H.who[t.k - 1], hard = this.H.slow && !this.practice; let gap = t.dist - me.dist; if (hard) { t.boost = this.H.slow; return; }
+      if (this.practice && Math.abs(gap - w[0]) > 60 && !t.out) { this.put(t, w[0] + (w[0] > 0 ? 14 : -14), w[1], me.idx); t.dist = me.dist + w[0] + (w[0] > 0 ? 14 : -14); return; }
+      t.boost = clamp((this.practice ? me.speed / t.stats.top : .72) + (w[0] - gap) * .02, .2, 1.25);
+    }
+    update(dt, input) {
+      super.update(dt, input); this.clock += dt; const H = this.H, t = this.player;
+      if (this.practice) { t.energy = Math.max(t.energy, t.stats.energy * .6); if (kindOf(this.id) !== 0 && t.specialAge > 2.2 && (this.gift = (this.gift || 0) + dt) > 2.2) { this.gift = 0; this.ready(); } if (H.foe && (this.anger = (this.anger || 0) + dt) > 3.2) { this.anger = 0; this.attack(); } return; }
+      if (this.fired === 0 && this.clock > this.next) { this.fired = 1; this.go(); if (H.foe) this.later.push({ t: H.later || .35, fn: () => this.attack() }); }
+      if (H.again && this.fired && this.fired < 4 && this.clock > this.next + this.fired * H.again) { this.fired++; t.energy = 99; this.go(); }
+      if (this.clock > this.next + (H.more || 3.2)) { this.stage(); this.loops = (this.loops || 0) + 1; this.cut = true; }
+    }
+  }
+  // The camera of a demo: from the side, both trucks in the picture, which is the left part of the page.
+  class Stage extends View {
+    constructor(eng) { super(eng, { play: (n, v) => { if ((L.range.loops || 0) < 1) Snd.play(n, (v === undefined ? 1 : v) * .6); }, engines() {} }); }
+    camera(dt) {
+      const r = this.race, t = r.player, H = r.H, w = H.who[0], back = L.WAY[r.id] === 'back' || !!H.foe, o = r.trucks[1], c = this.cam && !r.cut ? this.cam : null, T = this.track, i = t.idx, road = Math.atan2(T.line.ty[i], T.line.tx[i]);
+      const d = o && !o.out ? clamp(hypot(o.x - t.x, o.y - t.y), 6, 26) : 10, k = c ? ease(3, dt) : 1, m = this.cam = c || { x: 0, y: 0, z: 0, h: road, d }; r.cut = false; this.trauma = Math.max(0, Math.min(1, this.trauma) - dt * 1.6);
+      const f = clamp(w[0] > 0 ? d * .42 : -d * .42, -9, 9); m.lead = c ? m.lead + (f - m.lead) * k : f; m.d += (d - m.d) * k; m.h = turnTo(m.h, road, k); m.x = t.x + Math.cos(road) * m.lead; m.y = t.y + Math.sin(road) * m.lead; m.z = c ? m.z + (t.z - m.z) * ease(5, dt) : t.z;
+      const D = 13 + m.d * .6 + (m.big = (m.big || 0) + (Math.max(0, t.scale - 1) * 9 - (m.big || 0)) * k), side = Math.asin(clamp(5.2 / D, 0, 1)), a = m.h + (back ? side : Math.PI - side), q = this.trauma * this.trauma, j = s => Math.sin(this.clock * s) * q * .8, eye = [m.x + Math.cos(a) * D, m.y + Math.sin(a) * D, m.z + 8.5 + m.d * .3 + m.big * .5], at = [m.x, m.y, m.z + 1.6];
+      // Slide the picture over, so its middle is the middle of the window in the panel.
+      const fov = .72, box = L.window || [.5, .5], dist = hypot(D, 8.5 + m.d * .3), tan = Math.tan(fov / 2), asp = innerWidth / innerHeight, R = [-Math.sin(a), Math.cos(a)], sx = (.5 - box[0]) * 2 * tan * asp * dist, sz = (box[1] - .5) * 2 * tan * dist; for (const p of [eye, at]) { p[0] += R[0] * sx + j(41); p[1] += R[1] * sx + j(37); p[2] += sz + j(47); }
+      return { eye, at, up: [0, 0, 1], fov, near: 1.5, far: 320, shadowSize: 70, shadowAt: [m.x, m.y, m.z] };
+    }
+    word(w, x, y, z, color, size = 1) { if (this.clock - (this.worded || -9) < .3) return; const s = this.eng.vp && this.eng.toScreen([x, y, z]); if (s) { this.worded = this.clock; pow(w, s[0], s[1], color, size); } }
+    flash() {} jolt(v) { this.trauma = Math.min(1, this.trauma + v * .2); }
+  }
+  // Comic words over a demo (the race's own only show in a race).
+  function pow(w, x, y, color, size) { const box = UIX.q('.s-learn .ln-win'); if (!box) return; const r = box.getBoundingClientRect(), e = UIX.el('b', 't ln-pow', UIX.esc(w)); if (x < r.left + 20 || x > r.right - 20 || y < r.top + 10 || y > r.bottom) return; e.style.cssText = `left:${clamp(x - r.left, r.width * .18, r.width * .82)}px;top:${Math.max(y - r.top, 30)}px;color:${color || '#ffd21f'};font-size:${(3.6 + size * 2).toFixed(1)}rem`; e.dataset.keep = ''; let l = box.querySelector('.ln-pows'); if (l) { l.appendChild(e); setTimeout(() => e.remove(), 800); } }
+
+  // ---- The screen.
+  const TABS = [['basics', 'n-wheel', 'DRIVING'], ['truck', 'n-truck', 'TRUCK'], ['weapon', 'rocket', 'WEAPONS'], ['defense', 'p-hull', 'DEFENSE'], ['utility', 'magnet', 'GADGETS'], ['special', 's-chomp', 'SPECIALS'], ['crate', 'crate', 'CRATES']];
+  const groupOf = id => (GEAR[id] ? GEAR[id].kind : SPECIALS[id] ? 'special' : 'crate'), seen = { weapon: 'tomato', defense: 'bubble', utility: 'nitro', special: 'wind', crate: 'dragon' }, pic = id => (GEAR[id] ? id : SPECIALS[id] ? 's-' + id : UIX.crateImg(id));
+  const ARROWS = { ahead: 'M20 5 34 21H26V34H14V21H6Z', back: 'M20 35 34 19H26V6H14V19H6Z', sides: 'M3 20 14 8V15H26V8L37 20 26 32V25H14V32Z', round: 'M20 2 27 11H13ZM20 38 27 29H13ZM2 20 11 13V27ZM38 20 29 13V27ZM20 14a6 6 0 1 0 .1 0Z', you: 'M20 4 25 15 37 16 28 24 31 36 20 29 9 36 12 24 3 16 15 15Z', sky: 'M23 2 9 22H18L14 38 31 16H21L27 2Z' };
+  const arrow = w => `<svg class="ln-way" viewBox="0 0 40 40"><path d="${ARROWS[w]}"/></svg>`;
+  const S = { tab: 'basics', id: null, from: 'title' };
+  const mph = v => Math.round(v * 22.37) / 10;
+  function truckCards() { // the bars in the garage, in real numbers, for the truck I drive
+    const id = App.me.truck, t = App.me.trucks[id], now = buildStats(id, t, App.me.gear), up = k => (t.parts[k] < 3 ? buildStats(id, { ...t, parts: { ...t.parts, [k]: t.parts[k] + 1 } }, App.me.gear) : null), r1 = v => Math.round(v * 10) / 10;
+    const more = (k, f, unit) => { const u = up(k); return u ? `${PARTS[k].name} +1 makes it ${f(u)}${unit}.` : `${PARTS[k].name} is at the top!`; };
+    return [['p-engine', 'SPEED', `Your top speed: ${mph(now.top)}\u00a0mph.`, more('engine', s => mph(s.top), '\u00a0mph')], ['p-gears', 'ZOOM', 'How fast you get going again.', 'After every bump and every corner!'], ['p-wheels', 'GRIP', 'High grip: you turn. Low grip: you slide.', PARTS.wheels.name + ' + helps you turn.'], ['p-hull', 'TOUGH', `You can take ${Math.round(now.hull)} damage.`, more('hull', s => Math.round(s.hull), '')],
+      ['p-core', 'ENERGY', `Your tank holds ${Math.round(now.energy)}. It fills in ${Math.round(now.energy / now.charge)} seconds.`, 'ENERGY + is bigger and faster.'], ['p-chassis', 'CARRY', `Your truck can carry ${now.carry}. Your gear weighs ${r1(now.load)}.`, 'CHASSIS + carries more.'], ['p-shocks', 'JUMPS', 'SHOCKS + jump higher and land softer.', ''], ['p-horn', 'SPECIAL', `Yours is ready every ${Math.round(now.special)} seconds.`, more('horn', s => Math.round(s.special), ' seconds')]];
+  }
+  const slide = () => App.me.help.control !== 'arrows';
+  const basicCards = () => [['n-wheel', 'STEER', slide() ? 'Slide your left thumb.' : 'Press the arrows.', App.me.help.autogas === false ? 'Hold GAS to go.' : 'Your truck goes by itself!'], ['bolt', 'ENERGY', 'The blue cells are for your gear.', 'They fill by themselves. Drive over blue cells for more!'], ['rocket', 'GEAR', 'Tap the big buttons to use your gear.', push() ? 'Blue dots: what it costs. Hit somebody and you get a push!' : 'The blue dots show what it costs.'], ['s-' + TRUCKS[App.me.truck].special, 'SPECIAL', 'Does it glow? Tap it!', 'It is free and fills up by itself.'],
+    ['crate', 'CRATES', 'Drive through one. Then TAP the button!', 'You get one go. It is always free.'], ['p-hull', 'HEALTH', 'Green bar empty? KABOOM!', 'Two seconds later you are as good as new.'], ['nitro', 'SLIDE BOOST', slide() ? 'Pull down AND steer in a corner.' : 'BRAKE and steer in a corner.', 'Let go: WHOOSH!'], ['coins', 'COINS', 'Grab coins and win races.', 'Buy gear in the garage.']];
+  const cards = list => `<div class="ln-cards">${list.map(([i, name, a, b]) => `<div class="ln-card">${UIX.img(i)}<h3 class="t">${name}</h3><p>${a}</p><p>${b}</p></div>`).join('')}</div>`;
+  function panel(id) {
+    const X = UIX, me = App.me, st = buildStats(me.truck, me.trucks[me.truck], me.gear), have = GEAR[id] && id in me.gear, plus = have ? me.gear[id] : 0, f = facts(id, { plus, max: st.energy }), g = GEAR[id], owner = SPECIALS[id] && Object.keys(TRUCKS).find(t => TRUCKS[t].special === id);
+    const hurt = f.hurt ? `<div class="ln-row"><span class="t">HURTS</span><div class="bar"><i style="transform:scaleX(${Math.min(1, f.hurt * f.many / 34).toFixed(2)})"></i></div></div>` : '';
+    const cost = g ? `<div class="ln-row"><span class="t">COSTS</span><div class="ln-cells">${'<i></i>'.repeat(f.cells)}</div></div>` : `<div class="ln-row"><b class="t ln-free">${f.free}</b></div>`;
+    return `<div class="ln-panel"><div class="ln-top">${X.img(pic(id))}<h2 class="t" style="font-size:${Math.min(4, 40 / f.name.length).toFixed(2)}rem">${f.name}</h2></div>
+      <div class="ln-chips"><div class="ln-chip w-${f.way}">${arrow(f.way)}<span class="t">${f.wayText}</span></div>${owner ? `<div class="ln-chip">${X.truckImg(owner)}<span class="t">${TRUCKS[owner].name}</span></div>` : g ? `<div class="ln-chip">${X.size(g.size)}<span class="t">${{ S: 'SMALL', M: 'MEDIUM', L: 'LARGE' }[g.size]}</span></div>` : ''}</div>
+      <div class="ln-say${f.say.join('').length > 62 || f.say.length > 2 ? ' long' : ''}">${f.say.map(s => `<p>${s}</p>`).join('')}</div>${hurt}${cost}
+      ${f.beaten.length ? `<div class="ln-row"><span class="t">STOPPED BY</span><div class="ln-beat">${f.beaten.map(b => X.img(b)).join('')}</div></div>` : ''}
+      ${f.better ? `<div class="ln-plus"><b class="t">EACH +</b><span class="t">${f.better}</span></div>` : ''}</div>`;
+  }
+  const html = () => {
+    const X = UIX, plain = S.tab === 'basics' || S.tab === 'truck', list = plain ? [] : L.order[S.tab]();
+    return `${X.back('back')}<div class="ln-tabs">${TABS.map(([k, i, n]) => `<div class="btn ${k === S.tab ? 'yellow on' : 'blue'}" data-do="learnTab" data-a="${k}">${X.img(i)}<span class="t">${n}</span></div>`).join('')}</div>
+      ${plain ? cards(S.tab === 'basics' ? basicCards() : truckCards()) : `<div class="ln-win"><div class="ln-pows" data-keep></div>${App.linked ? '' : `<div class="btn green big ln-try" data-do="learnTry" data-main><span class="t">TRY IT!</span></div>`}</div>${panel(S.id)}<div class="ln-strip">${list.map(i => `<div class="card${i === S.id ? ' on' : ''}" data-do="learnPick" data-a="${i}">${X.img(pic(i))}</div>`).join('')}</div>`}`;
+  };
+  const CSS = `.s-learn .ln-tabs{position:absolute;left:12.4rem;right:1.8rem;top:1.8rem;display:flex;gap:.8rem;z-index:1}.ln-tabs .btn{flex:1 1 0;min-width:0;height:8.6rem;min-height:0;padding:0 .4rem;flex-direction:column;gap:0;font-size:2.1rem;border-radius:2rem}.ln-tabs .i{width:4.9rem;height:4.9rem;margin-top:-.4rem}
+.ln-win{position:absolute;left:1.8rem;top:12rem;width:77rem;height:53.4rem;border:.6rem solid var(--navy);border-radius:3rem;box-shadow:0 0 0 60rem #1546a8;pointer-events:none;box-sizing:border-box}.ln-win::after{content:'';position:absolute;inset:0;border-radius:2.4rem;box-shadow:inset 0 0 0 .5rem rgba(255,255,255,.85)}.ln-pows{position:absolute;inset:0;overflow:hidden;border-radius:2.4rem}
+.ln-pow{position:absolute;transform:translate(-50%,-50%);animation:shout .8s both}.ln-try{position:absolute!important;left:50%;bottom:1.8rem;width:24rem;margin-left:11.6rem;height:8.6rem;font-size:3.8rem;pointer-events:auto;z-index:2}
+.ln-panel{position:absolute;right:1.8rem;top:12rem;width:44.6rem;height:53.4rem;box-sizing:border-box;padding:1.4rem 1.8rem;border:.6rem solid var(--navy);border-radius:3rem;background:linear-gradient(#0f2f8c,#0a1c55);display:flex;flex-direction:column;gap:1.25rem;overflow:hidden}
+.ln-top{display:flex;align-items:center;gap:1.2rem;height:9rem;flex:none}.ln-top .i{width:9.4rem;height:9.4rem;flex:none}.ln-top h2{margin:0;font-weight:400;white-space:normal;line-height:1.08}.ln-chips{display:flex;gap:.8rem;flex:none}.ln-chip{display:flex;align-items:center;gap:.7rem;height:4.6rem;padding:0 1.2rem 0 .7rem;border-radius:2.3rem;border:.3rem solid var(--navy);background:#2460d6;font-size:1.85rem;box-sizing:border-box}.ln-chip .i{width:4.4rem;height:4.4rem}.ln-chip.w-ahead{background:#e8541a}.ln-chip.w-back{background:#8f2de0}.ln-chip.w-you{background:#2ba511}.ln-chip.w-round,.ln-chip.w-sides{background:#d8267c}
+.ln-way{width:3.2rem;height:3.2rem;flex:none}.ln-way path{fill:#fff;stroke:var(--navy);stroke-width:3;paint-order:stroke fill;stroke-linejoin:round}.ln-say{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:.7rem}.ln-say p{margin:0;font:700 2.75rem/1.16 RumbleText,sans-serif;color:#fff}
+.ln-say.long{gap:.5rem}.ln-say.long p{font-size:2.25rem;line-height:1.12}.ln-row{display:flex;align-items:center;gap:1.2rem;flex:none;height:4rem;font-size:2.1rem}.ln-row>.t:first-child{flex:none}.ln-row .bar{flex:1;height:2.4rem;box-sizing:border-box}.ln-row .bar i{background:linear-gradient(#ff8a5c,#f0262b)}.ln-cells{display:flex;gap:.4rem}.ln-cells i{width:2.4rem;height:3.2rem;border-radius:.7rem;border:.35rem solid var(--navy);background:#18e6ff;box-sizing:border-box}.ln-free{color:#a4ff3d;font-size:2rem}.ln-beat{display:flex;gap:.3rem}.ln-beat .i{width:4.6rem;height:4.6rem}
+.ln-plus{flex:none;display:flex;align-items:center;gap:1rem;height:5rem;padding:0 1.2rem;border-radius:1.6rem;background:rgba(255,210,31,.16);font-size:1.75rem}.ln-plus b{color:#ffd21f;font-size:2.4rem}
+.ln-strip{position:absolute;left:1.8rem;right:1.8rem;bottom:1.6rem;height:11rem;display:flex;gap:.8rem;justify-content:center}.ln-strip .card{flex:1 1 0;max-width:13rem;min-width:0;border-radius:2rem;padding:0;justify-content:center;align-items:center;display:flex}.ln-strip .card .i{width:100%;max-width:8.4rem;height:auto;max-height:8.4rem;margin:0}
+.ln-cards{position:absolute;left:1.8rem;right:1.8rem;top:12rem;bottom:1.8rem;display:grid;grid-template:repeat(2,1fr)/repeat(4,1fr);gap:1.2rem}.ln-cards::before{content:'';position:absolute;inset:-14rem -3rem -3rem;background:linear-gradient(#1b56c9,#0c2a7a);z-index:-1}.s-learn{z-index:0}.ln-card{border:.5rem solid var(--navy);border-radius:2.6rem;background:linear-gradient(#2c63d8,#143a98);box-shadow:inset 0 .3rem 0 rgba(150,195,255,.55);padding:1rem 1.5rem 1.2rem;display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;min-width:0}.ln-card .i{width:11rem;height:11rem;object-fit:contain}.ln-card h3{margin:0 0 .3rem;font-weight:400;font-size:3.2rem;color:#ffd21f}.ln-card p{margin:0;font:700 2.25rem/1.16 RumbleText,sans-serif;color:#fff}
+.ln-bar{position:absolute;left:1.6rem;top:1.4rem;width:64rem;height:9.6rem;display:flex;align-items:center;gap:1.2rem;z-index:4}.ln-bar .btn{height:9.6rem;min-height:0;width:9.6rem;padding:0;flex:none}.ln-bar .btn.done{width:15rem;font-size:3.2rem}.ln-now{flex:1;min-width:0;height:9.6rem;box-sizing:border-box;border-radius:2.4rem;border:.45rem solid var(--navy);background:rgba(10,28,85,.9);display:flex;align-items:center;gap:.6rem;padding:0 1rem}.ln-now .i{width:7.6rem;height:7.6rem;flex:none}.ln-now .t{white-space:normal;line-height:1.1;font-size:2.3rem}
+#ui.trying .rank,#ui.trying .coins,#ui.trying .chart{visibility:hidden}
+.ln-tv{position:absolute;left:1.8rem;top:35rem;width:30rem;height:23rem;pointer-events:none;visibility:hidden;z-index:1}.ln-tv.on{visibility:visible;animation:pop .22s}.ln-tv i{position:absolute;left:0;top:0;right:0;height:18.6rem;border-radius:2rem;border:.7rem solid #ffd21f;box-shadow:0 0 0 .4rem var(--navy),inset 0 0 0 .35rem var(--navy);box-sizing:border-box}.ln-tv .t{position:absolute;left:-1rem;right:-1rem;text-align:center;top:16.4rem;font-size:3.5rem;color:#a4ff3d}.ln-tv.bad i{border-color:#ff3b30}.ln-tv.bad .t{color:#ff7a62}
+.ln-hint{position:absolute;left:33rem;width:52rem;top:1.2rem;height:9.4rem;box-sizing:border-box;padding:0 1.6rem 0 .8rem;border-radius:2.8rem;border:.45rem solid var(--navy);background:linear-gradient(#ffe45c,#ffb80f);display:flex;align-items:center;gap:1rem;pointer-events:none;visibility:hidden;transform:translateY(-14rem);transition:transform .28s cubic-bezier(.3,1.5,.5,1),visibility 0s .28s;z-index:5}.ln-hint.on{visibility:visible;transform:none;transition:transform .28s cubic-bezier(.3,1.5,.5,1)}.ln-hint .i{width:7.6rem;height:7.6rem;flex:none}.ln-hint div{flex:1;min-width:0}.ln-hint b{display:block;font:400 2.7rem/1.1 Rumble,sans-serif;color:#fff;text-shadow:var(--ring);letter-spacing:.02em}.ln-hint span{display:block;margin-top:.4rem;font:700 2.1rem/1.1 RumbleText,sans-serif;color:#2a1a05}
+.ln-hint.fight{left:37%;width:29%;top:8.1rem;height:6.2rem;border-radius:2rem;padding:0 1rem 0 .5rem;gap:.6rem}.ln-hint.fight .i{width:5.2rem;height:5.2rem}.ln-hint.fight span{display:none}.ln-ring{position:absolute;pointer-events:none;border-radius:50%;border:.9rem solid #ffe95c;box-shadow:0 0 0 .4rem var(--navy);visibility:hidden;z-index:5;left:0;top:0}.ln-ring.on{visibility:visible;animation:ln-ring .55s infinite alternate}@keyframes ln-wide{from{border-color:#ffe95c}to{border-color:#ff9d00}}.ln-ring.wide.on{animation-name:ln-wide}@keyframes ln-ring{from{transform:scale(1)}to{transform:scale(1.16)}}`;
+
+  let on = false, view = null, bar = null, tv = null, hint = null, ring = null, home = 'title';
+  const windowAt = () => { const b = UIX.q('.s-learn .ln-win'); if (!b) return; const r = b.getBoundingClientRect(); L.window = [(r.left + r.width / 2) / innerWidth, (r.top + r.height * .43) / innerHeight]; };
+  const show = id => { if (id) { S.id = id; S.tab = groupOf(id); seen[S.tab] = id; } else S.id = null; L.range = null; };
+  L.open = (id, from) => { if (from) home = from; if (id && ruleOf(id)) show(id); else if (!S.id) show(null); if (!id && from) { S.tab = 'basics'; show(null); } UI.go('learn', { id, from: home }); };
+  L.back = () => { if (App.race_ && App.race_.practice && !App.paused) { leave(); return true; } return false; };
+  L.hintsAgain = () => { told = {}; keep(); UIX.toast('HINTS ARE BACK!', 'good'); };
+  // One frame behind the screen: the demo's race.
+  function frame(dt, attract) {
+    if (!App.demo || !App.demo.track.line || App.demo.track.id !== 'ranch') { App.endDemo(); const own = Object.prototype.hasOwnProperty.call(App, 'isOpen'), was = App.isOpen; App.isOpen = t => t === 'ranch'; try { attract.call(App, .001); } finally { if (own) App.isOpen = was; else delete App.isOpen; } L.range = null; return; }
+    if (!S.id) { attract.call(App, dt); return; }
+    if (!view) view = new Stage(Eng); if (!L.range) { L.range = new Range(App.demo.track, S.id); view.open(L.range); windowAt(); }
+    L.range.update(Math.min(dt, .033), null); L.range.outbox.length = 0; view.frame(dt, null);
+  }
+  // ---- The range: drive round with it yourself. Nothing to win or lose.
+  function start(id) {
+    if (!App.demo || App.linked) return; show(id); const r = new Range(App.demo.track, id, true); App.view.open(r); App.race_ = r; App.live = true; App.counted = 0; App.paused = null; App.hold = 0; UI.go('race', { loading: false }); UIX.root.classList.add('trying'); drawBar();
+  }
+  function leave() { const id = S.id; App.drop(); UI.go('learn', { id, from: home }); }
+  function drawBar() { const X = UIX, f = facts(S.id); if (!bar) { bar = X.el('div', 'ln-bar'); X.root.appendChild(bar); } bar.innerHTML = `<div class="btn green done" data-do="learnDone"><span class="t">DONE</span></div><div class="btn blue" data-do="learnNext" data-a="-1">${X.ARROW}</div><div class="ln-now">${X.img(pic(S.id))}<span class="t">${f.name}</span></div><div class="btn blue" data-do="learnNext" data-a="1">${X.ARROW.replace('arrow', 'arrow flip')}</div>`; }
+  const tidy = () => { if (bar) { bar.remove(); bar = null; } UIX.root.classList.remove('trying'); };
+
+  // ---- The frame round the little picture. v: { bad, name, t } or null. Gives back where to draw, in parts of the page.
+  let tvOf = null, tvBox = null;
+  L.telly = v => {
+    if (v && UI.screen !== 'race') v = null; if (v === tvOf) return tvBox; tvOf = v; const X = UIX; if (!tv) { tv = X.el('div', 'ln-tv', '<i></i><b class="t"></b>'); X.root.insertBefore(tv, X.root.firstChild); }
+    tv.className = 'ln-tv'; if (!v) return tvBox = null; void tv.offsetWidth; const w = (v.bad ? v.name + ' GOT YOU!' : 'GOT ' + v.name + '!'); tv.lastChild.textContent = w; tv.lastChild.style.fontSize = Math.min(3.5, 50 / w.length).toFixed(2) + 'rem'; tv.className = 'ln-tv on' + (v.bad ? ' bad' : '');
+    const f = tv.firstChild, k = Math.min(innerWidth / 128, innerHeight / 80) * .9; return tvBox = [(tv.offsetLeft + k) / innerWidth, (tv.offsetTop + k) / innerHeight, (f.offsetWidth - 2 * k) / innerWidth, (f.offsetHeight - 2 * k) / innerHeight];
+  };
+
+  // ---- Hints in the first races: one at a time, gone once it's done, never the same one again.
+  let told = {}, now = null, rest = 2, whose = null, raceOf = null; const KEY = () => 'rumble.hints.' + App.me.id, keep = () => { try { localStorage.setItem(KEY(), JSON.stringify(told)); } catch (e) { /* fine */ } };
+  const load = () => { whose = App.me.id; try { told = JSON.parse(localStorage.getItem(KEY())) || {}; } catch (e) { told = {}; } };
+  const pad = n => UIX.root.querySelector(`.race [data-pad="${n}"]`), fire = i => ({
+    when: t => t.own.gear[i] && t.ready(i) && (WAY[t.own.gear[i]] !== 'ahead' || App.race_.aim(t, t.own.gear[i])?.t), show: t => { const g = t.own.gear[i], f = facts(g); return [g, f.group === 'weapon' ? 'TAP TO FIRE!' : `${f.name}: TAP IT!`, f.group === 'weapon' ? `${f.name}: ${f.wayText.toLowerCase()}` : f.say[0]]; }, at: () => pad('fire' + i), done: t => t.fired[i] < .5 });
+  const HINTS = [
+    { id: 'steer', when: () => true, show: () => ['n-wheel', slide() ? 'SLIDE YOUR THUMB TO STEER' : 'PRESS THE ARROWS TO STEER', App.me.help.autogas === false ? 'Hold GAS to go.' : 'Your truck goes by itself.'], at: () => UIX.root.querySelector(slide() ? '.race .slide' : '.race .steer'), done: (t, r, dt) => { if (Math.abs(UI.input.steer) > .25) now.did = (now.did || 0) + dt; return now.did > .5; } },
+    { id: 'fire0', ...fire(0) }, { id: 'fire1', ...fire(1) },
+    { id: 'special', when: t => t.charge >= 1, show: t => { const f = facts(TRUCKS[t.kind].special); return ['s-' + f.id, 'IT GLOWS? TAP IT!', `${f.name}: ${f.say[0]}`]; }, at: () => pad('special'), done: t => t.specialAge < .5 },
+    { id: 'cells', when: t => t.energy < t.stats.energy * .42, show: (t, r) => (App.race_.battle ? ['bolt', 'GET THE BLUE CELLS!', 'They fill your energy.'] : ['bolt', 'LOW ON ENERGY?', 'Drive over the blue cells!']), at: () => UIX.root.querySelector('.race .energy .cells'), long: 7, done: t => { const up = t.energy - (now.last === undefined ? t.energy : now.last) > 20; now.last = t.energy; return up; } },
+    { id: 'slide', when: (t, r) => !r.battle && (told.races || 0) >= 2 && r.time > 14, show: () => ['nitro', slide() ? 'PULL DOWN AND STEER' : 'BRAKE AND STEER', 'in a corner. Let go: BOOST!'], at: () => UIX.root.querySelector(slide() ? '.race .slide' : '.race .brake'), long: 9, done: t => t.fx.mini > 0 },
+  ];
+  function say(h, t) {
+    const X = UIX; if (!hint) { hint = X.el('div', 'ln-hint', '<img class="i" alt=""><div><b></b><span></span></div>'); ring = X.el('div', 'ln-ring'); X.root.append(ring, hint); }
+    const [i, a, b] = h.show(t); now = { h, t: 0 }; hint.firstChild.src = `img/${i}.webp`; const [B, P] = hint.lastChild.children; B.textContent = a; P.textContent = b; B.style.fontSize = Math.min(2.9, 58 / a.length).toFixed(2) + 'rem'; P.style.fontSize = Math.min(2.2, 84 / b.length).toFixed(2) + 'rem'; hint.classList.toggle('fight', !!App.race_.battle); if (App.race_.battle) B.style.fontSize = Math.min(2.7, 46 / a.length).toFixed(2) + 'rem'; hint.classList.add('on');
+  }
+  const hush = () => { now = null; rest = 2.2; if (hint) { hint.classList.remove('on'); ring.classList.remove('on'); } };
+  function watch(r, dt) {
+    const t = r.player; if (whose !== App.me.id) load(); if (raceOf !== r) { raceOf = r; if (now) hush(); rest = .5; if (t && !r.practice) { told.races = (told.races || 0) + 1; keep(); } }
+    if (!t || r.practice || t.done || r.over || App.paused || UI.screen !== 'race') { if (now) hush(); return; } if (r.time < 0) return;
+    if (now) {
+      now.t += dt; if (now.h.done(t, r, dt)) { told[now.h.id] = 1; keep(); hush(); return; } if (now.t > (now.h.long || 12) || t.out || now.h.gone && now.h.gone(t)) { if (now.h.long) { told[now.h.id] = 1; keep(); } else { told['x' + now.h.id] = (told['x' + now.h.id] || 0) + 1; if (told['x' + now.h.id] > 2) told[now.h.id] = 1; keep(); } hush(); rest = 5; return; }
+      if (!(now.look > now.t)) { now.look = now.t + .4; const e = now.h.at(), b = e && e.offsetWidth && e.getBoundingClientRect(); ring.classList.toggle('on', !!b); if (b) { const round = Math.abs(b.width - b.height) < 9, p = round ? 6 : 1; ring.classList.toggle('wide', !round); ring.style.cssText = `left:${b.left - p}px;top:${b.top - p}px;width:${b.width + 2 * p}px;height:${b.height + 2 * p}px;box-sizing:border-box;border-radius:${round ? '50%' : '3rem'}`; } }
+      return;
+    }
+    if ((rest -= dt) > 0) return;
+    // Something from a crate comes first: what it is, the first time I hold one.
+    const c = t.rolling > 0 ? null : t.crate; if (c && !told['k-' + c] && r.time > 1) { const f = facts(c); say({ id: 'k-' + c, show: () => [UIX.crateImg(c), `${f.name}${f.name.endsWith('!') ? '' : '!'} TAP IT!`, f.say[0]], at: () => pad('crate'), done: q => { if (q.crate) return false; told.crates = (told.crates || 0) + 1; return true; }, long: 7 }, t); return; }
+    if (r.time < .8) return; const h = HINTS.find(h => !told[h.id] && h.when(t, r)); if (h) say(h, t);
+  }
+
+  // ---- Joining in, once every file is there.
+  function wire() {
+    const X = UIX; document.head.appendChild(X.el('style', '', CSS)); X.screens.learn = { cls: 'see', back: 'learnBack', html, open(d) { on = true; if (d && d.from) home = d.from; if (d && d.id && ruleOf(d.id)) show(d.id); else L.range = null; }, shut() { on = false; L.range = null; Snd.engines([], false); } };
+    Object.assign(X.act, { learnBack() { S.id = null; UI.go(home, home === 'garage' ? { keep: true } : {}); }, learnTab(k) { S.tab = k; show(k === 'basics' || k === 'truck' ? null : seen[k]); const b = X.q('.s-learn'); if (b) b.innerHTML = html(); }, learnPick(id) { show(id); X.redraw(); }, learnTry() { start(S.id); }, learnDone() { leave(); }, learnNext(d) { const l = L.order[S.tab](), i = l.indexOf(S.id); start(l[(i + +d + l.length) % l.length]); } });
+    const attract = App.attract, racing = App.racing, drop = App.drop, quit = App.quit;
+    App.attract = function (dt) { if (on) frame(dt, attract); else attract.call(this, dt); };
+    App.racing = function (r, dt) { racing.call(this, r, dt); watch(r, dt); };
+    App.drop = function (q) { if (this.race_ && this.race_.practice) { this.race_ = null; tidy(); } if (now) hush(); L.telly(null); return drop.call(this, q); }; // the range borrows its track: it isn't the race's to throw away
+    App.quit = function () { if (this.race_ && this.race_.practice) leave(); else quit.call(this); };
+  }
+  addEventListener('DOMContentLoaded', wire);
+  return L;
+})();

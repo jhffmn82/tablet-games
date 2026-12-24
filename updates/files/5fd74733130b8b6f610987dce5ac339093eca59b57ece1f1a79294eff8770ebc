@@ -1,0 +1,130 @@
+// Building blocks for every screen: pictures, buttons, bars, taps that never get lost, and a small "change only what changed" redraw.
+// All ui-*.js files hang their parts on UIX, so their order does not matter; ui.js puts them together as UI.
+var UIX = window.UIX || {};
+
+(() => {
+  const X = UIX;
+  X.esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  X.q = (sel, root = X.root) => root.querySelector(sel);
+  X.el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const esc = X.esc;
+
+  // --- pictures: www/img/<name>.webp
+  X.img = (name, cls = '') => `<img class="i ${cls}" src="img/${name}.webp" alt="" draggable="false">`;
+  X.truckImg = (id, cls = '') => X.img('v-' + id, cls);
+  X.KIND_IMG = { weapon: 'rocket', defense: 'p-hull', utility: 'magnet' };
+  X.CRATE_IMG = { battery: 'p-core', wrench: 'wrench', coins: 'coins' };
+  X.crateImg = id => X.NEW_CRATES.includes(id) ? 'k-' + id : X.CRATE_IMG[id] || id;
+  X.NEW_CRATES = 'dragon ride duck piano ufo meteors twister thunder disco mega tiny gold charge'.split(' ');
+  X.PICS = () => ['logo', 'crate', 'star', 'coin', 'coins', 'lock', 'bolt', 'wrench', 'm-gold', 'm-silver', 'm-bronze', 't-dust', 't-frost', 't-melt', 'n-gear', 'map', 'tracks', 'n-robot', 'n-helmet', 'n-weight', 'n-watch', 'n-home', 'heart', ...Object.keys(CRATES).map(c => X.crateImg(c)),
+    ...'truck parts paint set link flags map garage camera wheel stick sound music battle look chip'.split(' ').map(n => 'n-' + n),
+    ...Object.keys(GEAR), ...Object.keys(PARTS).map(p => 'p-' + p), ...Object.keys(CHIPS).map(c => 'c-' + c), ...Object.keys(SPECIALS).map(s => 's-' + s), ...Object.keys(TRUCKS).map(t => 'v-' + t)];
+
+  // Button colours for gear, so each piece is known by its colour as well as its picture.
+  X.GEAR_COLOR = {
+    tomato: 'red', popcorn: 'yellow', oil: 'orange', snowball: 'sky', gloves: 'yellow', jack: 'purple', rocket: 'yellow', zap: 'blue', melon: 'green',
+    bubble: 'sky', smoke: 'purple', wash: 'orange', mirror: 'purple', repair: 'sky', decoy: 'yellow', dome: 'purple', iron: 'orange', tennis: 'green',
+    nitro: 'orange', spring: 'yellow', magnet: 'sky', tacks: 'red', gum: 'sky', bales: 'purple', hook: 'purple', claws: 'red', hover: 'purple', jet: 'red', mega: 'purple', shrink: 'yellow',
+  };
+  X.SPECIAL_COLOR = { wind: 'sky', hop: 'green', freeze: 'pink', chomp: 'orange', stop: 'yellow', stomp: 'orange', honk: 'blue', fort: 'green', poof: 'yellow', grab: 'purple', storm: 'orange', boom: 'red' };
+  X.CRATE_COLOR = { dragon: 'green', ride: 'sky', duck: 'blue', piano: 'yellow', ufo: 'purple', meteors: 'blue', twister: 'orange', thunder: 'pink', disco: 'purple', mega: 'purple', tiny: 'green', gold: 'red', charge: 'orange', battery: 'yellow', wrench: 'green', coins: 'red' };
+  X.crateColor = id => X.CRATE_COLOR[id] || X.GEAR_COLOR[id] || 'purple';
+
+  // --- words
+  // Big gold lettering with a dark rim: two layers, because a gradient and an outline can't share one.
+  X.gold = (text, cls = '') => `<b class="gold ${cls}" data-t="${esc(text)}">${esc(text)}</b>`; // both layers are drawn from data-t; the text itself only takes up the room
+  X.ORD = ['', 'ST', 'ND', 'RD', 'TH', 'TH', 'TH'];
+
+  // --- buttons. act: name of a function in X.act; arg goes along with it.
+  X.btn = (act, label, { color = 'blue', icon = '', arg = '', cls = '', off = false, main = false } = {}) =>
+    `<div class="btn ${color} ${cls}${off ? ' off' : ''}" data-do="${act}" data-a="${esc(arg)}"${main ? ' data-main' : ''}>${icon ? X.img(icon) : ''}${label ? `<span class="t">${label}</span>` : ''}</div>`;
+  X.back = (act = 'back') => `<div class="btn red sq back" data-do="${act}">${X.ARROW_BACK}</div>`;
+  X.price = n => `${X.img('coin', 'c')}<span class="t">${n}</span>`;
+  X.ARROW = '<svg class="arrow" viewBox="0 0 100 100"><path d="M8 50 46 13q5-4 5 3v18h35q7 0 7 7v18q0 7-7 7H51v18q0 7-5 3Z"/></svg>';
+  X.ARROW_BACK = '<svg class="arrow" viewBox="0 0 100 100"><path d="M8 40 40 12q5-4 5 3v12h20q28 0 28 28t-28 29H44q-6 0-6-6v-8q0-6 6-6h20q9 0 9-9t-9-9H45v13q0 7-5 3Z"/></svg>';
+  X.TICK = '<svg class="arrow tick" viewBox="0 0 100 100"><path d="M10 54 24 40q4-4 8 0l11 11 27-32q4-4 8 0l12 11q4 4 0 9L48 83q-5 5-10 0L10 63q-4-5 0-9Z"/></svg>';
+
+  X.purse = () => `<div class="purse"><div class="pill coins">${X.img('coin')}<span class="t" data-coins>${App.me.coins}</span></div><div class="pill stars">${X.img('star')}<span class="t">${App.totalStars()}</span></div></div>`;
+  X.size = s => `<span class="size s${s}">${s}</span>`;
+  X.pips = (n, next = false) => `<span class="pips">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : i === n && next ? 'next' : ''}"></i>`).join('')}</span>`;
+  // One choice from a few: [[value, label, icon?], ...]
+  X.seg = (act, options, now, cls = '') => `<div class="seg ${cls}">${options.map(([v, label, icon]) => `<div class="btn ${String(v) === String(now) ? 'yellow on' : 'blue'}" data-do="${act}" data-a="${esc(v)}">${icon ? X.img(icon) : ''}${label ? `<span class="t">${label}</span>` : ''}</div>`).join('')}</div>`;
+  X.starRow = (n, cls = '') => `<div class="star3 ${cls}">${[0, 1, 2].map(i => X.img('star', i < n ? 'on' : 'no')).join('')}</div>`;
+
+  // --- redraw. Keeps the elements that are still there, so bars slide and pictures don't blink.
+  X.morph = (from, to) => {
+    if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName) { from.replaceWith(to); return; }
+    if (from.nodeType === 3) { if (from.data !== to.data) from.data = to.data; return; }
+    if (from.nodeType !== 1) return;
+    for (const a of [...from.attributes]) if (!to.hasAttribute(a.name)) from.removeAttribute(a.name);
+    for (const a of to.attributes) if (from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
+    if (from.hasAttribute('data-keep')) return;
+    const a = [...from.childNodes], b = [...to.childNodes];
+    b.forEach((n, i) => (a[i] ? X.morph(a[i], n) : from.appendChild(n)));
+    for (let i = b.length; i < a.length; i++) a[i].remove();
+  };
+  X.draw = (box, html) => { const t = document.createElement(box.nodeName); t.innerHTML = html; for (const a of box.attributes) t.setAttribute(a.name, a.value); X.morph(box, t); };
+
+  // --- taps. A finger may wobble, and another may already be on the glass: every finger is followed by itself.
+  X.act = {};
+  const held = new Map(), SLOP = 34;
+  const inside = (r, e) => e.clientX > r.left - SLOP && e.clientX < r.right + SLOP && e.clientY > r.top - SLOP && e.clientY < r.bottom + SLOP;
+  X.taps = root => {
+    root.addEventListener('pointerdown', e => {
+      const b = e.target.closest && e.target.closest('[data-do]'); if (!b || (e.pointerType === 'mouse' && e.button)) return;
+      if (b.releasePointerCapture && b.hasPointerCapture && e.target.hasPointerCapture && e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
+      held.set(e.pointerId, { b, r: b.getBoundingClientRect() }); b.classList.add('down');
+    });
+    const up = e => {
+      const h = held.get(e.pointerId); if (!h) return; held.delete(e.pointerId); h.b.classList.remove('down');
+      if (e.type !== 'pointerup' || !h.b.isConnected || !inside(h.r, e)) return;
+      X.press(h.b);
+    };
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    addEventListener('pointermove', e => { const h = held.get(e.pointerId); if (h) h.b.classList.toggle('down', inside(h.r, e)); });
+    root.addEventListener('contextmenu', e => e.preventDefault());
+  };
+  X.press = b => {
+    const f = X.act[b.dataset.do]; if (!f) return;
+    if (b.classList.contains('off')) { App.sfx('no'); X.shake(b); if (b.dataset.why) X.toast(b.dataset.why); return; }
+    if (!b.hasAttribute('data-quiet')) App.sfx('tap');
+    f(b.dataset.a, b);
+  };
+  X.shake = b => { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 450); };
+  let toastTimer = 0;
+  X.toast = (html, kind = '') => {
+    let t = X.q('.toast'); if (!t) { t = X.el('div', 'toast'); X.root.appendChild(t); }
+    t.className = 'toast ' + kind; t.innerHTML = `<span class="t">${html}</span>`; void t.offsetWidth; t.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200);
+  };
+
+  // --- party paper. Out of races only.
+  X.confetti = (n = 46) => `<div class="confetti" data-keep>${Array.from({ length: n }, (_, i) => {
+    const c = ['#ffd21f', '#ff4a3d', '#2f8dff', '#48d13f', '#ff7ac0', '#a55bff'][i % 6], r = Math.random;
+    return `<i style="left:${(r() * 100).toFixed(1)}%;background:${c};width:${(.9 + r()).toFixed(2)}rem;height:${(1.2 + r() * 1.2).toFixed(2)}rem;animation-delay:${(-r() * 5).toFixed(2)}s;animation-duration:${(3.4 + r() * 2.6).toFixed(2)}s"></i>`;
+  }).join('')}</div>`;
+
+  // Two cannons, one from each bottom corner, once.
+  X.cannons = n => `<div class="cannons" data-keep>${Array.from({ length: n }, (_, i) => { const c = ['#ffd21f', '#ff4a3d', '#2f8dff', '#48d13f', '#ff7ac0', '#a55bff'][i % 6], r = Math.random, left = i % 2; return `<i class="${left ? 'l' : 'r'}" style="background:${c};--x:${((left ? 1 : -1) * (8 + r() * 62)).toFixed(0)}rem;--y:${(-30 - r() * 46).toFixed(0)}rem;animation-delay:${(.15 + (i % 4 > 1 ? .55 : 0) + r() * .18).toFixed(2)}s"></i>`; }).join('')}</div>`;
+
+  // Numbers that count up, one after another. steps: [[element, to, from?], ...]
+  X.countUp = (steps, tick, done) => {
+    let i = 0, stop = false, last = 0;
+    const next = () => {
+      if (stop) return; if (i >= steps.length) { done && done(); return; }
+      const [el, to, from = 0] = steps[i++], ms = clamp(Math.abs(to - from) * 14, 250, 900), t0 = performance.now();
+      el.closest('[data-step]') && el.closest('[data-step]').classList.add('in');
+      const f = now => { if (stop || !el.isConnected) return; const k = clamp((now - t0) / ms, 0, 1), v = Math.round(from + (to - from) * k); el.textContent = (el.dataset.plus || '') + v; if (now - last > 70 && k < 1) { last = now; tick && tick(); } k < 1 ? requestAnimationFrame(f) : setTimeout(next, 160); };
+      requestAnimationFrame(f);
+    };
+    next(); return () => { stop = true; };
+  };
+
+  // Small choices the screens remember for themselves (rivals, laps).
+  const KEY = 'rumble.ui';
+  X.prefs = { skill: 'easy', laps: 3, rivals: 4, fair: true, teams: false, mode: 'vs', track: 'ranch', arena: 'pit' };
+  try { Object.assign(X.prefs, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* no storage: fine */ }
+  X.pref = (k, v) => { X.prefs[k] = v; try { localStorage.setItem(KEY, JSON.stringify(X.prefs)); } catch (e) { /* fine */ } };
+  X.linked = () => (App.link.players || []).length > 1 || App.link.state === 'linked' || App.link.state === 'lost';
+  X.guest = () => X.linked() && !App.link.host; // the other tablet decides
+})();

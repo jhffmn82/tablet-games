@@ -1,6 +1,6 @@
 # Tablet games
 
-Four web games packed as Android apps, and the page that installs them: https://jhffmn82.github.io/tablet-games/
+Five web games packed as Android apps, and the page that installs them: https://jhffmn82.github.io/tablet-games/
 
 | App | Game's repo |
 |---|---|
@@ -8,6 +8,7 @@ Four web games packed as Android apps, and the page that installs them: https://
 | Shoulda Listened | [shoulda-listened](https://github.com/jhffmn82/shoulda-listened) |
 | Cozy Pelts | [cozy-pelts](https://github.com/jhffmn82/cozy-pelts) |
 | Canadian Healthcare | [canadian-healthcare](https://github.com/jhffmn82/canadian-healthcare) |
+| Rumble Trucks | its own folder, with its own Android project |
 
 Each app is a full-screen WebView with the whole game inside, so it plays with no internet and keeps its own saves. `android/` is one
 project with a flavor per game. The games themselves live in their own repos.
@@ -36,7 +37,13 @@ To send out a change to the apps themselves (`android/`), raise `versionCode` in
 
 Android won't let an app replace itself quietly, so the old ones show a message that leads to the install page.
 
-Two linked tablets must run the same fight. `publish.py` stops if Mortal Hangman's fight code changed and `LINK_VERSION` in `js/link.js` didn't.
+Rumble Trucks is always sent from inside a finished, tested app, because its folder may be half-changed:
+
+    python tools/publish.py trucks path/to/rumble-trucks.apk           # a change to the game
+    python tools/publish.py trucks path/to/rumble-trucks.apk --apps    # and a new versionCode
+
+Two linked tablets must run the same rules. `publish.py` stops if the rules of Mortal Hangman or Rumble Trucks changed and `LINK_VERSION`
+(in `js/link.js` or `js/net.js`) didn't.
 
 ## Building
 

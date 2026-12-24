@@ -1,0 +1,30 @@
+// Switch everything on.
+let Eng, Snd;
+// "two tablets.html" shows the game twice on a PC and plays the radio between them.
+if (parent !== window && /[?&]pad=/.test(location.search)) {
+  window.AndroidLink = {}; for (const f of ['host', 'join', 'connect', 'accept', 'reject', 'send', 'drop', 'hide', 'stop']) AndroidLink[f] = (...a) => parent.postMessage({ call: [f, ...a] }, '*');
+  addEventListener('message', e => { if (e.source === parent && e.data.radio && window.__link) window.__link(e.data.radio); if (e.source === parent && e.data.key) dispatchEvent(new KeyboardEvent(e.data.key[0], { code: e.data.key[1] })); });
+  for (const n of ['keydown', 'keyup']) addEventListener(n, e => { if (e.isTrusted && !e.repeat && !/^(Escape|Enter|KeyP)$/.test(e.code)) parent.postMessage({ key: [n, e.code] }, '*'); });
+}
+(() => {
+  const canvas = document.getElementById('view');
+  try { Eng = new Engine(canvas); } catch (e) { document.getElementById('ui').textContent = document.getElementById('boot').textContent = 'This tablet cannot draw the game: ' + e.message.split('\n')[0]; return; }
+  const fetch = Sound.fetch, later = []; Sound.fetch = f => later.push(f); // 8 MB of sound: it waits until the first screen is up
+  Snd = new Sound(); App.load(); App.wire(); Snd.vol = { ...App.sound }; Trucks.load(Eng); App.view = new View(Eng, Snd); App.roster(); UI.init(); UI.keys = new URLSearchParams(location.search).get('keys');
+  // The ringside announcer hears about everything done in the garage, and about which screen is up.
+  const heard = (name, tell) => { const was = App[name]; App[name] = function (...a) { const r = was.apply(this, a); if (r === true) tell(...a); else if (r === 'coins') Snd.tell('broke'); return r; }; };
+  heard('buyTruck', t => Snd.tell('buy-truck', t)); heard('buyGear', g => Snd.tell('buy-gear', g)); heard('plusGear', g => Snd.tell('plus-gear', g, App.me.gear[g])); heard('plusPart', (t, k) => Snd.tell('plus-part', k, App.me.trucks[t].parts[k]));
+  heard('chip', (t, k) => k && Snd.tell('chip', k)); heard('paint', () => Snd.tell('paint')); heard('fit', (t, i, g) => g && Snd.tell('fit'));
+  const go = UI.go; UI.go = function (to, data) { const was = UI.screen, r = go.call(this, to, data); if (to !== was) { if (to === 'title') setTimeout(() => Snd.tell('title'), 60); if (to === 'garage') Snd.tell('garage'); } return r; };
+  const wake = () => Snd.wake(); for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchend']) window.addEventListener(e, wake, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { Snd.hush(document.hidden); if (document.hidden) { App.pause(); App.store(); } App.was = 0; });
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); App.store(); setTimeout(() => location.reload(), 500); });
+  for (const e of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(e, q => q.preventDefault());
+  window.__back = () => !!(UI.back && UI.back());
+  setInterval(() => App.net.tick(), 250);
+  // The first screen, once its lettering is ready (or after 3 seconds whatever happens).
+  Promise.race([Promise.all(['20px Rumble', '20px RumbleText'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 3000))]).catch(() => {}).then(() => {
+    UI.go(App.save.me ? 'title' : 'name', {}); Snd.music('menu'); requestAnimationFrame(t => App.frame(t));
+    const boot = document.getElementById('boot'); requestAnimationFrame(() => setTimeout(() => { boot.style.opacity = 0; boot.style.pointerEvents = 'none'; setTimeout(() => boot.remove(), 350); Sound.fetch = fetch; for (const f of later) Sound.fetch(f); }, 60));
+  });
+})();

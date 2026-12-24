@@ -1,0 +1,210 @@
+// What's on the glass during a race. Built once; hud() runs every frame and touches only what changed, and nothing it
+// changes moves anything else about (transforms, text in boxes of fixed size, a class now and then).
+var UIX = window.UIX || {};
+
+(() => {
+  const X = UIX, SEGS = 10; let R = null, was = {}, crateNow, dots = [], flags = [], rollAt = 0, rollI = 0, live = false;
+  // Which way each weapon goes, for the little arrow on its button: ahead, back, both sides, or all round.
+  const WAY = { tomato: 'ahead', popcorn: 'ahead', snowball: 'ahead', rocket: 'ahead', melon: 'ahead', hook: 'ahead', oil: 'back', tacks: 'back', gum: 'back', jack: 'back', bales: 'back', smoke: 'back', decoy: 'back', gloves: 'sides', zap: 'round', shrink: 'round' };
+  const WAYS = { ahead: 'M20 7 32 21H25V32H15V21H8Z', back: 'M20 33 32 19H25V8H15V19H8Z', sides: 'M5 20 15 9V16H25V9L35 20 25 31V24H15V31Z', round: 'M20 4 26 12H14ZM20 36 26 28H14ZM4 20 12 14V26ZM36 20 28 14V26ZM20 15.5a4.5 4.5 0 1 0 .1 0Z' };
+  // What is working on my truck, best told first: its picture, and whether it's good. The rest are over in a blink or plain to see.
+  const EFFECTS = { ride: ['k-ride', 1], charge: ['k-charge', 1], mega: ['k-mega', 1], jet: ['jet', 1], iron: ['iron', 1], fort: ['s-fort', 1], dome: ['dome', 1], bubble: ['bubble', 1], mirror: ['mirror', 1], tennis: ['tennis', 1], hover: ['hover', 1], claws: ['claws', 1], magnet: ['magnet', 1], repair: ['repair', 1], smoke: ['smoke', 1], disco: ['k-disco', 1], nitro: ['nitro', 1],
+    tiny: ['k-tiny', 0], ablaze: ['k-dragon', 0], flat: ['tacks', 0], stuck: ['gum', 0], chill: ['s-freeze', 0], freeze: ['snowball', 0], halt: ['s-stop', 0], stall: ['zap', 0] };
+  const WARN = { behind: 'BEHIND YOU!', ahead: 'IN FRONT!', side: 'WATCH OUT!', up: 'LOOK UP!' }, PIC = { rocket: 'rocket', melon: 'melon', piano: 'k-piano', meteor: 'k-meteors', dragon: 'k-dragon', twister: 'k-twister', snowball: 'snowball', tomato: 'tomato', hook: 'hook' };
+  const pad = (name, cls, inner) => `<div class="pad btn round ${cls}" data-pad="${name}"><div class="face">${inner}</div></div>`;
+  const gear = i => pad('fire' + i, 'g' + i, `<img class="i" alt="" draggable="false"><div class="shade"></div>`).replace(/<\/div>$/, `<div class="low">${X.img('bolt')}</div><b class="plus t"></b><svg class="way" viewBox="0 0 40 40"><path/></svg><div class="cost">${'<i></i>'.repeat(6)}</div></div>`);
+
+  X.hudInit = root => {
+    R = X.el('div', 'race'); R.hidden = true;
+    R.innerHTML = `
+      <div class="steer"><div class="pad btn" data-pad="left">${X.ARROW}</div><div class="pad btn" data-pad="right">${X.ARROW.replace('arrow', 'arrow flip')}</div></div>
+      <div class="slide"><div class="well"><svg viewBox="0 0 300 110"><path d="M30 55 54 33v44ZM270 55 246 33v44Z"/></svg></div><div class="knob"><i></i></div><span class="t hint">PULL DOWN TO BRAKE</span><span class="t hint on">BRAKING!</span></div>
+      <div class="cluster">${gear(0)}${gear(1)}${pad('brake', 'blue brake', '<span class="t">BRAKE</span>')}${pad('gas', 'green gas', '<span class="t">GAS</span>')}
+        ${pad('special', 'sp', '<img class="i" alt="" draggable="false"><div class="shade"></div>').replace('<div class="face">', '<div class="halo"></div><div class="face">')}
+        ${pad('crate', 'purple cr gone', '<div class="roll"></div>').replace(/<\/div>$/, '<div class="tapme"><span class="t">TAP!</span></div></div>')}</div>
+      <div class="dash"><div class="hull">${X.img('p-hull')}<div class="bar"><i></i></div></div><div class="energy">${X.img('bolt')}<div class="cells">${'<i class="cell"></i>'.repeat(SEGS)}</div></div></div>
+      <div class="warn"><img class="i" alt=""><span class="t"></span></div>
+      <div class="rank"><div class="top"><div class="place"><b class="gold num" data-t="1">1</b><b class="gold ord" data-t="ST">ST</b></div><div class="pills"><div class="pill lap"><span class="t"></span></div><div class="pill time"><span class="t">0:00.0</span></div></div></div>
+        <div class="mates" hidden><div class="sums"></div><div class="mate"><span class="link">${X.img('n-link')}</span><b class="t"></b><div class="bar"><i></i></div></div></div>
+        <div class="fxs">${'<div class="fx"><svg viewBox="0 0 66 66"><circle class="bed" cx="33" cy="33" r="28"/><circle class="left" cx="33" cy="33" r="28" pathLength="100"/></svg><img class="i" alt=""></div>'.repeat(4)}</div></div>
+      <div class="pill coins">${X.img('coin')}<span class="t">0</span></div>
+      <div class="clock pill"><span class="t"></span></div><div class="board"></div>
+      <div class="chart"><canvas width="300" height="188"></canvas><div class="dots"></div></div>
+      <div class="btn blue round pausebtn" data-do="pause"><svg class="arrow" viewBox="0 0 100 100"><path d="M26 16h14q6 0 6 6v56q0 6-6 6H26q-6 0-6-6V22q0-6 6-6ZM60 16h14q6 0 6 6v56q0 6-6 6H60q-6 0-6-6V22q0-6 6-6Z"/></svg></div>
+      <div class="wrongway" hidden><svg class="arrow" viewBox="0 0 100 100"><path d="M8 40 40 12q5-4 5 3v12h20q28 0 28 28t-28 29H44q-6 0-6-6v-8q0-6 6-6h20q9 0 9-9t-9-9H45v13q0 7-5 3Z"/></svg><span class="t">TURN AROUND!</span></div>
+      <div class="shouts"></div><div class="countdown"></div><div class="nameplate"></div>`;
+    root.appendChild(R);
+    const q = s => R.querySelector(s);
+    H = { num: q('.num'), ord: q('.ord'), place: q('.place'), lap: q('.lap .t'), time: q('.time .t'), warn: q('.warn'), warnI: q('.warn .i'), warnT: q('.warn .t'), fxs: [...R.querySelectorAll('.fx')].map(d => ({ d, i: d.querySelector('.i'), c: d.querySelector('.left'), id: null, max: 0 })), hull: q('.hull'), hullBar: q('.hull i'), coins: q('.coins .t'), coinPill: q('.coins'), clock: q('.clock'), clockT: q('.clock .t'), board: q('.board'), dots: q('.dots'), chart: q('.chart'), canvas: q('.chart canvas'),
+      cells: [...R.querySelectorAll('.cell')], gear: [0, 1].map(i => { const b = q('.g' + i); return { b, img: b.querySelector('.i'), shade: b.querySelector('.shade'), plus: b.querySelector('.plus'), way: b.querySelector('.way'), path: b.querySelector('.way path'), cost: [...b.querySelectorAll('.cost i')] }; }), energy: q('.energy'),
+      sp: q('.sp'), spImg: q('.sp .face>.i'), spShade: q('.sp .shade'), cr: q('.cr'), roll: q('.roll'), wrong: q('.wrongway'), shouts: q('.shouts'), mates: q('.mates'), sums: q('.sums'), mate: q('.mate'), mateName: q('.mate b'), mateBar: q('.mate .bar i'), count: q('.countdown'), name: q('.nameplate') };
+    H.roll.innerHTML = Object.keys(CRATES).map(c => X.img(X.crateImg(c))).join(''); H.rolls = [...H.roll.children]; H.ids = Object.keys(CRATES);
+    X.inputInit(R); X.mapCanvas = H.canvas; X.glassInit(root);
+  };
+  let H = null;
+  const text = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+  const gold = (el, v) => { el.textContent = v; el.dataset.t = v; };
+  const pop = el => { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); };
+
+  // The track's own little map, with the box shaped to fit it.
+  X.chart = t => {
+    if (!t || !t.map || !t.size) return; const k = t.size[0] / t.size[1], w = Math.min(16.5, 10 * k), h = w / k, c = H.canvas; H.chart.style.width = w + 'rem'; H.chart.style.height = h + 'rem'; c.width = Math.round(w * 18); c.height = Math.round(h * 18); mw = 0; try { t.map(c); } catch (e) { console.warn('map', e.message); }
+  };
+  X.raceOn = (on, data = {}) => {
+    live = on; R.hidden = !on; if (glass) glass.hidden = !on; if (!on) { X.inputOn(false); return; }
+    const help = App.me.help, track = data.track || (data.cfg && data.cfg.track); was = {}; H.mates.hidden = true; H.energy.classList.remove('near'); crateNow = undefined; dots = []; H.dots.textContent = ''; X.glassOff(); H.shouts.textContent = ''; clearTimeout(X.revealTimer); H.shouts.classList.remove('low', 'lower'); H.count.textContent = ''; H.name.innerHTML = ''; H.board.textContent = ''; H.wrong.hidden = true;
+    R.classList.toggle('arrows', help.control === 'arrows'); for (const f of H.fxs) chip(f, null); warned = null; H.warn.classList.remove('on'); R.classList.toggle('usegas', help.autogas === false); R.classList.toggle('battle', ARENAS.includes(track));
+    if (track) X.nameplate(track); if (App.race_) X.chart(App.race_.track);
+    X.inputOn(true);
+  };
+  X.nameplate = track => { const cup = cupOf(track); H.name.innerHTML = `<div class="slam">${X.gold(TRACK_NAMES[track])}<div class="pill"><span class="t">${ARENAS.includes(track) ? 'BATTLE!' : cup.name}</span></div></div>`; clearTimeout(X.nameTimer); X.nameTimer = setTimeout(() => { H.name.innerHTML = ''; }, 2600); };
+
+  X.hud = h => {
+    if (!live) return;
+    if (h.battle) {
+      const s = Math.max(0, Math.ceil(h.battle.left)); if (s !== was.left) { was.left = s; text(H.clockT, `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`); H.clock.classList.toggle('hot', s <= 10); }
+      const sig = h.battle.score.map(p => p.name + p.n).join(); if (sig !== was.score) { was.score = sig; X.draw(H.board, h.battle.score.slice().sort((a, b) => b.n - a.n).slice(0, 6).map(p => `<div class="${p.me ? 'me' : ''}"><i style="background:${p.color}"></i><span>${X.esc(p.name)}</span><b class="t">${p.n}</b></div>`).join('')); }
+    } else {
+      if (h.place !== was.place) { gold(H.num, h.place); gold(H.ord, X.ORD[h.place] || 'TH'); if (was.place) pop(H.place); was.place = h.place; }
+      if (h.lap !== was.lap || h.laps !== was.laps) { was.lap = h.lap; was.laps = h.laps; text(H.lap, `LAP ${clamp(h.lap, 1, h.laps)}/${h.laps}`); }
+      const tn = Math.floor((h.time || 0) * 10); if (tn !== was.time) { was.time = tn; text(H.time, `${tn / 600 | 0}:${String((tn / 10 | 0) % 60).padStart(2, '0')}.${tn % 10}`); }
+    }
+    if (h.team) {
+      const sig = h.team.points.map(p => p.name + p.n).join(); if (sig !== was.sums) { was.sums = sig; H.mates.hidden = false; X.draw(H.sums, h.team.points.map(p => `<b class="t${p.me ? ' me' : ''}" style="background:${p.color}">${p.n}</b>`).join('')); }
+      const p = h.team.partner; if (!!p !== was.pal) { was.pal = !!p; H.mate.style.visibility = p ? '' : 'hidden'; }
+      if (p) { if (p.name !== was.palName) { was.palName = p.name; text(H.mateName, p.name.length > 9 ? p.name.split(' ').pop() : p.name); } const e = Math.round(clamp(p.energy, 0, 1) * 20); if (e !== was.palE) { was.palE = e; H.mateBar.style.transform = `scaleX(${e / 20})`; } if (!!p.near !== was.near) { was.near = !!p.near; H.mate.classList.toggle('near', was.near); H.energy.classList.toggle('near', was.near); } }
+    }
+    if (h.coins !== was.coins) { if (h.coins > was.coins) pop(H.coinPill); was.coins = h.coins; text(H.coins, String(h.coins)); }
+    const hu = Math.round(clamp(h.hull / h.hullMax, 0, 1) * 40); if (hu !== was.hull) { if (hu < was.hull - 1) pop(H.hull); was.hull = hu; H.hullBar.style.transform = `scaleX(${hu / 40})`; H.hull.classList.toggle('half', hu <= 22 && hu > 11); H.hull.classList.toggle('bad', hu <= 11); }
+    const en = Math.round(clamp(h.energy / h.energyMax, 0, 1) * SEGS * 2); if (en !== was.en) { was.en = en; H.cells.forEach((c, i) => { const s = en >= i * 2 + 2 ? 'cell on' : en === i * 2 + 1 ? 'cell half' : 'cell'; if (c.className !== s) c.className = s; }); }
+    for (let i = 0; i < 2; i++) {
+      const g = h.gear[i], G = H.gear[i], w = was['g' + i] || (was['g' + i] = {}), id = g && g.id;
+      if (id !== w.id) { w.id = id; w.shade = w.low = w.pips = undefined; G.b.className = `pad btn round g${i} ${id ? X.GEAR_COLOR[id] : 'gone'}`; if (id) { G.img.src = `img/${id}.webp`; const d = WAY[id]; G.way.style.display = d ? '' : 'none'; if (d) G.path.setAttribute('d', WAYS[d]); } X.measureSoon(); }
+      if (!id) continue;
+      if (g.plus !== w.plus) { w.plus = g.plus; text(G.plus, g.plus ? '+' + g.plus : ''); }
+      const pips = g.cost > 0 ? clamp(Math.round(g.cost / h.energyMax * SEGS), 1, 6) : 0; if (pips !== w.pips) { w.pips = pips; G.cost.forEach((c, n) => { c.hidden = n >= pips; }); } // as many cells as it takes out of the bar
+      shade(G.shade, G.b, g.ready, w);
+      const low = h.energy < g.cost; if (low !== w.low) { w.low = low; G.b.classList.toggle('low', low); }
+    }
+    const s = h.special, w = was.sp || (was.sp = {}); if (s) { if (s.id !== w.id) { w.id = s.id; w.shade = undefined; H.spImg.src = `img/s-${s.id}.webp`; H.sp.className = `pad btn round sp ${X.SPECIAL_COLOR[s.id] || 'orange'}`; } shade(H.spShade, H.sp, s.ready, w); }
+    if (h.crate !== crateNow) { const wasRoll = crateNow === 'rolling'; crateNow = h.crate; const roll = h.crate === 'rolling'; H.cr.className = `pad btn round cr ${h.crate ? (roll ? 'purple rolling' : X.crateColor(h.crate) + ' got') : 'purple gone'}`; if (h.crate && !roll) { show(H.ids.indexOf(h.crate)); if (wasRoll) X.reveal(h.crate); } }
+    if (h.crate === 'rolling') { const t = performance.now(); if (t - rollAt > 90) { rollAt = t; rollI = (rollI + 1) % H.rolls.length; show(rollI); } }
+    if (!!h.wrong !== was.wrong) { was.wrong = !!h.wrong; H.wrong.hidden = !h.wrong; }
+    marks(h.dots); names(h.tags); effects(h.fx); warning(h.warn);
+  };
+  // The race itself knows what is on my truck and what is coming for it; h.fx and h.warn, if given, win.
+  const race = () => (typeof Race === 'undefined' ? null : App.race_), mine = () => { const r = race(); return r && r.player && !r.player.done && !r.player.out ? r.player : null; };
+  function chip(f, id) { if (f.id === id) return; f.id = id; f.k = -1; f.d.classList.toggle('on', !!id); if (id) { f.i.src = `img/${EFFECTS[id][0]}.webp`; f.d.classList.toggle('bad', !EFFECTS[id][1]); f.d.classList.remove('end'); } }
+  function effects(fx) { // each keeps its place until it is over, so nothing hops about
+    if (!fx) { const t = mine(); fx = t ? t.fx : {}; } const has = id => fx[id] > 0 && !(id === 'dome' && fx.fort > 0);
+    for (const f of H.fxs) if (f.id && !has(f.id)) chip(f, null);
+    for (const id in fx) if (EFFECTS[id] && has(id) && !H.fxs.some(f => f.id === id)) {
+      const f = H.fxs.find(f => !f.id) || (EFFECTS[id][1] ? null : H.fxs.find(f => EFFECTS[f.id][1])); if (!f || fx[id] < .35) continue; f.max = 0; chip(f, id); } // bad news goes before good
+    for (const f of H.fxs) if (f.id) { const s = fx[f.id]; if (s > f.last + .05 || s > f.max) f.max = s; f.last = s; const k = Math.ceil(s / f.max * 25) * 4; if (k !== f.k) { f.k = k; f.c.style.strokeDasharray = `${k} 100`; f.d.classList.toggle('end', s < 1 && f.max > 2); } }
+  }
+  let warned = null, warnAt = 0, lookAt = 0;
+  function danger() { // the most pressing thing on its way to me: { id, from }
+    const r = race(), t = mine(); if (!t || r.time < 0) return null; let best = null, worst = 0; const on = (id, x, y, p, from) => { if (p > worst) { worst = p; if (!from) { const a = Math.abs(wrap(Math.atan2(y - t.y, x - t.x) - t.h)); from = a > 2 ? 'behind' : a < .8 ? 'ahead' : 'side'; } best = { id, from }; } };
+    for (const b of r.blasts || []) { const d = Math.hypot(b.x - t.x, b.y - t.y), far = r.trucks[b.by]; if (b.by !== t.k && !(far && ally(far, t)) && (b.tg === t.k || d < b.r + 4)) on(b.kind, b.x, b.y, 5, 'up'); }
+    for (const s of r.shots || []) {
+      const by = r.trucks[s.by]; if (s.by === t.k || !PIC[s.kind] || (by && ally(by, t))) continue; const d = Math.hypot(s.x - t.x, s.y - t.y);
+      if (s.kind === 'melon') { if (s.tg === t.k || Math.hypot(s.ax - t.x, s.ay - t.y) < 7) on('melon', s.x, s.y, 4, 'up'); }
+      else if (s.kind === 'rocket') { if (s.tg === t.k) on('rocket', s.x, s.y, 4.5 - d / 100); }
+      else if (s.kind === 'dragon' || s.kind === 'twister') { if (d < 38 && !(s.met && s.met[t.k]) && Math.abs(wrap(Math.atan2(t.y - s.y, t.x - s.x) - s.h)) < 1.3) on(s.kind, s.x, s.y, 3 - d / 100); }
+      else if (d < 34 && Math.abs(wrap(Math.atan2(t.y - s.y, t.x - s.x) - s.h)) < .16) on(s.kind, s.x, s.y, 2 - d / 100);
+    } return best;
+  }
+  function warning(w) { // looked for ten times a second; each stays long enough to read
+    const now = performance.now(); if (w === undefined) { if (now - lookAt < 100) return; lookAt = now; w = danger(); }
+    const sig = w ? w.id + w.from : null; if (sig === warned) { if (w) warnAt = now; return; } if (now - warnAt < (w && warned ? 450 : 750) && warned) return;
+    warned = sig; warnAt = now; H.warn.classList.toggle('on', !!w); if (w) { H.warnI.src = `img/${PIC[w.id]}.webp`; text(H.warnT, WARN[w.from]); }
+  }
+  const show = n => { if (H.shown) H.shown.classList.remove('on'); H.shown = H.rolls[n]; if (H.shown) H.shown.classList.add('on'); };
+  function shade(el, b, ready, w) { const k = ready >= 1 ? 50 : Math.floor(clamp(ready, 0, 1) * 49); if (k === w.shade) return; if (k === 50 && w.shade !== undefined) { b.classList.add('ready'); setTimeout(() => b.classList.remove('ready'), 380); } w.shade = k; el.style.transform = `translateY(${k * 2}%)`; b.classList.toggle('wait', k < 50); }
+  let mw = 0, mh = 0;
+  function marks(list) {
+    if (!list) return; if (!mw) { mw = H.chart.clientWidth; mh = H.chart.clientHeight; }
+    while (dots.length < list.length) { const d = X.el('i'); H.dots.appendChild(d); dots.push({ d, x: -9, y: -9, c: '', me: null }); }
+    for (let i = 0; i < dots.length; i++) {
+      const o = dots[i], p = list[i]; if (!p) { if (!o.d.hidden) o.d.hidden = true; continue; } if (o.d.hidden) o.d.hidden = false; if (!!p.out !== !!o.out) { o.out = !!p.out; o.d.style.opacity = o.out ? .35 : 1; }
+      if (p.color !== o.c) { o.c = p.color; o.d.style.background = p.color; } if (!!p.me !== o.me) { o.me = !!p.me; o.d.className = p.me ? 'me' : p.name ? 'pal' : ''; }
+      const x = p.x * mw, y = p.y * mh; if (Math.abs(x - o.x) + Math.abs(y - o.y) > .4) { o.x = x; o.y = y; o.d.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
+    }
+  }
+  // --- on the glass, under the buttons: name tags, comic bursts, speed lines, flashes. All of it is built once and then only moved or faded.
+  let glass, bursts = [], lines, shine, lineAt = 0, lineI = 0, lineV = 0, shook = false, big, flashes = [], W = 0, Hh = 0, rem = 10;
+  const STARS = [0, 1, 2].map(k => { const p = (n, r0, r1, j) => Array.from({ length: n * 2 }, (_, i) => { const a = i / n * Math.PI, w = 1 + Math.sin(i * 7.3 + k * 2.1 + j) * .13, r = (i % 2 ? r1 : r0) * w; return `${(200 + Math.cos(a) * r).toFixed(0)},${(130 + Math.sin(a) * r * .62).toFixed(0)}`; }).join(' '); return `<svg viewBox="0 0 400 260"><polygon class="ink" points="${p(13, 186, 134, 0)}"/><polygon class="fill" points="${p(13, 170, 122, 0)}"/><polygon class="lite" points="${p(11, 132, 96, 1)}"/></svg>`; });
+  const wedges = () => { let s = ''; for (let i = 0; i < 46; i++) { const a = i / 46 * TAU + Math.sin(i * 5.1) * .05, w = .012 + .016 * Math.abs(Math.sin(i * 3.7)), r = 1.02 + .28 * Math.abs(Math.sin(i * 2.3)), at = (q, k) => `${(640 + Math.cos(q) * 640 * k).toFixed(0)},${(400 + Math.sin(q) * 400 * k).toFixed(0)}`; s += `<polygon ${i % 5 ? '' : 'class="dark" '}points="${at(a - w, 1.6)} ${at(a + w, 1.6)} ${at(a, r - .22)}"/>`; } return `<svg viewBox="0 0 1280 800" preserveAspectRatio="none">${s}</svg>`; };
+  X.glassInit = root => {
+    glass = X.el('div', 'glass', `<div class="speed">${wedges()}</div><div class="shine"></div><div class="tags"></div><div class="bursts"></div><div class="reveal"><div class="rays"></div><img class="i" alt=""><div class="name"><b class="gold"></b></div></div>`); glass.hidden = true; root.insertBefore(glass, R);
+    const q = s => glass.querySelector(s); H.tags = q('.tags'); lines = q('.speed'); shine = q('.shine'); big = { d: q('.reveal'), i: q('.reveal .i'), t: q('.reveal .gold') };
+    for (let i = 0; i < 6; i++) { const d = X.el('div', 'burst2', `${STARS[i % 3]}<b class="t"></b>`); q('.bursts').appendChild(d); bursts.push({ d, t: d.lastChild, run: null }); }
+    for (let i = 0; i < 3; i++) { const d = X.el('div', 'flag', `<b class="t"></b><svg viewBox="0 0 40 40"><path d="M34 20 9 34q-4 2-3-3l4-11L6 9Q5 4 9 6Z"/></svg>`); d.hidden = true; H.tags.appendChild(d); flags.push({ d, b: d.firstChild, a: d.lastChild, s: '' }); }
+  };
+  const sizes = () => { W = innerWidth; Hh = innerHeight; rem = Math.min(W / 128, Hh / 80); };
+  // tags: [{ k, name, color, x, y, near }], the bottom middle of each in page pixels. Off the page or behind the buttons (low): an arrow, at the edge or beside the dash.
+  function names(list) {
+    if (!W) sizes(); const r = App.race_, me = r && r.player, pal = me && r.partner && r.partner(me); list = list || [];
+    if (pal && !pal.human && !pal.out && typeof Eng !== 'undefined' && Eng.vp) { const p = Eng.toScreen([pal.x, pal.y, pal.z + 4.4]), d = Math.hypot(pal.x - me.x, pal.y - me.y); if (p && d < 70) list = [...list, { k: pal.k, name: pal.name, color: pal.who.color, x: p[0], y: p[1], near: clamp(1.25 - d / 70, 0, 1) }]; } // a computer partner gets one too
+    const put = [], under = [0, 0];
+    for (let i = 0; i < flags.length; i++) {
+      const o = flags[i], p = list[i], on = !!p && p.near > .03; if (o.on !== on) { o.on = on; o.d.hidden = !on; o.tr = ''; } if (!on) continue;
+      const id = p.name + p.color; if (o.s !== id) { o.s = id; text(o.b, p.name.length > 11 ? p.name.split(' ')[0] : p.name); o.d.style.setProperty('--c', p.color); o.w = o.d.offsetWidth; o.h = o.d.offsetHeight; }
+      const low = Hh - rem * (p.x > W - 34 * rem ? 34 : p.x > W - 49 * rem ? 18 : Math.abs(p.x - W / 2) < 24 * rem ? 10 : p.x < 40 * rem ? 15.5 : 4), edge = p.x < 8 || p.x > W - 8 || p.y < 3 * rem || p.y > low; if (o.edge !== edge) { o.edge = edge; o.d.classList.toggle('edge', edge); }
+      let x, y, k = .78 + .3 * p.near, turn = 0, up = o.h;
+      if (edge) { // clear of the corners, where the buttons and numbers are
+        if (p.y > low && p.x > -30 * rem && p.x < W + 30 * rem) { const side = p.x < W / 2 ? 0 : 1; x = W / 2 + (side ? 20.5 : -20.5) * rem; y = Hh - (6 + 6 * under[side]++) * rem; turn = Math.PI / 2; } else if (p.y < 3 * rem) { x = clamp(p.x, 30 * rem, W - 38 * rem); y = 12 * rem; turn = -Math.PI / 2; } else if (p.x < 8) { x = 5 * rem; y = clamp(p.y, 36 * rem, 52 * rem); turn = Math.PI; } else { x = W - 5 * rem; y = clamp(p.y, 18 * rem, 31 * rem); } up = 0;
+      } else { x = clamp(p.x, o.w * k / 2 + 4, W - o.w * k / 2 - 4); y = p.y; for (const q of put) if (Math.abs(q.x - x) < (q.w + o.w * k) / 2 && Math.abs(q.y - y) < o.h * k) y = q.y - o.h * k; put.push({ x, y, w: o.w * k }); }
+      const t = edge ? `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${turn.toFixed(2)}rad)` : `translate(${(x - o.w / 2).toFixed(1)}px,${(y - up).toFixed(1)}px) scale(${k.toFixed(2)})`; if (t !== o.tr) { o.tr = t; o.d.style.transform = t; }
+      const f = Math.round(clamp(.35 + p.near, 0, 1) * 10) / 10; if (f !== o.f) { o.f = f; o.d.style.opacity = f; }
+    }
+  }
+  // A comic-book burst, its middle at page pixels x, y. o: { color, size .6..2, spin (radians) }
+  X.glassOff = () => { for (const b of bursts) { b.till = 0; if (b.run) b.run.cancel(); } if (big && big.run) big.run.cancel(); for (const o of flags) { o.on = false; o.d.hidden = true; } if (lines) { lineV = 0; lines.style.visibility = 'hidden'; } R.style.transform = ''; shook = false; };
+  // A place for a burst k big near x, y: clear of the numbers along the top, and beside any other still showing. No room beside it? Then it takes the older one's place.
+  function room(x, y, k) {
+    const now = performance.now(), w = 19 * rem * k, h = 14.2 * rem * k, top = Math.max(90, 9 * rem) + h, inX = v => clamp(v, Math.min(w, W / 2), Math.max(W - w, W / 2)), inY = v => clamp(v, top, Math.max(top, Hh - h)), live = bursts.filter(b => b.till > now);
+    const hits = (px, py) => live.filter(b => Math.abs(b.x - px) < (b.w + w) * .86 && Math.abs(b.y - py) < (b.h + h) * .86); x = inX(x); y = inY(y); let over = hits(x, y), best = null, far = 1e9;
+    for (const o of over) for (const [px, py] of [[o.x - (o.w + w) * .88, y], [o.x + (o.w + w) * .88, y], [x, o.y - (o.h + h) * .88], [x, o.y + (o.h + h) * .88]]) { const d = Math.hypot(px - x, py - y); if (d < far && d < 32 * rem && inX(px) === px && inY(py) === py && !hits(px, py).length) { far = d; best = [px, py]; } }
+    if (best) { [x, y] = best; over = []; }
+    for (const o of over) { o.till = 0; if (o.run) o.run.cancel(); }
+    const b = over[0] || bursts.reduce((a, c) => (c.till || 0) < (a.till || 0) ? c : a); return Object.assign(b, { x, y, w, h, till: now + 620 });
+  }
+  X.pow = (words, x, y, o = {}) => {
+    if (!live || !bursts.length) return; if (!W) sizes(); const k = clamp(o.size || 1, .5, 2) * .8, a = o.spin === undefined ? (Math.random() - .5) * .3 : o.spin, w = String(words).slice(0, 14);
+    const b = room(x, y, k); x = b.x; y = b.y;
+    b.t.style.fontSize = Math.min(8.4, 37 / Math.max(4, w.length)).toFixed(2) + 'rem'; text(b.t, w); b.d.style.setProperty('--c', o.color || '#ffd21f');
+    const at = (s, r) => `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) scale(${(k * s).toFixed(3)}) rotate(${(a + r).toFixed(3)}rad)`;
+    if (b.run) b.run.cancel(); b.run = b.d.animate([{ transform: at(.15, -.5), opacity: 0, offset: 0 }, { transform: at(1.25, .08), opacity: 1, offset: .14 }, { transform: at(.93, -.06), opacity: 1, offset: .28 }, { transform: at(1.05, .04), opacity: 1, offset: .42 }, { transform: at(1, 0), opacity: 1, offset: .74 }, { transform: at(1.35, .06), opacity: 0, offset: 1 }], { duration: 720, easing: 'linear' });
+  };
+  // One soft flash of the whole screen. Some children are sensitive to these: at most three in any second, never solid, and red weaker still.
+  X.flash = (color = '#ffffff', strength = 1) => {
+    if (!live || !shine) return; const now = performance.now(); flashes = flashes.filter(t => now - t < 1000); if (flashes.length >= 3) return; flashes.push(now);
+    const m = /^#(..)(..)(..)$/.exec(color), [r, g, b] = m ? m.slice(1).map(v => parseInt(v, 16)) : [255, 255, 255], top = r > 180 && g < 110 && b < 110 ? .28 : (r + g + b) / 765 > .75 ? .42 : .5;
+    shine.style.background = color; shine.animate([{ opacity: clamp(strength, 0, 1) * top }, { opacity: 0 }], { duration: 200, easing: 'ease-out' });
+  };
+  // Drawn speed lines round the edges, v 0..1. One drawing, turned over now and then so it flickers like a comic.
+  X.speed = v => {
+    if (!live || !lines) return; v = clamp(v || 0, 0, 1); const o = v < .04 ? 0 : v < .6 ? v * .3 : .18 + (v - .6) * 1.55, k = Math.round(o * 20) / 20; if (k !== lineV) { if (!k !== !lineV) lines.style.visibility = k ? 'visible' : 'hidden'; lineV = k; lines.style.opacity = k; }
+    const t = performance.now(); if (k && t - lineAt > 110) { lineAt = t; lineI = (lineI + 1) % 4; lines.style.transform = `scale(${lineI & 1 ? -1 : 1},${lineI & 2 ? -1 : 1})`; }
+  };
+  // The display shakes with the camera, v 0..1, set every frame.
+  X.rumble = v => {
+    if (!live || !R) return; v = clamp(v || 0, 0, 1); if (v < .03) { if (shook) { shook = false; R.style.transform = ''; } return; } shook = true;
+    const t = performance.now(), a = v * rem * .9; R.style.transform = `translate(${(Math.sin(t * .071) * a).toFixed(1)}px,${(Math.sin(t * .093 + 1) * a).toFixed(1)}px) rotate(${(Math.sin(t * .057) * v * .006).toFixed(4)}rad)`;
+  };
+  // The crate's roulette stops: what it is, big, for half a second; then it drops into its button.
+  X.reveal = id => {
+    const c = CRATES[id]; if (!c || !big) return; if (!W) sizes(); big.i.src = `img/${X.crateImg(id)}.webp`; gold(big.t, c.name); big.t.style.fontSize = Math.min(5.4, 60 / c.name.length).toFixed(2) + 'rem';
+    const r = H.cr.getBoundingClientRect(), huge = id === 'dragon', z = huge ? 1.65 : 1, x = W * .5, y = Hh * (huge ? .37 : .32), at = (px, py, s, a) => `translate(${px.toFixed(0)}px,${py.toFixed(0)}px) scale(${(s * z).toFixed(3)}) rotate(${a}deg)`; big.d.classList.toggle('huge', huge); if (huge) X.flash('#ff8a1e', 1); H.shouts.classList.add('low'); H.shouts.classList.toggle('lower', huge); clearTimeout(X.revealTimer); const up = () => { if (H.shouts.childElementCount) X.revealTimer = setTimeout(up, 250); else H.shouts.classList.remove('low', 'lower'); }; X.revealTimer = setTimeout(up, huge ? 1250 : 900);
+    if (big.run) big.run.cancel(); big.run = big.d.animate([{ transform: at(x, y, 2.6, -14), opacity: 0, offset: 0 }, { transform: at(x, y, .9, 4), opacity: 1, offset: .13 }, { transform: at(x, y, 1.06, -2), opacity: 1, offset: .22 }, { transform: at(x, y, 1, 0), opacity: 1, offset: .3 }, { transform: at(x, y, 1, 0), opacity: 1, offset: .8, easing: 'ease-in' }, { transform: at(r.x + r.width / 2, r.y + r.height / 2, .3, 20), opacity: .2, offset: 1 }], { duration: huge ? 1200 : 850 });
+  };
+  addEventListener('resize', () => { mw = 0; W = 0; for (const o of flags) o.s = ''; });
+  let soon = 0; X.measureSoon = () => { if (!soon) soon = requestAnimationFrame(() => { soon = 0; X.measure(); }); };
+
+  X.count = n => { H.count.innerHTML = n > 0 ? X.gold(n, 'n' + n) : `<b class="go t">GO!</b>`; clearTimeout(X.countTimer); X.countTimer = setTimeout(() => { H.count.textContent = ''; }, n > 0 ? 1100 : 900); };
+  X.shout = (words, kind = 'info') => {
+    const e = X.el('div', 'shout ' + kind, `<span class="t">${X.esc(words)}</span>`), hit = kind !== 'info'; if (hit) for (const o of [...H.shouts.children]) if (!o.classList.contains('info')) o.remove(); H.shouts.appendChild(e); // my hit and being hit never stack: the newest wins
+    while (H.shouts.children.length > 2) H.shouts.firstChild.remove(); setTimeout(() => e.remove(), 1500);
+  };
+})();
