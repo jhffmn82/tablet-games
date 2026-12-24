@@ -1,0 +1,111 @@
+// The other tablet. The Android app finds it over Bluetooth or Wi-Fi with no internet (Link.java) and gives the page
+// window.AndroidLink. Everything sent is numbered and kept, so when a dropped connection comes back each side repeats
+// what the other missed. Raise LINK_VERSION when a change would make an old and a new tablet misunderstand each other.
+const LINK_VERSION = 1;
+
+const Link = {
+  on: !!window.AndroidLink,
+  role: null,        // 'host' or 'guest', from when a tablet starts looking
+  peer: null,        // the other player's name, while there is one
+  key: null,         // tells these two tablets apart from any others around
+  down: false,       // connected before, looking for each other again now
+  asking: null,      // the tablet we asked, or that asked us
+  sent: [], got: 0,
+
+  begin(role, name) {
+    Object.assign(this, { role, name, peer: null, down: false, asking: null, key: role === 'host' ? Math.random().toString(36).slice(2, 8) : null });
+    this.search();
+  },
+  get tag() {
+    return `${this.name}|${this.key}|${LINK_VERSION}`;
+  },
+  search() {
+    this.trying = false;
+    if (this.role === 'host') AndroidLink.host(this.tag);
+    else AndroidLink.join();
+    clearTimeout(this.again);
+    if (this.down) this.again = setTimeout(() => { if (this.down) this.search(); }, 30000);   // got nowhere: start over
+  },
+  connect(who) {     // the guest picked a tablet
+    this.asking = who;
+    this.key = who.key;
+    AndroidLink.connect(who.id, this.tag);
+  },
+  answer(yes) {      // the host says who may play
+    const who = this.asking;
+    if (!who) return;
+    if (yes) AndroidLink.accept(who.id);
+    else { AndroidLink.reject(who.id); this.asking = null; }
+  },
+  end() {
+    if (!this.role) return;
+    if (this.peer && !this.down) this.send({ t: 'bye' });
+    this.role = this.peer = this.asking = null;
+    this.down = false;
+    clearTimeout(this.again);
+    const stop = this.stopping = {};
+    setTimeout(() => { if (this.stopping === stop && !this.role) AndroidLink.stop(); }, 400);
+  },
+
+  send(m) {
+    m = { ...m, s: this.sent.length + 1 };
+    this.sent.push(m);
+    if (!this.down) this.raw(m);
+  },
+  raw(m) {           // for what soon goes stale, like the clock: not kept
+    if (this.peer && !this.down) this.put(m);
+  },
+  put(m) {
+    AndroidLink.send(JSON.stringify(m));
+  },
+
+  // From Link.java. What the screens need to know goes on to App: found, gone, asked, linked, trouble, lost, back, message.
+  event(e) {
+    if (!this.role) return;
+    const [name, key, version] = String(e.name || '').split('|');
+    if (e.e === 'found') {
+      if (!key) return;
+      if (!this.down) App.found({ id: e.id, name, key, same: +version === LINK_VERSION });
+      else if (key === this.key && !this.trying) { this.trying = true; AndroidLink.connect(e.id, this.tag); }
+    } else if (e.e === 'gone') App.gone(e.id);
+    else if (e.e === 'ask') {
+      const ours = key === this.key && +version === LINK_VERSION;
+      if (this.down && ours) AndroidLink.accept(e.id);
+      else if (this.down || !ours || this.asking || this.peer) AndroidLink.reject(e.id);
+      else { this.asking = { id: e.id, name }; App.asked(name); }
+    } else if (e.e === 'linked') {
+      if (this.down) {
+        this.down = false;
+        clearTimeout(this.again);
+        this.put({ t: 'sync', got: this.got });
+        App.back();
+      } else if (this.asking) {
+        Object.assign(this, { peer: this.asking.name, sent: [], got: 0, asking: null });
+        App.linked();
+      }
+    } else if (e.e === 'lost') {
+      if (!this.peer) return;
+      this.down = true;
+      App.lost();
+      this.search();
+    } else if (e.e === 'msg') this.receive(JSON.parse(e.d));
+    else if (e.e === 'refused' || e.e === 'error') {
+      this.asking = null;
+      if (this.down) { clearTimeout(this.again); this.trying = false; this.again = setTimeout(() => { if (this.down) this.search(); }, 1500); }
+      else App.trouble(e.why || 'refused', e.code);
+    }
+  },
+  receive(m) {
+    if (m.t === 'sync') {
+      for (const old of this.sent.slice(m.got)) this.put(old);     // even if this side hasn't noticed yet that they're back
+      return;
+    }
+    if (!this.peer) return;
+    if (m.s) {
+      if (m.s !== this.got + 1) return;      // a repeat; or a gap, which the next sync fills
+      this.got = m.s;
+    }
+    App.message(m);
+  },
+};
+window.__link = e => Link.event(e);

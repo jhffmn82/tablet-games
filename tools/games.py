@@ -9,16 +9,19 @@ GAMES = {   # flavor: (repo, folder in it, what the game loads, name of the fini
     'pelts': ('cozy-pelts', 'docs', ['index.html'], 'cozy-pelts.apk'),
     'canada': ('canadian-healthcare', '.', ['index.html', 'art', 'music', 'sfx', 'stills', 'vo'], 'canadian-healthcare.apk'),
     'math': ('shoulda-listened', '.', ['index.html', 'js'], 'shoulda-listened.apk'),
+    'doodle': ('doodle-heat', '.', ['index.html', 'style.css', 'js', 'fonts'], 'doodle-heat.apk'),
     'trucks': ('monster-trucks', 'www', ['index.html', 'ui.css', 'js', 'img', 'fonts'], 'rumble-trucks.apk'),
 }
 OWN = {'trucks'}    # has its own Android project and version number, in its own folder. The others share android/ here.
                     # It is published from inside a finished app, because its folder may be half-changed
 UNPACKED = {}       # game: (folder with the files from inside that app, the app's version number)
 # Goes on the install page the first time the game is published
-CARD = {'trucks': '''  <div class="game"><div class="pic"><img src="icons/trucks.png" alt=""></div><div><h3>Rumble Trucks</h3><p>Monster truck racing with tomato cannons, a giant duck and a dragon. One to four tablets.</p></div>
+CARD = {'doodle': '''  <div class="game"><div class="pic"><img src="icons/doodle.png" alt=""></div><div><h3>Doodle Heat</h3><p>One draws, the other guesses out loud. Flames mean close, ice means way off. For two tablets.</p></div>
+    <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/doodle-heat.apk">Install <small>1 MB</small></a></div>
+''', 'trucks': '''  <div class="game"><div class="pic"><img src="icons/trucks.png" alt=""></div><div><h3>Rumble Trucks</h3><p>Monster truck racing with tomato cannons, a giant duck and a dragon. One to four tablets.</p></div>
     <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/rumble-trucks.apk">Install <small>1 MB</small></a></div>
 '''}
-HOW = {'trucks': '<p>In Rumble Trucks, tap <b>TOGETHER</b> on every tablet. One taps <b>HOST</b>. The others tap <b>JOIN</b> and pick the host\'s name, then the host taps <b>YES</b>.</p>\n'}
+HOW = {'doodle': '<p>In Doodle Heat, one taps <b>Start a game</b> and the other taps <b>Join a game</b>. Open it once on Wi-Fi first, so the tablet can fetch what it needs to hear guesses.</p>\n', 'trucks': '<p>In Rumble Trucks, tap <b>TOGETHER</b> on every tablet. One taps <b>HOST</b>. The others tap <b>JOIN</b> and pick the host\'s name, then the host taps <b>YES</b>.</p>\n'}
 
 
 def unpack(game, apk):

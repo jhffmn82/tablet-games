@@ -1,0 +1,181 @@
+// The sheet of paper. Both tablets keep the same list of marks and paint it the same way, on a canvas of the same
+// size whatever the screen, so the picture (and what a bucket of paint fills) comes out alike.
+//
+// A mark is { k: 'line', c: color, w: width, p: [x, y, x, y, ...] }, { k: 'fill', c, x, y } or { k: 'clear' }.
+// Places run from 0 to PW and PH.
+const PW = 1000, PH = 860, SHARP = 1.5;
+const WHITE = '#ffffff';
+
+class Paper {
+  constructor(canvas) {
+    this.canvas = canvas;
+    canvas.width = PW * SHARP;
+    canvas.height = PH * SHARP;
+    this.ctx = canvas.getContext('2d', { willReadFrequently: true });
+    this.reset();
+  }
+
+  reset() {
+    this.marks = [];
+    this.wipe();
+  }
+  wipe() {
+    this.ctx.setTransform(SHARP, 0, 0, SHARP, 0, 0);
+    this.ctx.fillStyle = WHITE;
+    this.ctx.fillRect(0, 0, PW, PH);
+  }
+
+  // What the painter does, here or on the other tablet: [what, ...].
+  apply(op) {
+    const [what, a, b, c] = op;
+    if (what === 'line') {
+      this.marks.push({ k: 'line', c: a, w: b, p: [] });
+      this.extend(c);
+    } else if (what === 'more') this.extend(a);
+    else if (what === 'fill') {
+      const m = { k: 'fill', c: a, x: b, y: c };
+      this.marks.push(m);
+      this.fill(m);
+    } else if (what === 'clear') {
+      this.marks.push({ k: 'clear' });
+      this.wipe();
+    } else if (what === 'undo') {
+      this.marks.pop();
+      this.repaint();
+    }
+  }
+
+  repaint() {
+    this.wipe();
+    for (const m of this.marks) this.mark(m);
+  }
+  mark(m) {
+    if (m.k === 'line') for (let i = 0; i < m.p.length; i += 2) this.piece(m, i);
+    else if (m.k === 'fill') this.fill(m);
+    else this.wipe();
+  }
+
+  extend(points) {
+    const m = this.marks[this.marks.length - 1];
+    if (!m || m.k !== 'line') return;
+    for (let i = 0; i < points.length; i += 2) {
+      m.p.push(points[i], points[i + 1]);
+      this.piece(m, m.p.length - 2);
+    }
+  }
+
+  // The bit of a line that point i adds: a curve between the middles of the last two stretches.
+  piece(m, i) {
+    const { ctx } = this, p = m.p;
+    ctx.strokeStyle = ctx.fillStyle = m.c;
+    ctx.lineWidth = m.w;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (i === 0) {
+      ctx.arc(p[0], p[1], m.w / 2, 0, 7);
+      ctx.fill();
+      return;
+    }
+    const mid = j => [(p[j - 2] + p[j]) / 2, (p[j - 1] + p[j + 1]) / 2];
+    if (i === 2) ctx.moveTo(p[0], p[1]);
+    else {
+      ctx.moveTo(...mid(i - 2));
+      ctx.quadraticCurveTo(p[i - 2], p[i - 1], ...mid(i));
+    }
+    ctx.lineTo(p[i], p[i + 1]);
+    ctx.stroke();
+  }
+
+  // Paints everything of one color around a spot, and a little under the soft edges of the lines.
+  fill(m) {
+    const w = this.canvas.width, h = this.canvas.height;
+    const image = this.ctx.getImageData(0, 0, w, h), px = new Uint32Array(image.data.buffer), d = image.data;
+    const at = Math.min(h - 1, Math.max(0, Math.round(m.y * SHARP))) * w + Math.min(w - 1, Math.max(0, Math.round(m.x * SHARP)));
+    const n = parseInt(m.c.slice(1), 16), color = (0xff000000 | (n & 0xff) << 16 | n & 0xff00 | n >> 16) >>> 0;
+    if (px[at] === color) return;
+    const r = d[at * 4], g = d[at * 4 + 1], b = d[at * 4 + 2];
+    const done = new Uint8Array(w * h);
+    const near = i => !done[i] && Math.abs(d[i * 4] - r) + Math.abs(d[i * 4 + 1] - g) + Math.abs(d[i * 4 + 2] - b) < 90;
+    const todo = [at];
+    while (todo.length) {
+      let i = todo.pop();
+      if (!near(i)) continue;
+      const row = i - i % w, end = row + w;
+      while (i > row && near(i - 1)) i--;
+      let up = false, down = false;
+      for (; i < end && near(i); i++) {
+        done[i] = 1;
+        if (i >= w) { const q = near(i - w); if (q && !up) todo.push(i - w); up = q; }
+        if (i < w * (h - 1)) { const q = near(i + w); if (q && !down) todo.push(i + w); down = q; }
+      }
+    }
+    for (let i = 0; i < done.length; i++) {
+      if (done[i]) {
+        px[i] = color;
+        const x = i % w;
+        for (const j of [x > 0 ? i - 1 : i, x < w - 1 ? i + 1 : i, i - w, i + w]) if (j >= 0 && j < px.length && !done[j]) px[j] = color;
+      }
+    }
+    this.ctx.putImageData(image, 0, 0);
+  }
+
+  // Paints a finished picture again from the start, as it was drawn, in about the given time.
+  replay(marks, ms, done) {
+    const total = marks.reduce((n, m) => n + (m.k === 'line' ? m.p.length / 2 : 8), 0), start = performance.now();
+    let i = 0, j = 0, shown = 0;
+    this.stopReplay();
+    this.reset();
+    const step = now => {
+      const want = total * Math.min(1, (now - start) / ms);
+      while (i < marks.length && shown < want) {
+        const m = marks[i];
+        if (m.k === 'line') {
+          if (j < m.p.length) { this.piece(m, j); j += 2; shown++; }
+          if (j >= m.p.length) { i++; j = 0; }
+        } else { this.mark(m); shown += 8; i++; }
+      }
+      if (i < marks.length) this.playing = requestAnimationFrame(step);
+      else if (done) done();
+    };
+    this.playing = requestAnimationFrame(step);
+  }
+  stopReplay() {
+    cancelAnimationFrame(this.playing);
+  }
+}
+
+// Turns a finger on the paper into marks. on(op) gets each piece at once; colors and sizes come from tool().
+function paintWith(canvas, tool, on) {
+  let id = null, last = null;
+  const place = e => {
+    const r = canvas.getBoundingClientRect();
+    return [Math.round((e.clientX - r.left) / r.width * PW), Math.round((e.clientY - r.top) / r.height * PH)];
+  };
+  canvas.addEventListener('pointerdown', e => {
+    const t = tool();
+    if (!t || id !== null || e.width > 90) return;      // one finger paints; a resting hand doesn't
+    e.preventDefault();
+    const [x, y] = place(e);
+    if (t.fill) return on(['fill', t.color, x, y]);
+    id = e.pointerId;
+    last = [x, y];
+    try { canvas.setPointerCapture(id); } catch { /* already lifted */ }
+    on(['line', t.color, t.width, [x, y]]);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId !== id) return;
+    if (!tool()) { id = null; return; }
+    const more = [];
+    for (const q of (e.getCoalescedEvents && e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e])) {
+      const [x, y] = place(q);
+      if (Math.hypot(x - last[0], y - last[1]) < 3) continue;
+      last = [x, y];
+      more.push(x, y);
+    }
+    if (more.length) on(['more', more]);
+  });
+  const up = e => { if (e.pointerId === id) id = null; };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  return { lift() { id = null; } };
+}

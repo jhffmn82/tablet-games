@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Builds the four games' Android apps into dist/.
+"""Builds the games' Android apps into dist/.
 
-    python tools/build.py [game ...]        # hangman, pelts, canada, math; all of them by default
+    python tools/build.py [game ...]        # hangman, pelts, canada, math, doodle; all that are published by default
 
 The games are read from their own repos, cloned beside this one. The Android tools are in
 C:/Users/<you>/android-build (a JDK, Gradle and the SDK). The project is copied to a short path to build, because
@@ -11,7 +11,7 @@ This only builds. tools/publish.py sends games and apps out.
 """
 import os, pathlib, shutil, subprocess, sys, tempfile
 from PIL import Image
-from games import GAMES, HERE, OWN, files, listing
+from games import GAMES, HERE, OWN, files, listing, published
 
 TOOLS = pathlib.Path.home() / 'android-build'
 ADAPTIVE = '''<?xml version="1.0" encoding="utf-8"?>
@@ -61,4 +61,4 @@ def main(games):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:] or [g for g in GAMES if g not in OWN])
+    main(sys.argv[1:] or [g for g in GAMES if g not in OWN and published(g)])

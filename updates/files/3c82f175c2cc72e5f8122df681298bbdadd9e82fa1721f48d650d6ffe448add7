@@ -1,0 +1,46 @@
+// Guessing out loud. The Android app listens with the tablet's own speech recognition (Ears.java), which needs no
+// internet once its English is on the tablet. Without it, guesses are typed.
+const Voice = {
+  state: window.AndroidEars ? 'checking' : 'none',   // checking, ready, unsure (may only work online), get (its English can be fetched), loading (fetching it), wifi (needs it to fetch that), none
+  listening: false,
+
+  check() {
+    if (window.AndroidEars) AndroidEars.check();
+  },
+  get() {            // Android asks whether it may
+    Saved.set('asked', true);
+    AndroidEars.get();
+  },
+  listen(on) {       // on: { partial(text), level(0..1), heard([...]), failed(why) }
+    if (this.listening) return;
+    this.on = on;
+    this.listening = true;
+    AndroidEars.listen(JSON.stringify(Object.values(WORDS).flat().map(w => w[0])));
+  },
+  stop() {           // forget it
+    if (!this.listening) return;
+    this.listening = false;
+    AndroidEars.stop();
+  },
+  event(e) {
+    if (e.e === 'state') {
+      this.state = e.state === 'unsure' && Saved.get('offline', false) ? 'ready' : e.state;     // it has worked without internet here
+      App.voiceState();
+      if (this.state === 'get' && !Saved.get('asked', false)) this.get();        // by itself only once
+    } else if (this.listening) {
+      if (e.e === 'level') this.on.level(e.v);
+      else if (e.e === 'partial') this.on.partial(e.text);
+      else {
+        this.listening = false;
+        if (e.e === 'heard' && e.alts.length) {
+          if (e.offline) Saved.set('offline', true);
+          this.on.heard(e.alts, e.offline);
+        } else {
+          if (e.why === 'language') { this.state = 'wifi'; Saved.set('offline', false); }
+          this.on.failed(e.why || 'nothing');
+        }
+      }
+    }
+  },
+};
+window.__ears = e => Voice.event(e);

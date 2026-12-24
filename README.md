@@ -1,6 +1,6 @@
 # Tablet games
 
-Five web games packed as Android apps, and the page that installs them: https://jhffmn82.github.io/tablet-games/
+Six web games packed as Android apps, and the page that installs them: https://jhffmn82.github.io/tablet-games/
 
 | App | Game's repo |
 |---|---|
@@ -8,6 +8,7 @@ Five web games packed as Android apps, and the page that installs them: https://
 | Shoulda Listened | [shoulda-listened](https://github.com/jhffmn82/shoulda-listened) |
 | Cozy Pelts | [cozy-pelts](https://github.com/jhffmn82/cozy-pelts) |
 | Canadian Healthcare | [canadian-healthcare](https://github.com/jhffmn82/canadian-healthcare) |
+| Doodle Heat | its own folder |
 | Rumble Trucks | its own folder, with its own Android project |
 
 Each app is a full-screen WebView with the whole game inside, so it plays with no internet and keeps its own saves. `android/` is one
@@ -17,7 +18,8 @@ project with a flavor per game. The games themselves live in their own repos.
 
 - `window.__back()`: a game defines it to handle Android's back button, and returns false when there's nowhere to go back to. Then a second press leaves the app.
 - `visibilitychange`: when the app goes to the background the page is hidden. The games pause, go quiet and save.
-- `AndroidLink`: only in Mortal Hangman, whose flavor has its own `Link.java` and permissions. It connects two tablets with Nearby Connections; the other games get the empty one in `src/alone`.
+- `AndroidLink`: only in Mortal Hangman and Doodle Heat, whose flavors have their own `Link.java` and permissions. It connects two tablets with Nearby Connections; the other games get the empty one in `src/alone`.
+- `AndroidEars`: only in Doodle Heat (`Ears.java`). It listens for spoken guesses.
 - `speechSynthesis`: Android's WebView has none, so `assets/speech.js` provides one that uses the tablet's voice.
 
 ## Updates
@@ -42,12 +44,12 @@ Rumble Trucks is always sent from inside a finished, tested app, because its fol
     python tools/publish.py trucks path/to/rumble-trucks.apk           # a change to the game
     python tools/publish.py trucks path/to/rumble-trucks.apk --apps    # and a new versionCode
 
-Two linked tablets must run the same rules. `publish.py` stops if the rules of Mortal Hangman or Rumble Trucks changed and `LINK_VERSION`
+Two linked tablets must run the same rules. `publish.py` stops if the rules of Mortal Hangman, Doodle Heat or Rumble Trucks changed and `LINK_VERSION`
 (in `js/link.js` or `js/net.js`) didn't.
 
 ## Building
 
-    python tools/build.py              # all four, into dist/
+    python tools/build.py              # all that share android/, into dist/
     python tools/build.py hangman      # just one
     python tools/test_updates.py       # the updater, against a site that misbehaves
 

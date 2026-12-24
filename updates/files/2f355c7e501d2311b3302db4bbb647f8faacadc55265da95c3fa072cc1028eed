@@ -1,0 +1,50 @@
+// The rules, apart from anything on the screen: is a guess right, and what is a round worth.
+
+// "Um, is it a zebra?" is a guess of "zebra".
+const FILLER = /^(?:(?:um+|uh+|hmm+|oh|ok|okay|well|so|like|maybe|is|it|its|it's|that|that's|thats|this|he|she|they|are|you|drawing|i|i'm|im|think|thinking|guess|know|looks|could|be|might|probably|a|an|the|my|some|kind|of|or) )+(?=.)/;
+const tidy = s => String(s || '').toLowerCase().replace(/[’`]/g, "'").replace(/[-_/]/g, ' ').replace(/[^a-z0-9' ]/g, '').replace(/\s+/g, ' ').trim();
+function cleanGuess(s) {
+  const all = tidy(s);
+  return all.replace(FILLER, '').replace(/ (?:please|i think|maybe|right|or something)$/, '') || all;
+}
+
+// The same for one and for many: cherry, cherries; box, boxes; leaf, leaves.
+function stem(s) {
+  return s.split(' ').map(w => {
+    w = w.replace(/'s$/, '').replace(/'/g, '');
+    if (w.length > 4 && w.endsWith('ies')) return w.slice(0, -3) + 'y';
+    if (w.length > 4 && w.endsWith('ves')) return w.slice(0, -3) + 'f';
+    if (w.length > 4 && /(s|x|z|ch|sh|o)es$/.test(w)) return w.slice(0, -2);
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+    return w;
+  }).join(' ');
+}
+
+// Is this what was drawn? The words may stand among a few others ("big red fire truck"), but a whole list of things
+// in one breath isn't a guess.
+function isRight(word, said) {
+  const plain = stem(tidy(said));
+  const guess = stem(cleanGuess(said));
+  return word.some(w => {
+    const want = stem(tidy(w));
+    if (guess === want || plain === want) return true;
+    if (guess.replace(/ /g, '') === want.replace(/ /g, '')) return true;     // "water melon", "fire truck"
+    if (want.length < 3) return false;                                       // "be" and "i" only count alone
+    return ` ${guess} `.includes(` ${want} `) && guess.split(' ').length <= want.split(' ').length + 2;
+  });
+}
+
+// The recognizer offers several ways to hear one guess. Show the first that is a thing from the lists, or else its favorite.
+let allWords;
+function bestHeard(alts) {
+  allWords = allWords || new Set(Object.values(WORDS).flat(2).map(w => stem(tidy(w))));
+  return cleanGuess(alts.find(a => allWords.has(stem(cleanGuess(a)))) || alts[0]);
+}
+
+// The faster it's guessed, the better the drawing was. The fewer guesses it took, the better the guessing.
+function drawScore(used, limit) {
+  return Math.max(10, Math.min(100, Math.round((1 - used / limit) * 20) * 5 + 5));
+}
+function guessScore(guesses) {
+  return [100, 85, 70, 60, 50, 40, 30, 20][guesses - 1] || 10;
+}

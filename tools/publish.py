@@ -7,6 +7,7 @@
     python tools/publish.py trucks some.apk         # the trucks: always named, and always taken from inside a finished, tested app
     python tools/publish.py trucks some.apk --apps  # also offer that app itself, after a change in its android/ and versionCode
     python tools/publish.py trucks some.apk --first # put it on the install page for the first time
+    python tools/publish.py doodle --first  # put a game on the install page for the first time
     python tools/publish.py --dry ...       # get everything ready and push nothing
 
 It says when the new version is live, usually after a minute or two. This doesn't push the games' own repos, which the web versions
@@ -19,6 +20,7 @@ from games import CARD, GAMES, HERE, HOW, OWN, REPOS, UPDATES, app_version, file
 SITE = 'https://jhffmn82.github.io/tablet-games/'
 LINKED = {   # what two linked tablets must agree on, and the file that has LINK_VERSION
     'hangman': ('js/link.js', ['js/fight.js', 'js/fighter.js', 'js/hangman.js', 'js/link.js']),
+    'doodle': ('js/link.js', ['js/rules.js', 'js/paper.js', 'js/app.js', 'js/link.js']),
     'trucks': ('js/net.js', ['js/data.js', 'js/sim.js', 'js/race.js', 'js/ai.js', 'js/tracks.js', 'js/net.js']),
 }
 
@@ -55,8 +57,12 @@ def main():
     names = [a for a in sys.argv[1:] if not a.startswith('--') and not a.endswith('.apk')]
     apks = [a for a in sys.argv[1:] if a.endswith('.apk')]
     apps, first = '--apps' in flags, '--first' in flags
-    shared = [g for g in GAMES if g not in OWN]
-    if set(names) & OWN or apks or first:
+    shared = [g for g in GAMES if g not in OWN and published(g)]
+    if first and not apks and (len(names) != 1 or published(names[0]) or '--dry' in flags):
+        raise SystemExit('--first is for one game that is not on the install page yet, without --dry.')
+    if not first and [g for g in names if not published(g)]:
+        raise SystemExit('Not on the install page yet: use --first.')
+    if set(names) & OWN or apks:
         if len(names) != 1 or names[0] not in OWN or len(apks) != 1:
             raise SystemExit('Name one of ' + ', '.join(OWN) + ' and the finished app to take it from.')
         g = names[0]
@@ -99,11 +105,11 @@ def main():
         if own:
             made = [own_app(g) for g in own]
         else:
-            made = build.main(shared)
+            made = build.main(names)
         page = HERE / 'index.html'
         html = page.read_text(encoding='utf-8')
-        for g in own if first else []:
-            shutil.copy(REPOS / GAMES[g][0] / 'icons' / f'{g}-432.png', HERE / 'icons' / f'{g}.png')
+        for g in names if first else []:
+            if g in OWN: shutil.copy(REPOS / GAMES[g][0] / 'icons' / f'{g}-432.png', HERE / 'icons' / f'{g}.png')
             html = html.replace('<div class="games">\n', '<div class="games">\n' + CARD[g], 1)
             html = html.replace('<h2>Updates</h2>\n', HOW[g] + '<h2>Updates</h2>\n', 1)
         for apk in made:
@@ -114,9 +120,9 @@ def main():
         return
     if subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--', 'updates', 'index.html'], cwd=HERE).returncode or subprocess.run(
             ['git', 'ls-files', '--others', '--exclude-standard', 'updates'], cwd=HERE, capture_output=True, text=True).stdout.strip():
-        run('git', 'add', 'updates', 'index.html', *(['icons', 'tools'] if first else []))
+        run('git', 'add', 'updates', 'index.html', *(['icons', 'tools', 'android', 'README.md'] if first and not own else ['icons', 'tools'] if first else []))
         run('git', 'commit', '-q', '-m', 'Publish ' + ', '.join(changed or ['the page']), '-m', 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')
-    if own:      # the apps first: the lists tell tablets that a newer app is there
+    if own or first:      # the apps first: the lists tell tablets that a newer app is there
         run('gh', 'release', 'upload', f'v{app_version()}', *map(str, made), '--clobber')
     elif made:   # a release has every app, because the install links point at the newest one
         made += [own_app(g) for g in OWN if published(g)]

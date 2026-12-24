@@ -1,0 +1,680 @@
+// The screens and the game. The tablet that draws runs the round: it has the word, the clock and the last say on
+// a guess, and tells the other one. Both keep the scores.
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const svg = id => `<svg><use href="#s-${id}"/></svg>`;
+const app = $('#app'), over = $('#over');
+
+const Saved = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('doodle.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('doodle.' + k, JSON.stringify(v)); return true; } catch { return false; } },
+};
+
+const COLORS = ['#1c1c24', '#8d95a5', '#8a5a33', '#ffc79f', '#e5383b', '#ff8c1a', '#ffd60a', '#2fb344', '#1c7ed6', '#74c8ff', '#8b47d6', '#ff7ac6'];
+const SIZES = [8, 20, 46];
+const SWAPS = 2;             // how often a player may ask for a different word
+
+// Words come in a shuffled order that's kept, so none comes back until the whole list has been used.
+function dealWord() {
+  const level = Saved.get('level', 'easy'), decks = Saved.get('decks', {});
+  let deck = decks[level] || [];
+  const list = WORDS[level];
+  if (!deck.length) {
+    deck = list.map(w => w[0]);
+    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  }
+  const name = deck.pop();
+  Saved.set('decks', { ...decks, [level]: deck });
+  return list.find(w => w[0] === name) || (Saved.set('decks', {}), dealWord());   // the list changed in an update
+}
+
+const TROUBLE = {
+  permission: 'The game needs permission to find nearby tablets. Try again and tap Allow.',
+  bluetooth: 'Bluetooth is off. Turn it on, then try again.',
+  location: 'This tablet needs Location switched on to find others. Turn it on, then try again.',
+  play: "This tablet's Google Play services is missing or too old for this.",
+  refused: "The other tablet didn't say yes.",
+  version: 'The tablets have different versions of the game. Open it on both with Wi-Fi on, then try again.',
+  other: "Couldn't connect. Move the tablets closer and try again.",
+};
+const VOICE = {
+  checking: '', unsure: 'Before a trip, turn Wi-Fi off and test the voice.', ready: 'Voice guessing is ready.', get: 'Guessing out loud needs a download, just once.', loading: 'Getting voice guessing ready. Stay on Wi-Fi.',
+  wifi: 'To guess out loud, connect to Wi-Fi once, then open the game again.', none: "This tablet can't listen, so guesses are typed.",
+};
+
+const App = {
+  screen: '',
+
+  show(name, html) {
+    this.screen = name;
+    app.innerHTML = html;
+    over.hidden = true;
+    over.innerHTML = '';
+    this.closeOver = null;
+  },
+  pop(html, close) {
+    over.innerHTML = `<div class="pop">${html}</div>`;
+    over.className = '';
+    over.hidden = false;
+    this.closeOver = close || null;       // what the back button does
+  },
+  on(sel, fn, el = document) {
+    for (const b of el.querySelectorAll(sel)) b.addEventListener('click', e => { Sound.start(); Sound.play('tap'); fn(b, e); });
+  },
+  choice(id, options, now) {
+    return `<div class="choice" id="${id}">${options.map(([v, label]) => `<button data-v="${v}" class="${String(v) === String(now) ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+  },
+  choose(id, fn) {
+    this.on(`#${id} button`, b => { for (const q of b.parentNode.children) q.classList.toggle('on', q === b); fn(b.dataset.v); });
+  },
+
+  // ---- Before a game.
+
+  home(news = '') {
+    const name = Saved.get('name', '');
+    if (!name) return this.name();
+    const like = id => 'Like ' + LEVELS.find(l => l.id === id).like, level = Saved.get('level', 'easy');
+    this.show('home', `<div class="home"><div class="mid">
+      <h1 class="logo">${svg('ice')}<span><span class="c">Doodle</span> <span class="h">Heat</span></span>${svg('fire')}</h1>
+      <p class="news" ${news ? '' : 'hidden'}>${esc(news)}</p>
+      ${Link.on ? `<div class="two"><button class="btn sun big" id="host"><span>Start a game<small>The other tablet joins</small></span></button>
+        <button class="btn cold big" id="join"><span>Join a game<small>After the other one starts</small></span></button></div>`
+    : '<p class="soft">This game needs two Android tablets with the app.</p>'}
+      <div class="setup"><span>Words for me to draw</span>${this.choice('level', LEVELS.map(l => [l.id, l.name]), level)}<span class="like">${like(level)}</span></div>
+    </div><footer><button class="btn" id="rename">I'm ${esc(name)}</button><span class="voice"><span id="voice">${VOICE[Voice.state]}</span> <button class="btn" id="try" ${window.AndroidEars ? '' : 'hidden'}>${this.voiceButton()}</button></span><button class="btn" id="wall">Our drawings</button></footer></div>`);
+    this.on('#host', () => this.host());
+    this.on('#join', () => this.join());
+    this.on('#rename', () => this.name());
+    this.on('#wall', () => this.wall());
+    this.on('#try', () => Voice.state === 'get' ? Voice.get() : this.tryVoice());
+    this.choose('level', v => { Saved.set('level', v); $('.like').textContent = like(v); });
+  },
+
+  // For at home, before a trip: does it hear, and may it use the microphone?
+  tryVoice() {
+    const close = () => { Voice.stop(); over.hidden = true; };
+    this.pop(`<h2>Test voice</h2><p class="soft" id="heard">Tap the microphone and say a word, like "strawberry".</p><div class="speak" style="display:block"><button class="btn sun big mic">${svg('mic')}<span>Listen</span></button></div><button class="btn" id="ok">Done</button>`, close);
+    const say = t => { if ($('#heard')) { $('#heard').textContent = t; $('.mic').classList.toggle('hear', Voice.listening); $('.mic span').textContent = Voice.listening ? 'Listening' : 'Listen'; } };
+    this.on('.mic', () => {
+      if (Voice.listening) { Voice.stop(); return say(''); }
+      Voice.listen({
+        level: v => $('.mic') && $('.mic').style.setProperty('--level', v),
+        partial: t => say(cleanGuess(t)),
+        heard: (a, offline) => { say(`I heard "${bestHeard(a)}". ${offline ? 'It works without internet!' : 'Now try it with Wi-Fi off.'}`); if (offline) Voice.check(); },
+        failed: why => { say(this.unheard(why)); Voice.check(); },
+      });
+      say('Say a word');
+    });
+    this.on('#ok', close);
+  },
+  unheard(why) {
+    return { permission: 'Allow the microphone to guess out loud, or type guesses.', language: 'Voice guessing needs Wi-Fi once. Type guesses for now.', busy: 'The microphone is busy. Try again.', slow: "Voice isn't ready yet. Try again in a minute, or type." }[why] || "I didn't hear a word. Tap and try again.";
+  },
+
+  name() {
+    const old = Saved.get('name', '');
+    this.show('name', `<form class="sheet"><h2>What's your name?</h2><input id="who" maxlength="10" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(old)}"><button class="btn sun big">That's me</button></form>`);
+    $('form').addEventListener('submit', e => {
+      e.preventDefault();
+      const n = $('#who').value.replace(/[|]/g, '').trim();
+      if (!n) return;
+      Saved.set('name', n);
+      Sound.start();
+      this.home();
+    });
+  },
+
+  host() {
+    const each = Saved.get('each', 3), secs = Saved.get('secs', 90);
+    this.show('host', `<div class="sheet"><h2>Start a game</h2><div class="rows">
+      <div class="row"><span>Drawings each</span>${this.choice('each', [[2, 2], [3, 3], [5, 5]], each)}</div>
+      <div class="row"><span>Time to guess</span>${this.choice('secs', [[60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']], secs)}</div></div>
+      <p class="soft" id="state"></p><div class="row"><button class="btn" id="back">Back</button><button class="btn sun" id="again" hidden>Try again</button></div></div>`);
+    this.choose('each', v => Saved.set('each', +v));
+    this.choose('secs', v => Saved.set('secs', +v));
+    this.on('#back', () => this.leave());
+    this.on('#again', () => this.look('host'));
+    this.look('host');
+  },
+  join() {
+    this.show('join', `<div class="sheet"><h2>Join a game</h2><div class="found"></div><p class="soft" id="state"></p>
+      <div class="row"><button class="btn" id="back">Back</button><button class="btn sun" id="again" hidden>Try again</button></div></div>`);
+    this.on('#back', () => this.leave());
+    this.on('#again', () => this.look('guest'));
+    this.look('guest');
+  },
+  look(role) {
+    this.near = [];
+    if (role === 'guest') this.showNear();
+    this.state(role === 'host' ? 'Waiting for the other tablet to join' : 'Looking for a game on the other tablet', true);
+    $('#again').hidden = true;
+    Link.begin(role, Saved.get('name'));
+  },
+  state(text, busy) {
+    const el = $('#state');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('dots', !!busy);
+  },
+  showNear() {
+    const box = $('.found');
+    if (!box) return;
+    box.innerHTML = this.near.map((t, i) => `<button class="btn cold big" data-i="${i}">Play with ${esc(t.name)}</button>`).join('');
+    this.on('.found button', b => {
+      const t = this.near[b.dataset.i];
+      if (!t.same) return this.trouble('version');
+      box.innerHTML = '';
+      this.state(`Asking ${t.name}`, true);
+      Link.connect(t);
+    });
+  },
+
+  // From Link.
+  found(t) {
+    if (this.screen !== 'join' || Link.asking) return;
+    this.near = [...this.near.filter(q => q.id !== t.id && q.key !== t.key), t];
+    this.showNear();
+    this.state('');
+  },
+  gone(id) {
+    if (this.screen !== 'join' || Link.asking) return;
+    this.near = this.near.filter(q => q.id !== id);
+    this.showNear();
+    if (!this.near.length) this.state('Looking for a game on the other tablet', true);
+  },
+  asked(name) {
+    Sound.play('guess');
+    const no = () => { Link.answer(false); over.hidden = true; };
+    this.pop(`<h2>${esc(name)} wants to play</h2><div class="row"><button class="btn" id="no">No</button><button class="btn good big" id="ok">Play</button></div>`, no);
+    this.on('#no', no);
+    this.on('#ok', b => { b.disabled = true; Link.answer(true); });
+  },
+  trouble(why, code) {
+    over.hidden = true;
+    if (this.screen === 'host' && why === 'refused') return this.state('Waiting for the other tablet to join', true);
+    if (this.screen !== 'host' && this.screen !== 'join') return;
+    this.near = [];
+    if ($('.found')) $('.found').innerHTML = '';
+    this.state((TROUBLE[why] || TROUBLE.other) + (code ? ` (${code})` : ''));
+    $('#again').hidden = false;
+  },
+  linked() {
+    if (Link.role === 'host') {
+      const m = { t: 'start', game: 0, each: Saved.get('each', 3), secs: Saved.get('secs', 90) };
+      Link.send(m);
+      Game.start(m);
+    } else this.state('Here we go', true);
+  },
+  lost() { Game.stopped(); },
+  back() { Game.stopped(); },
+  message(m) { Game.message(m); },
+  voiceButton() { return Voice.state === 'get' ? 'Get voice' : 'Test voice'; },
+  voiceState() { if ($('#voice')) { $('#voice').textContent = VOICE[Voice.state]; $('#try').textContent = this.voiceButton(); } },
+
+  leave(news) {
+    Voice.stop();
+    Game.stop();
+    Link.end();
+    this.home(news);
+  },
+
+  // ---- Drawings.
+
+  thumb(canvas, marks) {
+    this.spare = this.spare || new Paper(document.createElement('canvas'));
+    this.spare.reset();
+    for (const m of marks) this.spare.mark(m);
+    canvas.width = 424;
+    canvas.height = 365;
+    const c = canvas.getContext('2d');
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(this.spare.canvas, 0, 0, 424, 365);
+  },
+  pictures(pics) {
+    return pics.map((p, i) => `<button class="pic" data-i="${i}"><canvas></canvas><span>${esc(p.word)}</span><small>by ${esc(p.by)}</small></button>`).join('');
+  },
+  hang(pics) {          // a few at a time, so the screen shows at once
+    const list = [...document.querySelectorAll('.pic canvas')];
+    const next = i => { if (i < list.length && list[i].isConnected) { this.thumb(list[i], pics[i].marks); setTimeout(() => next(i + 1)); } };
+    next(0);
+    this.on('.pic', b => this.watch(pics[b.dataset.i]));
+  },
+  watch(p) {            // see it being drawn again
+    let paper;
+    const close = () => { paper.stopReplay(); over.hidden = true; };
+    this.pop(`<canvas style="height:min(66vh,560px);aspect-ratio:1000/860"></canvas><div class="row"><span>${esc(p.word)}, by ${esc(p.by)}</span></div><div class="row"><button class="btn" id="re">Watch again</button><button class="btn sun" id="ok">Done</button></div>`, close);
+    paper = new Paper($('canvas', over));
+    const go = () => paper.replay(p.marks, 5000);
+    this.on('#re', go);
+    this.on('#ok', close);
+    go();
+  },
+  wall() {
+    const pics = Saved.get('pics', []);
+    this.show('wall', `<div class="end"><h2>Our drawings</h2><div class="wall">${pics.length ? this.pictures(pics) : '<p class="empty">Drawings from your games are kept here.</p>'}</div><button class="btn sun" id="back">Back</button></div>`);
+    this.on('#back', () => this.home());
+    this.hang(pics);
+  },
+  keep(p) {
+    let pics = [p, ...Saved.get('pics', [])].slice(0, 30);
+    while (pics.length && !Saved.set('pics', pics)) pics = pics.slice(0, -3);   // full: the oldest go
+  },
+};
+
+const fit = word => Math.min(11, 140 / word.length) + 'vw';
+
+const Game = {
+  on: false,
+  hold: 1500,              // how long a guess shows before it's sent
+
+  start({ game, each, secs }) {
+    Object.assign(this, { on: true, game, each, secs, n: -1, points: [0, 0], pics: [], theirAway: false, asking: false });
+    this.names = Link.role === 'host' ? [Link.name, Link.peer] : [Link.peer, Link.name];
+    this.me = Link.role === 'host' ? 0 : 1;
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), 100);
+    this.round(0);
+  },
+  stop() {
+    this.on = false;
+    clearInterval(this.timer);
+  },
+  get drawer() { return (this.game + this.n) % 2; },          // they take turns, and the other one begins the next game
+  get drawing() { return this.drawer === this.me; },
+  get them() { return this.names[1 - this.me]; },
+
+  round(n) {
+    Voice.stop();
+    clearTimeout(this.sending);
+    Object.assign(this, { n, state: 'word', left: this.secs, guesses: [], talking: false, late: 0, told: false, ink: [], tool: 'brush', color: COLORS[0], size: 1 });
+    this.screen();
+    if (!this.drawing) return this.cover();
+    this.swaps = SWAPS;
+    this.word = dealWord();
+    this.cover();
+  },
+
+  // What lies over the paper just now: the other tablet is missing, the word before drawing, or nothing.
+  cover() {
+    if (!this.on) return;
+    if (this.asking) return this.leaving();
+    if (Link.down || this.theirAway) {
+      App.pop(`<h2>${Link.down ? `Looking for ${esc(this.them)}'s tablet` : `${esc(this.them)} stepped away`}</h2><p class="soft">${Link.down ? 'Keep them close together, with Bluetooth on. The game goes on by itself.' : 'The clock waits.'}</p><button class="btn" id="quit">Leave the game</button>`, () => { this.asking = true; this.cover(); });
+      App.on('#quit', () => App.leave());
+      return;
+    }
+    if (this.state === 'word' && this.drawing) {
+      App.pop(`<h2>${esc(Link.name)}, draw this</h2><p class="soft">Don't let ${esc(this.them)} see!</p><div class="theword" style="--fit:${fit(this.word[0])}">${esc(this.word[0])}</div><div class="row"><button class="btn" id="swap" ${this.swaps ? '' : 'disabled hidden'}>Different word</button><button class="btn sun big" id="go">Start drawing</button></div>`, () => { this.asking = true; this.cover(); });
+      App.on('#swap', () => { this.swaps--; this.word = dealWord(); this.cover(); });
+      App.on('#go', () => { Link.send({ t: 'go', n: this.n }); this.go(); });
+      return;
+    }
+    if (this.state === 'word') {
+      App.pop(`<h2>${esc(this.them)} is getting a word</h2><p class="soft">Watch the drawing, then ${Voice.state === 'none' || Voice.state === 'wifi' ? 'type' : 'say'} what it is. Fewer guesses, more points. ${svgRow('fire', 1)} means close, ${svgRow('ice', 1)} means way off.</p>`, () => { this.asking = true; this.cover(); });
+      return;
+    }
+    if (this.state === 'over') return this.result();
+    over.hidden = true;
+    App.closeOver = null;
+  },
+  leaving() {
+    App.pop(`<h2>Leave the game?</h2><div class="row"><button class="btn" id="yes">Leave</button><button class="btn sun" id="stay">Keep playing</button></div>`, () => { this.asking = false; this.cover(); });
+    App.on('#yes', () => { this.asking = false; App.leave(); });
+    App.on('#stay', () => { this.asking = false; this.cover(); });
+  },
+  stopped() {               // the link broke or came back
+    if (!this.on || this.state === 'final') return;
+    if (Link.down) this.hush();
+    this.cover();
+  },
+
+  go() {
+    this.state = 'on';
+    this.cover();
+    Sound.play('go');
+    this.label();
+  },
+
+  // ---- The screen while playing.
+
+  screen() {
+    const d = this.drawing;
+    App.show('play', `<div class="play ${d ? 'draw' : 'guess'}">
+      <div class="top"><span class="word"></span><div class="clock"><i></i><b></b></div>
+        ${d ? `<button class="icon" id="undo" aria-label="Undo">${svg('undo')}</button><button class="icon" id="clear" aria-label="Clear the paper">${svg('trash')}</button>` : ''}
+        <div class="score">${[0, 1].map(i => `<span>${esc(this.names[i])}<b>${this.points[i]}</b></span>`).join('')}</div></div>
+      ${d ? `<div class="tray"><div class="colors">${COLORS.map(c => `<button data-c="${c}" style="--c:${c}" aria-label="Color"></button>`).join('')}</div>
+        <div class="sizes">${SIZES.map((s, i) => `<button data-s="${i}" aria-label="Size ${i + 1}"><i style="--d:${[7, 14, 24][i]}px"></i></button>`).join('')}</div>
+        <div class="tools">${['brush', 'bucket', 'eraser'].map(t => `<button data-t="${t}" aria-label="${t}">${svg(t)}</button>`).join('')}</div></div>` : ''}
+      <div class="desk"><div class="sheetofpaper"><canvas></canvas></div></div>
+      <div class="side"><h3><span>${d ? `${esc(this.them)}'s guesses` : 'Your guesses'}</span><span class="talk" hidden>Talking<span class="dots"></span></span></h3>
+        <div class="list"></div><div class="sparks" aria-hidden="true"></div>${d ? '' : `<div class="speak"><div class="bubble note" hidden></div><button class="btn sun mic">${svg('mic')}<span></span></button><button class="icon" id="type" aria-label="Type a guess">${svg('keys')}</button></div>`}</div></div>`);
+    this.paper = new Paper($('.sheetofpaper canvas'));
+    this.label();
+    this.list();
+    if (d) this.tools();
+    else {
+      App.on('.mic', () => this.speak());
+      App.on('#type', () => this.type());
+      this.mic();
+    }
+  },
+  label() {
+    $('.word').innerHTML = this.drawing ? `<small>Draw</small>${this.state === 'word' ? '' : esc(this.word[0])}` : `<small>What is ${esc(this.them)} drawing?</small>`;
+  },
+
+  tools() {
+    const show = () => {
+      for (const b of document.querySelectorAll('.colors button')) b.classList.toggle('on', b.dataset.c === this.color && this.tool !== 'eraser');
+      for (const b of document.querySelectorAll('.sizes button')) b.classList.toggle('on', +b.dataset.s === this.size);
+      for (const b of document.querySelectorAll('.tools button')) b.classList.toggle('on', b.dataset.t === this.tool);
+      $('.tools').style.setProperty('--ink', this.color);
+    };
+    const pick = fn => b => { fn(b.dataset); show(); };
+    App.on('.colors button', pick(d => { this.color = d.c; if (this.tool === 'eraser') this.tool = 'brush'; }));
+    App.on('.sizes button', pick(d => { this.size = +d.s; if (this.tool === 'bucket') this.tool = 'brush'; }));
+    App.on('.tools button', pick(d => { this.tool = d.t; }));
+    App.on('#undo', () => this.paint(['undo']));
+    App.on('#clear', () => this.paint(['clear']));
+    show();
+    this.finger = paintWith(this.paper.canvas, () => this.state !== 'on' || !over.hidden ? null
+      : { fill: this.tool === 'bucket', color: this.tool === 'eraser' ? WHITE : this.color, width: SIZES[this.size] * (this.tool === 'eraser' ? 1.7 : 1) }, op => this.paint(op));
+  },
+  paint(op) {
+    if (this.state !== 'on') return;
+    if ((op[0] === 'undo' && !this.paper.marks.length) || (op[0] === 'clear' && !this.paper.marks.length)) return;
+    if (op[0] === 'undo' || op[0] === 'clear') this.finger.lift();
+    this.paper.apply(op);
+    // Pieces of one line go out together, about 16 times a second.
+    const last = this.ink[this.ink.length - 1];
+    if (op[0] === 'more' && last && last[0] === 'more') last[1].push(...op[1]);
+    else this.ink.push(op[0] === 'more' ? ['more', [...op[1]]] : op);
+    if (!this.pouring) this.pouring = setTimeout(() => this.pour(), 60);
+  },
+  pour() {
+    clearTimeout(this.pouring);
+    this.pouring = 0;
+    if (this.ink.length) Link.send({ t: 'ink', n: this.n, o: this.ink });
+    this.ink = [];
+  },
+
+  list(fresh) {
+    const box = $('.list');
+    if (!this.guesses.length) {
+      box.innerHTML = `<p class="empty">${this.drawing ? `Guesses show up here. Give them ${svgRow('fire', 1)} for close or ${svgRow('ice', 1)} for way off.` : 'Nothing yet.'}</p>`;
+      return;
+    }
+    if (fresh) {
+      if (this.guesses.length === 1) box.innerHTML = '';
+      box.prepend(this.row(fresh));
+      box.scrollTop = 0;
+    }
+  },
+  row(g) {
+    const el = document.createElement('div');
+    el.dataset.id = g.id;
+    el.innerHTML = this.drawing
+      ? `<b>${esc(g.text)}</b><button class="right" aria-label="That's it">${svg('yes')}</button><div class="heat">${[-3, -2, -1, 0, 1, 2, 3].map(h => h ? `<button data-h="${h}" aria-label="${Math.abs(h)} ${h < 0 ? 'ice cubes' : 'flames'}">${svg(h < 0 ? 'ice' : 'fire')}</button>` : '<i></i>').join('')}</div>`
+      : `<b>${esc(g.text)}</b><span class="marks"></span>`;
+    App.on('.heat button', b => this.tag(g, +b.dataset.h), el);
+    App.on('.right', () => { if (this.state === 'on') this.finish(true, 0, g.id); }, el);
+    this.showHeat(g, el);
+    return el;
+  },
+  showHeat(g, el = $(`.said[data-id="${g.id}"]`)) {
+    const h = g.heat;
+    el.className = 'said' + (h > 0 ? ' hot' + h : h < 0 ? ' cold' + -h : '');
+    if (this.drawing) for (const b of el.querySelectorAll('.heat button')) { const q = +b.dataset.h; b.classList.toggle('on', q * h > 0 && Math.abs(q) <= Math.abs(h)); }
+    else $('.marks', el).innerHTML = svg(h > 0 ? 'fire' : 'ice').repeat(Math.abs(h));
+  },
+  tag(g, h) {               // tapping the same one again takes it back
+    if (this.state !== 'on') return;
+    g.heat = g.heat === h ? 0 : h;
+    this.showHeat(g);
+    if (g.heat) Sound.play(g.heat > 0 ? 'fire' : 'ice', Math.abs(g.heat));
+    Link.send({ t: 'tag', n: this.n, id: g.id, heat: g.heat });
+  },
+
+  // ---- Guessing.
+
+  mic(text) {
+    const b = $('.mic');
+    if (!b) return;
+    const typing = Voice.state === 'none' || Voice.state === 'wifi';
+    b.classList.toggle('hear', Voice.listening);
+    $('span', b).textContent = text || (Voice.listening ? 'Listening' : typing ? 'Type a guess' : 'Guess');
+    $('use', b).setAttribute('href', typing ? '#s-keys' : '#s-mic');
+    $('#type').hidden = typing;
+    $('.speak').style.gridTemplateColumns = typing ? '1fr' : '';
+  },
+  bubble(html, kind = 'note') {
+    const b = $('.speak .bubble');
+    if (!b) return;
+    b.hidden = !html;
+    b.className = 'bubble ' + kind;
+    b.innerHTML = html || '';
+  },
+  ear(on) {                 // the drawer sees that a guess is coming, and the clock lets it in
+    if (this.told === on) return;
+    this.told = on;
+    Link.send({ t: 'ear', n: this.n, on });
+  },
+  hush() {                  // stop listening, and forget a guess that hasn't gone yet
+    clearTimeout(this.sending);
+    this.sending = 0;
+    Voice.stop();
+    if (this.told) this.ear(false);
+    this.mic();
+    this.bubble('');
+  },
+  speak() {
+    if (this.state !== 'on' || this.sending) return;
+    if (Voice.state === 'none' || Voice.state === 'wifi') return this.type();
+    if (Voice.listening) return this.hush();
+    const n = this.n, live = () => this.on && this.n === n && this.state === 'on';
+    Voice.listen({
+      level: v => $('.mic') && $('.mic').style.setProperty('--level', v),
+      partial: t => { if (live()) this.bubble(esc(cleanGuess(t)), ''); },
+      heard: alts => { if (live()) { this.mic(); this.ready(bestHeard(alts), alts); } },
+      failed: why => {
+        if (!live()) return;
+        this.ear(false);
+        this.mic();
+        this.bubble(App.unheard(why));
+      },
+    });
+    this.ear(true);
+    this.mic();
+    this.bubble('Say what you think it is');
+  },
+  // Shows what was heard for a moment, so a guess the tablet got wrong needn't count.
+  ready(text, alts) {
+    if (this.guesses.some(g => stem(g.text) === stem(text))) {
+      this.ear(false);
+      return this.bubble(`You already guessed ${esc(text)}.`);
+    }
+    const heard = performance.now();
+    $('.speak').style.setProperty('--hold', this.hold + 'ms');
+    this.bubble(`<span>${esc(text)}</span><button aria-label="Not what I said">${svg('no')}</button>`, 'go');
+    App.on('.speak .bubble button', () => { clearTimeout(this.sending); this.sending = 0; this.ear(false); this.bubble('Never mind that one. Tap and try again.'); });
+    this.sending = setTimeout(() => { this.sending = 0; this.bubble(''); this.send(text, alts, (performance.now() - heard) / 1000); }, this.hold);
+  },
+  type() {
+    if (this.state !== 'on' || this.sending) return;
+    this.hush();
+    this.ear(true);
+    const shut = () => { this.ear(false); this.cover(); };
+    App.pop(`<form class="row"><input id="g" maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="My guess"><button class="btn sun">Guess</button><button type="button" class="btn" id="shut">Cancel</button></form>`, shut);
+    over.className = 'typing';       // at the top, because the keyboard comes up from below; the drawing stays in sight
+    const form = $('form', over);
+    App.on('#shut', shut);
+    $('#g').focus();
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const text = cleanGuess($('#g').value).slice(0, 30);
+      if (!text) return;
+      this.cover();
+      if (this.guesses.some(g => stem(g.text) === stem(text))) { this.ear(false); this.bubble(`You already guessed ${esc(text)}.`); }
+      else this.send(text, [text], 0);
+    });
+  },
+  send(text, alts, ago) {
+    if (this.state !== 'on') return;
+    const g = { id: this.guesses.length + 1, text: text.slice(0, 40), heat: 0 };
+    this.guesses.push(g);
+    this.list(g);
+    Sound.play('guess');
+    this.told = false;
+    Link.send({ t: 'guess', n: this.n, id: g.id, text: g.text, alts: alts.slice(0, 8), ago });
+  },
+
+  // ---- What the other tablet says.
+
+  message(m) {
+    if (m.t === 'start') return this.start(m);
+    if (!this.on) return;
+    if (m.t === 'bye') return App.leave.call(App, `${this.them} left the game.`);
+    if (m.t === 'away') { this.theirAway = m.on; if (this.state !== 'final') { if (m.on) this.hush(); this.cover(); } return; }
+    if (m.t === 'again') { if (m.game === this.game + 1) this.start({ ...this, game: m.game }); return; }
+    if (m.t === 'next') { if (m.n === this.n + 1) this.round(m.n); return; }
+    if (m.n !== this.n) return;
+    if (m.t === 'go') this.go();
+    else if (m.t === 'clock') { if (!this.drawing) this.left = m.left; }
+    else if (m.t === 'ink') for (const op of m.o) this.paper.apply(op);
+    else if (m.t === 'ear') { this.talking = m.on; this.late = 0; const t = $('.talk'); if (t) t.hidden = !m.on; }
+    else if (m.t === 'guess') this.guessed(m);
+    else if (m.t === 'tag') {
+      const g = this.guesses.find(q => q.id === m.id);
+      if (!g) return;
+      g.heat = m.heat;
+      this.showHeat(g);
+      if (g.heat) { Sound.play(g.heat > 0 ? 'fire' : 'ice', Math.abs(g.heat)); sparks(g.heat); }
+    } else if (m.t === 'end') this.ended(m);
+  },
+  guessed(m) {              // on the drawer's tablet
+    if (this.state !== 'on') return;
+    this.talking = false;
+    $('.talk').hidden = true;
+    const g = { id: m.id, text: m.text, heat: 0 };
+    this.guesses.push(g);
+    this.list(g);
+    if ([m.text, ...m.alts].some(a => isRight(this.word, a))) this.finish(true, m.ago);
+    else Sound.play('guess');
+  },
+
+  tick() {
+    if (this.state !== 'on' || Link.down || this.theirAway || document.hidden) { this.then = 0; return; }
+    const now = performance.now(), dt = this.then ? Math.min(1, (now - this.then) / 1000) : 0;
+    this.then = now;
+    const whole = Math.ceil(this.left);
+    this.left = Math.max(0, this.left - dt);
+    if (Math.ceil(this.left) !== whole) {
+      if (this.drawing) Link.raw({ t: 'clock', n: this.n, left: this.left });
+      if (this.left > 0 && this.left < 10) Sound.play('tick');
+    }
+    this.showClock();
+    if (this.left > 0 || !this.drawing) return;
+    this.late += dt;                                   // a guess already being said still counts
+    if (!this.talking || this.late > 8) this.finish(false);
+  },
+  showClock() {
+    const c = $('.clock'), s = Math.ceil(this.left);
+    if (!c) return;
+    c.style.setProperty('--left', this.left / this.secs);
+    c.classList.toggle('low', this.left < 10);
+    $('b', c).textContent = this.left <= 0 ? "Time's up" : s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : s;
+  },
+
+  // ---- The end of a round, decided on the drawer's tablet.
+
+  finish(win, ago = 0, count = Math.max(1, this.guesses.length)) {       // the guess that counts may not be the last
+    this.pour();
+    const used = Math.max(0, this.secs - this.left - ago);
+    const m = { t: 'end', n: this.n, win, word: this.word[0], used: Math.round(used), count, d: win ? drawScore(used, this.secs) : 0, g: win ? guessScore(count) : 0 };
+    Link.send(m);
+    this.ended(m);
+  },
+  ended(m) {
+    if (this.state === 'over') return;
+    this.state = 'over';
+    this.asking = false;
+    if (!this.drawing) this.hush();
+    this.points[this.drawer] += m.d;
+    this.points[1 - this.drawer] += m.g;
+    this.end = m;
+    document.querySelectorAll('.score b').forEach((b, i) => { b.textContent = this.points[i]; });
+    const pic = { word: m.word, by: this.names[this.drawer], marks: this.paper.marks };
+    if (pic.marks.length) { this.pics.push(pic); App.keep(pic); }
+    this.cover();
+    Sound.play(m.win ? 'win' : 'late');
+  },
+  result() {
+    const m = this.end, artist = esc(this.names[this.drawer]), guesser = esc(this.names[1 - this.drawer]), last = this.n + 1 >= this.each * 2;
+    App.pop(`<h2>${m.win ? `${guesser} got it!` : "Time's up!"}</h2><div class="theword" style="--fit:${fit(m.word)}">${esc(m.word)}</div>
+      <div class="pts"><div>${artist} drew it<b>${m.d}</b>${m.win ? `in ${m.used} seconds` : 'no points'}</div><div>${guesser} guessed<b>${m.g}</b>${m.win ? (m.count === 1 ? 'first try!' : `in ${m.count} guesses`) : 'no points'}</div></div>
+      <button class="btn sun big" id="next">${last ? 'See the team score' : 'Next drawing'}</button>`, () => { this.asking = true; this.cover(); });
+    App.on('#next', () => {
+      if (last) return this.final();
+      Link.send({ t: 'next', n: this.n + 1 });
+      this.round(this.n + 1);
+    });
+  },
+  final() {
+    this.state = 'final';
+    // They play as a team: both scores multiplied. Best so far is kept for each length of game.
+    const [a, b] = this.points, team = a * b, bests = Saved.get('best', {}), old = bests[this.each] || 0, best = team > old;
+    if (best) Saved.set('best', { ...bests, [this.each]: team });
+    App.show('final', `<div class="end"><h2>Team score</h2><div class="pts team"><div>${esc(this.names[0])}<b>${a}</b></div><i>×</i><div>${esc(this.names[1])}<b>${b}</b></div><i>=</i><div class="sum"><b>${team.toLocaleString('en-US')}</b></div></div>
+      <p class="${best ? 'news' : 'soft'}">${best ? (old ? 'A new best!' : 'Your first score to beat!') : `Best so far: ${old.toLocaleString('en-US')}`}</p><div class="wall">${App.pictures(this.pics)}</div>
+      <div class="two" style="width:auto"><button class="btn" id="quit">Finish</button><button class="btn sun" id="more">Play again</button></div></div>`);
+    App.hang(this.pics);
+    App.on('#quit', () => App.leave());
+    App.on('#more', () => { Link.send({ t: 'again', game: this.game + 1 }); this.start({ ...this, game: this.game + 1 }); });
+    if (team) Sound.play('win');
+    if (best) confetti();
+  },
+};
+
+const svgRow = (id, n) => `<svg style="display:inline-block;width:1.4em;height:1.4em;vertical-align:-.3em"><use href="#s-${id}"/></svg>`.repeat(n);
+
+// Flames rise or ice cubes fall in the column of guesses, more for a stronger tag. Never over the drawing.
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function fly(box, html, n, frames, ms) {
+  if (calm.matches || !box) return;
+  for (let i = 0; i < n; i++) {
+    const t = document.createElement('div');
+    t.innerHTML = html(i);
+    const el = t.firstElementChild;
+    box.append(el);
+    el.animate(frames(i), { duration: ms * (0.7 + Math.random() * 0.6), easing: 'ease-in', delay: Math.random() * 250, fill: 'both' }).onfinish = () => el.remove();
+  }
+}
+function sparks(heat) {
+  const hot = heat > 0, n = Math.abs(heat), box = $('.side .sparks'), h = box ? box.clientHeight : 0;
+  fly(box, () => { const s = 18 + Math.random() * 10 * n; return `<svg style="left:${Math.random() * 88}%;top:0;width:${s}px;height:${s}px"><use href="#s-${hot ? 'fire' : 'ice'}"/></svg>`; }, 2 + n * 4,
+    () => { const r = Math.random() * 80 - 40; return hot ? [{ transform: `translateY(${h}px)` }, { transform: `translateY(${h * 0.3}px) rotate(${r / 2}deg) scale(.4)`, opacity: 0 }] : [{ transform: 'translateY(-50px)' }, { transform: `translateY(${h}px) rotate(${r * 4}deg)` }]; }, 900);
+}
+function confetti() {
+  fly($('#sparks'), i => `<i style="left:${Math.random() * 100}vw;top:0;width:12px;height:18px;border-radius:3px;background:${COLORS[4 + i % 8]}"></i>`, 60,
+    () => [{ transform: 'translateY(-30px)' }, { transform: `translate(${Math.random() * 160 - 80}px, ${innerHeight + 30}px) rotate(${Math.random() * 900}deg)` }], 2200);
+}
+
+// The rest of the tablet.
+document.addEventListener('visibilitychange', () => {
+  if (Game.on && Link.peer) Link.send({ t: 'away', on: document.hidden });
+  if (document.hidden) { if (Game.on && !Game.drawing) Game.hush(); else Voice.stop(); }
+  else if (Voice.state !== 'ready') Voice.check();
+});
+window.__back = () => {
+  if (!over.hidden && App.closeOver) App.closeOver();
+  else if (App.screen === 'play') { Game.asking = true; Game.cover(); }
+  else if (App.screen === 'final') App.leave();
+  else if (App.screen === 'home' || (App.screen === 'name' && !Saved.get('name', ''))) return false;
+  else App.leave();
+  return true;
+};
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+App.home();
+Voice.check();
