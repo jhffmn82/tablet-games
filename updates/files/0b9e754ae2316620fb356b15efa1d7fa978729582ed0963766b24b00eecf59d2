@@ -1,12 +1,13 @@
 // All the sound. Recordings live as text in snd-*.js, which this file brings in by itself, a bit at a time, and turns into
 // sound before they're needed. Anything not there (or not ready) is made in code instead, so the game is never silent.
 //   play(name, loudness 0..1)   effects; every name is in Sound.BANK      say(line, priority)   the announcer; lines are in Sound.LINES
-//   watch report tell          what's going on, for the announcer, the crowd and the gags: see snd-ringside.js
+//   watch report tell          what's going on, for the announcer, the crowd and the gags: see snd-ringside.js; what each place sounds like: snd-places.js
+//   where = { x, y, v }         set just before play(): where the sound is, so it comes from that side, duller from far off (snd-places.js sets it for everything view.js plays)
 //   engines(list, on)           every frame of a race                     music(name | null)    menu dust frost melt win lose
 class Sound {
   constructor() {
     this.vol = { music: .6, effects: .9, voice: 1 }; this.ctx = null; this.last = {}; this.clips = {}; this.live = []; this.turn = {}; this.said = { line: '', at: -99, end: -99, pri: 0 }; this.queue = []; this.busy = 0; this.voice = {}; this.unpacked = new Map(); this.bags = {};
-    Sound.one = this; for (const f of ['fx', 'loops', 'lines', 'ringside', 'voice']) Sound.fetch(f);
+    Sound.one = this; for (const f of ['fx', 'loops', 'lines', 'places', 'ringside', 'voice']) Sound.fetch(f);
   }
 
   // Browsers want a touch first. Safe to call often.
@@ -15,7 +16,8 @@ class Sound {
       const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
       const c = this.ctx = new C({ latencyHint: 'interactive' }), g = (v, to) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; };
       const squeeze = c.createDynamicsCompressor(); squeeze.threshold.value = -12; squeeze.knee.value = 8; squeeze.ratio.value = 8; squeeze.attack.value = .002; squeeze.release.value = .12; squeeze.connect(c.destination);
-      this.master = g(.8, squeeze); this.sfx = g(this.vol.effects * Sound.MIX.effects, this.master); this.duck = g(1, this.master); this.mic = g((this.vol.voice ?? 1) * Sound.MIX.voice, this.sfx); this.arena(); this.hum = g(1, this.sfx); this.tune = g(this.vol.music * Sound.MIX.music, this.duck);
+      this.master = g(.8, squeeze); this.sfx = g(this.vol.effects * Sound.MIX.effects, this.master); this.duck = g(1, this.master); this.mic = g((this.vol.voice ?? 1) * Sound.MIX.voice, this.sfx); this.arena(); this.hum = g(1, this.sfx); this.hits = g(1, this.sfx); this.deepen();
+      this.punch = g(1, this.duck); const veil = this.veil = c.createBiquadFilter(); veil.type = 'lowpass'; veil.frequency.value = 20000; veil.connect(this.punch); this.tune = g(this.vol.music * Sound.MIX.music, veil);
       const n = this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       if (this.wanted !== undefined) { const w = this.wanted; this.wanted = undefined; this.music(w); }
     }
@@ -27,6 +29,15 @@ class Sound {
     for (let i = 0; i < n; i++) { const v = (Math.random() * 2 - 1) * Math.pow(10, -3 * i / n) * Math.min(1, i / r / .008); a += (v - a) * lo; c += (a - c) * hi; h[i] = a - c; e += h[i] * h[i]; }
     e = .15 / Math.sqrt(e); for (let i = 0; i < n; i++) h[i] *= e;
     const v = x.createConvolver(); v.normalize = false; v.buffer = b; this.mic.connect(v); v.connect(this.sfx);
+  }
+  // A tablet's speakers give next to nothing below 200 Hz, so a boom loses its weight there. This adds the overtones of those lows, which the ear takes for the lows themselves.
+  deepen() {
+    const x = this.ctx, f = (type, hz) => { const n = x.createBiquadFilter(); n.type = type; n.frequency.value = hz; return n; }, a = f('lowpass', 170), w = x.createWaveShaper(), b = f('highpass', 200), c = f('lowpass', 900), g = x.createGain(), curve = new Float32Array(1025);
+    for (let i = 0; i <= 1024; i++) { const v = i / 512 - 1; curve[i] = Math.tanh(v * 4) * .6 + Math.abs(Math.tanh(v * 3)) * .4; } w.curve = curve; g.gain.value = Sound.MIX.deep; this.hits.connect(a); this.hum.connect(a); a.connect(w); w.connect(b); b.connect(c); c.connect(g); g.connect(this.sfx);
+  }
+  // Which side of the screen a place is on, -1 to 1.
+  side(x, y) {
+    const v = typeof App !== 'undefined' && App.view, c = v && v.cam; if (!c || !v.race) return 0; const dx = x - c.x, dy = y - c.y, h = App.me && App.me.help && App.me.help.camera === 'sky' ? Math.PI / 2 : c.h; return clamp((dx * Math.sin(h) - dy * Math.cos(h)) / (14 + Math.hypot(dx, dy) * .6), -.85, .85);
   }
   hush(on) { this.hushed = on; if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume(); }
   volume(k, v) { this.vol[k] = v; if (this.ctx) { const M = Sound.MIX; this.sfx.gain.value = this.vol.effects * M.effects; this.tune.gain.value = this.vol.music * M.music; this.mic.gain.value = (this.vol.voice ?? 1) * M.voice; } }
@@ -69,28 +80,32 @@ class Sound {
     if (L.length >= 20) { const low = L.reduce((a, b) => b.rank < a.rank ? b : a); if (low.rank >= rank) return; low.g.gain.setTargetAtTime(0, now, .008); low.s.stop(now + .04); L.splice(L.indexOf(low), 1); }
     let i = 0; if (c.b.length > 1) { i = (this.turn[name] = ((this.turn[name] ?? 0) + 1 + Math.floor(Math.random() * (c.b.length - 1))) % c.b.length); }
     const s = x.createBufferSource(), g = x.createGain(); s.buffer = c.b[i]; if (!Sound.TUNED.has(name)) s.playbackRate.value = .95 + Math.random() * .1;
-    g.gain.value = v * c.g; s.connect(g); g.connect(this.sfx); s.start(); L.push({ s, g, rank, end: now + s.buffer.duration / s.playbackRate.value });
+    g.gain.value = v * c.g; let out = g; const W = this.where; if (W && v <= W.v + .001 && !Sound.TUNED.has(name)) { // somewhere out there
+      if (W.v < .75) { const f = x.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500 + 15000 * W.v * W.v; out.connect(f); out = f; } const side = this.side(W.x, W.y); if (Math.abs(side) > .06 && x.createStereoPanner) { const p = x.createStereoPanner(); p.pan.value = side; out.connect(p); out = p; } }
+    s.connect(g); out.connect(this.hits); s.start(); L.push({ s, g, rank, end: now + s.buffer.duration / s.playbackRate.value });
   }
 
   // --- the announcer. priority: 0 a remark, 1 worth hearing, 2 right now, 3 over everything (and everything else drops under it). True if it will be said. The lines are in snd-lines.js.
   // Kept packed, unpacked just before use (a few thousandths of a second), and only the latest few stay unpacked.
   unpack(line, i) {
     const k = line + '.' + i, U = this.unpacked, had = U.get(k); if (had) { U.delete(k); U.set(k, had); return had; }
-    const p = Sound.decode(this.voice[line][i]); U.set(k, p); if (U.size > 24) for (const old of U.keys()) if (!/^(three|two|one|go)[.]/.test(old)) { U.delete(old); break; } return p;
+    const p = Sound.decode(this.voice[line][i]); U.set(k, p); if (U.size > 30) for (const old of U.keys()) if (!/^(three|two|one|go)[.]/.test(old)) { U.delete(old); break; } return p;
   }
-  say(line, priority = 0) {
+  // name: a truck's kind. He calls it out first ("Big Scoop! Flat as a flapjack!"); if you are the one who was hit, afterwards ("You got splatted! Courtesy of... Big Scoop!"). Never before a line that starts with "you": it would sound as if he meant that truck.
+  say(line, priority = 0, name) {
     const list = this.voice[line]; if (!this.awake() || !list || !list.length || (this.vol.voice ?? 1) < .02) return false;
     if (line === 'dragon') priority = 3; const x = this.ctx, now = x.currentTime, S = this.said; if (S.line === line && now - S.at < (priority > 1 ? .4 : 6)) return false;
     if (!priority && this.resting) return false; const H = this.heard || (this.heard = {}), rest = line === 'dragon' ? 60 : [100, 60, 0, 0][priority], old = i => now - (H[line + '.' + i] ?? -999) < rest; if (rest && list.every((_, i) => old(i))) return false; // the very same words not again for a while: better the music
-    if (priority === 1 && !S.pri && now < S.end) { clearTimeout(this.after); this.after = setTimeout(() => this.say(line, 1), (S.end - now) * 1000 + 1850); return false; } // he finishes his sentence first; only what can't wait cuts in
-    if (now < S.end) { if (priority <= S.pri) return false; } else if (now - S.end < ([5.5, 1.8][priority] || 0)) return false;
-    if (S.s && now < S.end) { S.g.gain.setTargetAtTime(0, now, .015); S.s.stop(now + .08); }
+    if (priority === 1 && !S.pri && now < S.end) { clearTimeout(this.after); this.after = setTimeout(() => this.say(line, 1, name), (S.end - now) * 1000 + 2450); return false; } // he finishes his sentence first; only what can't wait cuts in
+    if (now < S.end) { if (priority < S.pri || priority === S.pri && !/^(three|two|one|go)$/.test(line)) return false; } else if (now - S.end < ([6.2, 2.4][priority] || 0)) return false;
+    if (S.s && now < S.end) for (const [s, g] of S.s) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, .015); s.stop(now + .08); }
     let bag = this.bags[line]; if (!bag || !bag.length) { bag = this.bags[line] = list.map((_, i) => i).sort(() => Math.random() - .5); if (bag.length > 1 && bag[bag.length - 1] === S.i && S.line === line) bag.unshift(bag.pop()); } // every line once before any comes round again
     let at = bag.length - 1; while (at > 0 && old(bag[at])) at--; if (old(bag[at])) { bag = this.bags[line] = list.map((_, i) => i).filter(i => !old(i)); at = bag.length - 1; } const i = bag.splice(at, 1)[0]; H[line + '.' + i] = now; const me = this.said = { line, i, at: now, end: now + 1.2, pri: priority };
-    this.unpack(line, i).then(b => {
-      if (this.said !== me) return; const t = x.currentTime, s = x.createBufferSource(), g = x.createGain(); s.buffer = b; s.connect(g); g.connect(this.mic); s.start(); me.s = s; me.g = g; me.end = t + b.duration;
+    const call = name && this.voice['name-' + name], last = /^ouch/.test(line), one = n => this.unpack(n, this.turn[n] = ((this.turn[n] ?? 0) + 1) % this.voice[n].length), words = Sound.LINES && Sound.LINES[line] && Sound.LINES[line][i] || '', named = !!(call && call.length) && (last || !/^(now )?you\b|^payback/i.test(words)); me.name = named ? name : null; me.last = last;
+    Promise.all(!named ? [this.unpack(line, i)] : last ? [this.unpack(line, i), ...(this.voice.by ? [one('by')] : []), one('name-' + name)] : [one('name-' + name), this.unpack(line, i)]).then(B => {
+      if (this.said !== me) return; const t = x.currentTime; let at = t; me.s = B.map(b => { const s = x.createBufferSource(), g = x.createGain(); s.buffer = b; s.connect(g); g.connect(this.mic); s.start(at); at += b.duration + .04; return [s, g]; }); me.end = at - .04; const long = me.end - t;
       for (const [d, low] of [[this.duck.gain, priority > 2 ? .25 : Sound.MIX.under], [this.hum.gain, priority > 2 ? .2 : .6]]) { d.cancelScheduledValues(t); d.setTargetAtTime(low, t, .04); d.setTargetAtTime(1, me.end, .2); }
-      const gag = (Sound.AFTER || {})[line + '.' + i]; if (gag) setTimeout(() => { if (this.said === me) this.play(gag, .8); }, b.duration * 1000 + 60);
+      const gag = (Sound.AFTER || {})[line + '.' + i]; if (gag) setTimeout(() => { if (this.said === me) this.play(gag, .8); }, long * 1000 + 60);
     }, () => { me.end = now; }); return true;
   }
   watch() {} report() {} tell() {} // snd-ringside.js fills these in
@@ -106,8 +121,11 @@ class Sound {
   }
 
   // One engine each for the nearest few trucks. list: { k, me, v 0..1, load, boost, near 0..1, skid, mass, smoke }
+  // The gear box: v is the speed as a share of the truck's top speed. Three quick changes on the way up, then a long last gear that climbs all the way and stays up there. Changes down a little later than up, so it doesn't hunt.
+  static gear(v, was = 0) { const G = [0, .2, .42, .68]; let g = 3; while (g && v < G[g] - (was >= g ? .05 : 0)) g--; return g; }
+  static revs(v, g) { const a = [0, .2, .42, .68][g], b = [.2, .42, .68, 1][g], lo = [.12, .36, .44, .52][g], hi = [.6, .7, .78, .86][g]; return clamp(lo + (v - a) / (b - a) * (hi - lo), .12, 1.05); }
   engines(list, on) {
-    if (!this.ctx) return; const c = this.ctx, t = c.currentTime; if (!on && !this.running) return; this.running = on;
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime; if (typeof App !== 'undefined' && App.paused) on = false; if (!on && !this.running) return; this.running = on;
     if (!['small', 'mid', 'big'].every(k => this.clips['eng-' + k + '-lo'] && this.clips['eng-' + k + '-hi'])) return this.codeEngines(list, on);
     if (this.motors) { for (const m of this.motors) m.g.gain.setTargetAtTime(0, t, .05); if (!on) this.motors = null; }
     const M = this.rec || (this.rec = [{}, {}, {}, {}]), near = on ? [...list].filter(q => q.near > .06).sort((a, b) => b.near - a.near).slice(0, 4) : [];
@@ -117,12 +135,13 @@ class Sound {
       if (!m || m.kind !== kind) {
         const free = m || M.find(m => !m.kind) || M.find(m => m.k === null || m.k === undefined); if (!free) continue;
         if (free.kind) { const old = free; old.out.gain.setTargetAtTime(0, t, .03); for (const l of [old.lo, old.hi]) l.s.stop(t + .2); }
-        const out = c.createGain(); out.gain.value = 0; out.connect(this.hum); Object.assign(free, { kind, k: q.k, out, lo: this.loop('eng-' + kind + '-lo', out), hi: this.loop('eng-' + kind + '-hi', out), tune: .97 + (q.k * .37 % 1) * .06 }); m = free; // six trucks shouldn't hum the same note
+        const out = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null; out.gain.value = 0; if (pan) { out.connect(pan); pan.connect(this.hum); } else out.connect(this.hum); Object.assign(free, { kind, pan, k: q.k, out, lo: this.loop('eng-' + kind + '-lo', out), hi: this.loop('eng-' + kind + '-hi', out), tune: .97 + (q.k * .37 % 1) * .06 }); m = free; // six trucks shouldn't hum the same note
       }
-      const gear = clamp(q.v, 0, 1.3) * 3.2, rev = q.boost ? 1.25 : Math.min(1.1, .12 + (gear % 1) * .42 + Math.min(1, gear / 3) * .42) * (q.load || 1), hi = clamp((rev - .25) / .5, 0, 1);
+      m.gear = Sound.gear(q.v, m.gear); const rev = q.boost ? 1.25 : Sound.revs(q.v, m.gear) * (q.load || 1), hi = clamp((rev - .25) / .5, 0, 1);
       m.lo.s.playbackRate.setTargetAtTime(m.tune * (.85 + rev * .9), t, .06); m.hi.s.playbackRate.setTargetAtTime(m.tune * (.62 + rev * .5), t, .06);
       m.lo.g.gain.setTargetAtTime(m.lo.k * Math.cos(hi * Math.PI / 2), t, .06); m.hi.g.gain.setTargetAtTime(m.hi.k * Math.sin(hi * Math.PI / 2), t, .06);
-      m.out.gain.setTargetAtTime(q.near * (q.me ? .34 : .3) * (.7 + .3 * Math.min(1, rev)), t, .08);
+      if (m.pan) { const T = !q.me && this.W && this.W.r.trucks[q.k]; m.pan.pan.setTargetAtTime(T ? this.side(T.x, T.y) : 0, t, .08); }
+      m.out.gain.setTargetAtTime(q.near * (q.me ? .28 : .25) * (.7 + .3 * Math.min(1, rev)), t, .08);
     }
     // the rest belong to whoever is loudest at it
     const most = f => on ? list.reduce((a, q) => Math.max(a, f(q)), 0) : 0;
@@ -137,7 +156,7 @@ class Sound {
     return cfg.mode === 'battle' && L.battle || L.race[Math.abs(Math.floor(cfg.seed || 0)) % L.race.length];
   }
   music(name) {
-    name = this.pick(name); const cup = Sound.cup(name); if (name === 'win' || name === 'lose') { Sound.fetch('menu'); } // the menu tune usually follows
+    name = this.pick(name); this.rate = 1; this.muffle(false); const cup = Sound.cup(name); if (name === 'win' || name === 'lose') { Sound.fetch('menu'); } // the menu tune usually follows
     if (!this.ctx) { this.wanted = name; if (name) Sound.fetch(name); return; } if (this.song === name) return; this.song = name; const t = this.ctx.currentTime;
     clearInterval(this.beat); this.beat = 0; if (this.disc) { this.disc.g.gain.setTargetAtTime(0, t, .15); this.disc.s.stop(t + 1); this.disc = null; }
     if (Sound.TUNES[cup]) this.cheer(0); else if (this.crowd && name === 'menu') { const g = this.crowd.g.gain; g.cancelScheduledValues(t); g.setTargetAtTime(0, t, .4); }
@@ -153,16 +172,46 @@ class Sound {
 
   // A whole song comes in pieces of some 16 seconds, unpacked one ahead: it starts at once and takes little memory. After the last it goes back to piece q.back.
   // Every piece has q.pad seconds extra at both ends, the same music as its neighbour, so they melt into each other over 10 ms.
+  // Before a race it starts so that the song's first big moment (Sound.KICK) lands on GO; so two linked tablets, which share the race clock, also play it together.
   async pieces(name, q) {
-    const run = this.run = {}, x = this.ctx, f = .005, mine = () => this.run === run && this.song === name; let i = 0, at = 0, disc = null;
+    const run = this.run = { on: [], at: 0 }, x = this.ctx, mine = () => this.run === run && this.song === name, clock = () => { const r = typeof App !== 'undefined' && App.race_; return r && Sound.TUNES[Sound.cup(name)] && r.time < 45 ? r.time : null; }, K = Sound.KICK[name] || 0, sum = q.t.reduce((a, b) => a + b, 0); let i = 0, skip = 0, disc = null, into = clock();
+    if (into !== null) { let p = Math.max(0, K + into) % sum; while (p > q.t[i]) p -= q.t[i++]; }
     for (;;) {
       const b = await Sound.decode(q.p[i], q.rate); if (!mine()) return; const now = x.currentTime;
-      if (!disc) { const g = x.createGain(); g.gain.value = q.g || 1; g.connect(this.tune); disc = this.disc = { g, on: [], s: { stop: t => disc.on.forEach(s => s.stop(t)) } }; }
-      const t = Math.max(at, now + .03), end = t + q.t[i], s = x.createBufferSource(), g = x.createGain(), v = g.gain; s.buffer = b; s.connect(g); g.connect(disc.g);
-      v.setValueAtTime(0, t - f); v.linearRampToValueAtTime(1, t + f); v.setValueAtTime(1, end - f); v.linearRampToValueAtTime(0, end + f); s.start(t - f, q.pad - f); s.stop(end + f); disc.on = [...disc.on.slice(-1), s]; disc.late = at && t > at ? (disc.late || 0) + 1 : disc.late || 0; disc.i = i;
-      at = end; i = i + 1 < q.p.length ? i + 1 : q.back; while (mine() && x.currentTime < at - 9) await new Promise(r => setTimeout(r, 400)); if (!mine()) return;
+      if (!disc) {
+        const g = x.createGain(), k = q.g || 1; g.gain.value = k; g.connect(this.tune); disc = this.disc = { g, k, s: { stop: t => run.on.forEach(e => { try { e.s.stop(t); } catch (_) {} }) } }; run.at = now + .03; into = clock();
+        if (into !== null) { const p = K + into + .03; if (p < 0) run.at -= p; else { skip = p; for (let j = 0; j < i; j++) skip -= q.t[j]; skip = clamp(skip, 0, q.t[i] - .5); } if (into < -.3) { g.gain.setValueAtTime(k * .62, now); g.gain.setValueAtTime(k * .62, now - into - .05); g.gain.linearRampToValueAtTime(k, now - into + .05); } }
+      }
+      const t = Math.max(run.at, now + .03); disc.late = run.at && t > run.at + .001 ? (disc.late || 0) + 1 : disc.late || 0; disc.i = i; this.lay(run, { b, len: q.t[i], from: q.t.slice(0, i).reduce((a, b) => a + b, 0), pad: q.pad, to: disc.g }, t, skip); skip = 0;
+      i = i + 1 < q.p.length ? i + 1 : q.back; while (mine() && x.currentTime < run.at - 9) await new Promise(r => setTimeout(r, 400)); if (!mine()) return;
     }
   }
+  // Put one piece on, from `skip` seconds into it, at the speed of the moment.
+  lay(run, e, t, skip) {
+    const x = this.ctx, f = .005, k = this.rate || 1, end = t + (e.len - skip) / k, s = x.createBufferSource(), g = x.createGain(), v = g.gain; s.buffer = e.b; s.playbackRate.value = k; s.connect(g); g.connect(e.to);
+    v.setValueAtTime(0, Math.max(0, t - f)); v.linearRampToValueAtTime(1, t + f); v.setValueAtTime(1, end - f); v.linearRampToValueAtTime(0, end + f); s.start(t - f, Math.max(0, e.pad + skip - f)); s.stop(end + f); run.on = [...run.on.filter(o => o.end > x.currentTime), { ...e, s, g, t, skip, k, end }]; run.at = end;
+  }
+  // Everything that is on or waiting, put on again: `on` seconds further into the song, at the speed of the moment. Heard as nothing at all, or as a small skip.
+  again(on = 0) {
+    const run = this.run, t = this.ctx.currentTime + .03, old = run.on; run.on = []; let first = true;
+    for (const e of old) { if (e.end <= t) continue; const v = e.g.gain, at = e.skip + (t - e.t) * e.k + on; v.cancelScheduledValues(e.t < t ? t - .005 : 0);
+      if (e.t < t) { v.setValueAtTime(1, t - .005); v.linearRampToValueAtTime(0, t + .005); e.s.stop(t + .02); } else { v.value = 0; e.s.stop(t); }
+      if (!first) this.lay(run, e, run.at, e.skip); else if (at < 0) this.lay(run, e, t - at / (this.rate || 1), 0); else if (at < e.len - .1) this.lay(run, e, t, at); else run.at = t; first = false; }
+  }
+  playing() { return !!(this.ctx && this.run && this.disc && this.run.on.length && Sound.TUNES[Sound.cup(this.song)]); }
+  // The last lap: the same song, a little faster (and so a little higher).
+  hurry(k = 1.06) { if (this.rate === k || !this.playing()) return; this.rate = k; this.again(); }
+  // Just before GO: is the song still where it should be? The race clock stands still while a frame hangs, the song doesn't.
+  // Later (gently) it only goes a touch faster or slower until it fits.
+  align(time, gently) {
+    if (!this.playing() || Math.abs((this.rate || 1) - 1) > (gently ? .035 : 0)) return; const K = Sound.KICK[this.song], x = this.ctx, now = x.currentTime, e = this.run.on.find(e => e.end > now); if (K === undefined || !e || !(e.from >= 0)) return;
+    const off = K + time - (e.from + e.skip + (now - e.t) * e.k); if (gently) { const k = Math.abs(off) < .03 || Math.abs(off) > 3 ? 1 : clamp(1 + off / 3, .97, 1.03); if (Math.abs(k - (this.rate || 1)) > .004) { this.rate = k; this.again(); } return; }
+    if (Math.abs(off) < .04 || Math.abs(off) > 6) return; this.again(off); const g = this.disc.g.gain, k = this.disc.k; if (time < -.06) { g.cancelScheduledValues(now); g.setValueAtTime(k * .62, now); g.setValueAtTime(k * .62, now - time - .05); g.linearRampToValueAtTime(k, now - time + .05); }
+  }
+  // Behind a door, while the game is paused.
+  muffle(on) { if (!this.veil || this.veiled === on) return; this.veiled = on; const t = this.ctx.currentTime; this.veil.frequency.cancelScheduledValues(t); this.veil.frequency.setTargetAtTime(on ? 420 : 20000, t, on ? .12 : .05); }
+  // A blow so big that the music drops away for a moment.
+  slam(low = .35, secs = .25) { if (!this.punch) return; const t = this.ctx.currentTime, g = this.punch.gain; g.cancelScheduledValues(t); g.setTargetAtTime(low, t, .012); g.setTargetAtTime(1, t + secs, .16); }
 
   // ---------------------------------------------------------------- made in code, for whatever has no recording
   // A note that slides: f0 to f1 over len seconds.
@@ -206,7 +255,9 @@ Sound.HOME = document.currentScript ? document.currentScript.src.replace(/[^/]*$
 // Names that share a recording, how soon a sound may come again (secs), and the ones that must keep their exact pitch.
 Sound.SAME = { 'got-gold': 'got-coin', 'hit-tomato': 'splat', 'hit-pop': 'hit-jack', 'hit-rocket': 'boom', 'hit-melon': 'splash', 'hit-spin': 'hit-oil', 'hit-stomp': 'boom', 'hit-duck': 'duck', 'hit-piano': 'pianosmash', 'hit-thunder': 'thunder', 'hit-meteor': 'meteor', 'hit-ride': 'boom', 'hit-disco': 'disco' };
 // The balance, on top of the sliders. The music has to be heard under everything, him included (the user, 24 Dec); under: how far it dips while he talks. dev/sound-mix.cjs measures it.
-Sound.MIX = { music: .95, effects: .72, voice: 1.08, under: .6 };
+Sound.MIX = { music: .95, effects: .72, voice: 1.25, under: .5, deep: .5 };
+// Seconds into each song where it gets going: that moment falls on GO.
+Sound.KICK = { 'dust-battle': 16.44, dust: 4.46, dust2: 7.28, dust3: 5.94, 'frost-battle': 5.86, frost: 4.32, frost2: 2.98, frost3: 13.72, frost4: 6.82, 'melt-battle': 6.84, melt: 16.04, melt2: 12.82, melt3: 12 };
 Sound.OFTEN = { 'hit-burn': .4, crown: 1, squawk: .7, slide: .5, coinspill: .2, goldrain: 2, hillmove: 1, 'own-goose': .6, 'own-couch': .5, grr: 3, bump: .1, wall: .13, land: .1, coin: .05, splat: .06, boom: .07, clank: .2, flap: .25, firebreath: .12, ablaze: .3, dragon: 3 };
 Sound.TUNED = new Set(['tap', 'no', 'buy', 'open', 'star', 'count', 'go', 'lap', 'finish', 'trophy', 'got-crate', 'got-cell', 'battery', 'wrench', 'crown', 'hillmove']);
 

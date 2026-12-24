@@ -9,7 +9,7 @@ var UIX = window.UIX || {};
   const EFFECTS = { ride: ['k-ride', 1], charge: ['k-charge', 1], mega: ['k-mega', 1], jet: ['jet', 1], iron: ['iron', 1], fort: ['s-fort', 1], dome: ['dome', 1], bubble: ['bubble', 1], mirror: ['mirror', 1], tennis: ['tennis', 1], hover: ['hover', 1], claws: ['claws', 1], magnet: ['magnet', 1], repair: ['repair', 1], smoke: ['smoke', 1], disco: ['k-disco', 1], nitro: ['nitro', 1],
     tiny: ['k-tiny', 0], ablaze: ['k-dragon', 0], flat: ['tacks', 0], stuck: ['gum', 0], chill: ['s-freeze', 0], freeze: ['snowball', 0], halt: ['s-stop', 0], stall: ['zap', 0] };
   const WARN = { behind: 'BEHIND YOU!', ahead: 'IN FRONT!', side: 'WATCH OUT!', up: 'LOOK UP!' }, PIC = { rocket: 'rocket', melon: 'melon', piano: 'k-piano', meteor: 'k-meteors', dragon: 'k-dragon', twister: 'k-twister', snowball: 'snowball', tomato: 'tomato', hook: 'hook' };
-  const pad = (name, cls, inner) => `<div class="pad btn round ${cls}" data-pad="${name}"><div class="face">${inner}</div></div>`;
+  const pad = (name, cls, inner) => `<div class="pad btn round ${cls}" data-pad="${name}"><div class="face">${inner}</div><b class="t does"></b></div>`;
   const gear = i => pad('fire' + i, 'blue g' + i, `<img class="i" alt="" draggable="false"><div class="shade"></div>`).replace(/<\/div>$/, `<div class="low">${X.img('bolt')}</div></div>`), ring = html => html.replace('<div class="face">', '<div class="halo"></div><div class="face">');
 
   X.hudInit = root => {
@@ -33,7 +33,7 @@ var UIX = window.UIX || {};
     root.appendChild(R);
     const q = s => R.querySelector(s);
     H = { num: q('.num'), ord: q('.ord'), place: q('.place'), lap: q('.lap .t'), time: q('.time .t'), warn: q('.warn'), warnI: q('.warn .i'), warnT: q('.warn .t'), fxs: [...R.querySelectorAll('.fx')].map(d => ({ d, i: d.querySelector('.i'), c: d.querySelector('.left'), id: null, max: 0 })), hull: q('.hull'), hullBar: q('.hull i'), coins: q('.coins .t'), coinPill: q('.coins'), clock: q('.clock'), clockT: q('.clock .t'), board: q('.board'), mine: q('.mine'), mineI: q('.mine .i'), spot: q('.spot'), dots: q('.dots'), chart: q('.chart'), canvas: q('.chart canvas'),
-      cells: [...R.querySelectorAll('.cell')], gear: [0, 1].map(i => { const b = q('.g' + i); return { b, img: b.querySelector('.i'), shade: b.querySelector('.shade'), }; }), energy: q('.energy'),
+      cells: [...R.querySelectorAll('.cell')], gear: [0, 1].map(i => { const b = q('.g' + i); return { b, img: b.querySelector('.i'), shade: b.querySelector('.shade'), }; }), energy: q('.energy'), slide: q('.slide'),
       sp: q('.sp'), spImg: q('.sp .face>.i'), spShade: q('.sp .shade'), cr: q('.cr'), roll: q('.roll'), wrong: q('.wrongway'), shouts: q('.shouts'), mates: q('.mates'), sums: q('.sums'), mate: q('.mate'), mateName: q('.mate b'), mateBar: q('.mate .bar i'), count: q('.countdown'), name: q('.nameplate') };
     H.roll.innerHTML = Object.keys(CRATES).map(c => X.img(X.crateImg(c))).join(''); H.rolls = [...H.roll.children]; H.ids = Object.keys(CRATES);
     X.inputInit(R); X.mapCanvas = H.canvas; X.glassInit(root);
@@ -48,20 +48,31 @@ var UIX = window.UIX || {};
     if (!t || !t.map || !t.size) return; const k = t.size[0] / t.size[1], w = Math.min(16.5, 10 * k), h = w / k, c = H.canvas; H.chart.style.width = w + 'rem'; H.chart.style.height = h + 'rem'; c.width = Math.round(w * 18); c.height = Math.round(h * 18); mw = 0; try { t.map(c); } catch (e) { console.warn('map', e.message); }
   };
   X.raceOn = (on, data = {}) => {
-    live = on; R.hidden = !on; if (glass) glass.hidden = !on; if (!on) { X.inputOn(false); return; }
+    live = on; R.hidden = !on; if (glass) glass.hidden = !on; if (!on) { X.inputOn(false, true); return; }
     const track = data.track || (data.cfg && data.cfg.track); was = {}; H.mates.hidden = true; H.energy.classList.remove('near'); crateNow = undefined; dots = []; H.dots.textContent = ''; X.glassOff(); H.shouts.textContent = ''; H.count.textContent = ''; H.name.innerHTML = ''; H.board.textContent = ''; H.mine.classList.remove('on'); H.spot.hidden = true; H.wrong.hidden = true;
     for (const f of H.fxs) chip(f, null); warned = null; H.warn.classList.remove('on'); R.classList.toggle('battle', ARENAS.includes(track)); R.classList.toggle('golden', X.goal(track) === X.GOALS.gold); // there the gold is the score: a second count of coins would only confuse
     if (track) X.nameplate(track); if (App.race_) X.chart(App.race_.track);
-    R.querySelector('.slide').classList.toggle('idle', App.me.help.steer !== 2); X.inputOn(true); // until the first push the arrow says where to
+    R.querySelector('.slide').classList.toggle('idle', App.me.help.steer !== 2); X.inputOn(true); // until the first push the stick shows where to
+    tell();
   };
+  // While the lights count down, and never later: what each button does, in two or three words, the first two times I race with it.
+  function tell() {
+    const r = App.race_, t = r && r.player, seen = App.save.seen || (App.save.seen = {}); if (!t || r.time > -1) return; let any = false;
+    for (const [b, id] of [[H.gear[0].b, t.own.gear[0]], [H.gear[1].b, t.own.gear[1]], [H.sp, 's-' + TRUCKS[t.kind].special]]) { const w = b.querySelector('.does'), on = !!id && !!X.SAY[id] && !(seen[id] >= 2); w.textContent = on ? X.SAY[id] : ''; if (on) { seen[id] = (seen[id] || 0) + 1; any = true; } }
+    was.told = any; R.classList.toggle('telling', any); if (any) App.store();
+  }
   X.nameplate = track => { const cup = cupOf(track); H.name.innerHTML = `<div class="slam${ARENAS.includes(track) ? ' arena' : ''}">${X.gold(X.place(track))}<div class="pill">${ARENAS.includes(track) ? X.img(X.goal(track).icon) : ''}<span class="t">${ARENAS.includes(track) ? X.goal(track).line : cup.name}</span></div></div>`; clearTimeout(X.nameTimer); X.nameTimer = setTimeout(() => { H.name.innerHTML = ''; }, 2600); };
 
+  // A tap on something that isn't ready: the button shakes its head, and the bar it's waiting for says so.
+  X.notYet = i => { const b = i === 'special' ? H.sp : i === 'crate' ? H.cr : H.gear[i] && H.gear[i].b; if (!b) return; again(b, 'nope'); if (b.classList.contains('low')) again(H.energy, 'nope'); };
+  const again = (el, c) => { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
   X.hud = h => {
     if (!live) return;
+    if (was.told && (!race() || race().time >= 0)) { was.told = false; R.classList.remove('telling'); }
     if (h.battle) {
       const s = Math.max(0, Math.ceil(h.battle.left)); if (s !== was.left) { was.left = s; text(H.clockT, `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`); H.clock.classList.toggle('hot', s <= 10); }
       const G = X.GOALS[goalNow(h)], top = G ? holder(h) : -1, mineNow = h.battle.mine === undefined ? top >= 0 && !!h.battle.score[top] && !!h.battle.score[top].me : !!h.battle.mine; if (mineNow !== was.mine) { was.mine = mineNow; if (mineNow) H.mineI.src = `img/${G ? G.icon : 'star'}.webp`; H.mine.classList.toggle('on', mineNow); }
-      const sig = top + h.battle.score.map(p => p.name + p.n).join(); if (sig !== was.score) { was.score = sig; X.draw(H.board, h.battle.score.map((p, i) => ({ ...p, has: i === top })).sort((a, b) => b.n - a.n).slice(0, 6).map(p => `<div class="${p.me ? 'me' : ''}">${p.has ? X.img(G.icon) : `<i style="background:${p.color}"></i>`}<span>${X.esc(p.name)}</span><b class="t">${p.n}</b></div>`).join('')); }
+      const sig = top + h.battle.score.map(p => p.name + p.n).join(); if (sig !== was.score) { was.score = sig; X.draw(H.board, h.battle.score.map((p, i) => ({ ...p, has: i === top })).sort((a, b) => b.n - a.n).filter((p, i, l) => i < 2 || (l.findIndex(q => q.me) < 2 ? i === 2 : p.me)).map(p => `<div class="${p.me ? 'me' : ''}">${p.has ? X.img(G.icon) : `<i style="background:${p.color}"></i>`}<span>${X.esc(p.name)}</span><b class="t">${p.n}</b></div>`).join('')); }
     } else {
       if (h.place !== was.place) { gold(H.num, h.place); gold(H.ord, X.ORD[h.place] || 'TH'); if (was.place) pop(H.place); was.place = h.place; }
       if (h.lap !== was.lap || h.laps !== was.laps) { was.lap = h.lap; was.laps = h.laps; text(H.lap, `LAP ${clamp(h.lap, 1, h.laps)}/${h.laps}`); }
@@ -79,17 +90,20 @@ var UIX = window.UIX || {};
       const g = h.gear[i], G = H.gear[i], w = was['g' + i] || (was['g' + i] = {}), id = g && g.id;
       if (id !== w.id) { w.id = id; w.shade = w.low = undefined; G.b.className = `pad btn round g${i} ${id ? 'blue' : 'gone'}`; if (id) G.img.src = `img/${id}.webp`; X.measureSoon(); }
       if (!id) continue;
-      shade(G.shade, G.b, g.ready, w);
+      shade(G.shade, G.b, Math.min(g.ready, g.cost > 0 ? h.energy / g.cost : 1), w); // one rule for every button: it fills from the bottom, and full means tap
       const low = h.energy < g.cost; if (low !== w.low) { w.low = low; G.b.classList.toggle('low', low); }
     }
     const s = h.special, w = was.sp || (was.sp = {}); if (s) { if (s.id !== w.id) { w.id = s.id; w.shade = undefined; H.spImg.src = `img/s-${s.id}.webp`; H.sp.className = 'pad btn round sp blue'; } shade(H.spShade, H.sp, s.ready, w); }
     if (h.crate !== crateNow) { crateNow = h.crate; const roll = h.crate === 'rolling'; H.cr.className = `pad btn round cr purple ${h.crate ? (roll ? 'rolling' : 'got') : 'gone'}`; if (h.crate && !roll) { show(H.ids.indexOf(h.crate)); } }
     if (h.crate === 'rolling') { const t = performance.now(); if (t - rollAt > 90) { rollAt = t; rollI = (rollI + 1) % H.rolls.length; show(rollI); } }
     if (!!h.wrong !== was.wrong) { was.wrong = !!h.wrong; H.wrong.hidden = !h.wrong; }
-    marks(h.dots); names(h.tags); seek(h); effects(h.fx); warning(h.warn);
+    marks(h.dots); names(h.tags); seek(h); effects(h.fx); warning(h.warn); standing();
   };
   // The race itself knows what is on my truck and what is coming for it; h.fx and h.warn, if given, win.
   const race = () => (typeof Race === 'undefined' ? null : App.race_), mine = () => { const r = race(); return r && r.player && !r.player.done && !r.player.out ? r.player : null; };
+  // Standing still with no thumb on the stick: the stick shows the push again.
+  let stillAt = 0;
+  function standing() { const r = race(), t = mine(), i = X.input; if (!t || r.time < 0 || App.me.help.steer === 2 || i.gas || i.brake || Math.hypot(t.vx, t.vy) > 1.5) { stillAt = 0; return; } const now = performance.now(); stillAt = stillAt || now; if (now - stillAt > 2500) { stillAt = now; H.slide.classList.add('idle'); } }
   function chip(f, id) { if (f.id === id) return; f.id = id; f.k = -1; f.d.classList.toggle('on', !!id); if (id) { f.i.src = `img/${EFFECTS[id][0]}.webp`; f.d.classList.toggle('bad', !EFFECTS[id][1]); f.d.classList.remove('end'); } }
   function effects(fx) { // each keeps its place until it is over, so nothing hops about
     if (!fx) { const t = mine(); fx = t ? t.fx : {}; } const has = id => fx[id] > 0 && !(id === 'dome' && fx.fort > 0);
@@ -136,7 +150,7 @@ var UIX = window.UIX || {};
     warned = sig; warnAt = now; warnP = w ? w.p : 0; H.warn.classList.toggle('on', !!w); if (w) { H.warnI.src = `img/${PIC[w.id]}.webp`; text(H.warnT, WARN[w.from]); }
   }
   const show = n => { if (H.shown) H.shown.classList.remove('on'); H.shown = H.rolls[n]; if (H.shown) H.shown.classList.add('on'); };
-  function shade(el, b, ready, w) { const k = ready >= 1 ? 50 : Math.floor(clamp(ready, 0, 1) * 49); if (k === w.shade) return; if (k === 50 && w.shade !== undefined) { b.classList.add('ready'); setTimeout(() => b.classList.remove('ready'), 380); } w.shade = k; el.style.transform = `translateY(${k * 2}%)`; b.classList.toggle('wait', k < 50); }
+  function shade(el, b, ready, w) { const k = ready >= 1 ? 50 : Math.floor(clamp(ready, 0, 1) * 49); if (k === w.shade) return; if (k === 50 && w.shade !== undefined) { b.classList.add('ready'); setTimeout(() => b.classList.remove('ready'), 380); } w.shade = k; el.style.transform = `translateY(${k * -2}%)`; b.classList.toggle('wait', k < 50); }
   let mw = 0, mh = 0;
   function marks(list) {
     if (!list) return; if (!mw) { mw = H.chart.clientWidth; mh = H.chart.clientHeight; }

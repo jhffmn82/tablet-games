@@ -6,7 +6,7 @@ class Puffs {
 layout(location=0) in vec2 aQ; layout(location=4) in vec4 iP; layout(location=5) in vec4 iC; layout(location=6) in vec4 iK; layout(location=7) in vec4 iD; // place+size, colour, turn, kind, stretch, flat, half its length (beams and streaks), how much of its life is gone
 uniform vec3 uRight, uUp; out vec2 q; out vec4 c; flat out float k, tn, u; out vec3 w;
 void main() { u = iD.w; float s = sin(iK.x), o = cos(iK.x); vec2 r = vec2(aQ.x * iK.z, aQ.y); r = vec2(r.x * o - r.y * s, r.x * s + r.y * o) * iP.w; vec3 at = iP.xyz;
-  if (iK.y > 11.5) { vec3 side = cross(iD.xyz, uEye - at); w = at + iD.xyz * aQ.x + side / max(length(side), .001) * aQ.y * iP.w; } else w = at + (iK.w > .5 ? vec3(r, 0.) : uRight * r.x + uUp * r.y); q = aQ; c = iC; k = iK.y; tn = iK.x; gl_Position = uVP * vec4(w, 1.);
+  if (iK.y > 11.5 && iK.y < 13.5) { vec3 side = cross(iD.xyz, uEye - at); w = at + iD.xyz * aQ.x + side / max(length(side), .001) * aQ.y * iP.w; } else w = at + (iK.w > .5 ? vec3(r, 0.) : uRight * r.x + uUp * r.y); q = aQ; c = iC; k = iK.y; tn = iK.x; gl_Position = uVP * vec4(w, 1.);
   if (k > 8.5 && k < 9.5 || k > 10.5 && k < 11.5) { // fire and comic bursts stand in front of what they hit, and the road doesn't cut them off. Fire that would fill the screen thins out: somebody is driving
     float g = gl_Position.w; vec4 n = uVP * vec4(w + normalize(uEye - w) * min(min(iP.w * 1.2 + 1., 6.), g * .5), 1.); gl_Position.z = n.z / n.w * g; if (k < 10.) c.a *= mix(.12, 1., smoothstep(1.6, 5., g / iP.w)); }
   if (k < 1.5 || k > 8.5 && k < 9.5) c.a *= smoothstep(1.5, 8., gl_Position.w); if (k > 5.5 && k < 6.5) c.a *= smoothstep(15., 27., gl_Position.w); if (k > 11.5 && k < 12.5) c.a *= smoothstep(8., 17., gl_Position.w); }`, `
@@ -25,6 +25,9 @@ void main() {
   else if (k < 4.5) { // a fat five-pointed star with a dark rim
     float t = mod(atan(q.x, q.y) + .62832, 1.25664) - .62832; vec2 e = d * vec2(cos(t), abs(sin(t))); vec2 A = vec2(.94, 0.), B = vec2(.5 * .809, .5 * .588), n = normalize(vec2(B.y - A.y, A.x - B.x)); float m = dot(e - A, n);
     a = smoothstep(.03, -.03, m); b = mix(vec3(.16, .08, .05), mix(b, vec3(1.), .45 * smoothstep(.5, 0., d)), smoothstep(-.05, -.12, m)); }
+  else if (k > 13.5) { // a snowflake: six arms, each with a pair of twigs, in a soft white haze so it still shows when it's small
+    float t = mod(atan(q.x, q.y), 1.0472) - .5236; vec2 e = d * vec2(cos(t), abs(sin(t))); float m = max(min(e.y - .1, max(abs(e.x - .42 - e.y) * .707 - .085, e.y - .3)), d - .95);
+    a = max(smoothstep(.05, -.04, m), .4 * smoothstep(1., .1, d)) * smoothstep(1., .75, u); }
   else if (k > 11.5) { // 12: lightning, a white-hot line in a coloured glow. 13: a streak, hot at the front with a thin tail
     float y = abs(q.y); if (k < 12.5) { float core = smoothstep(.26, .12, y); a = max(core, pow(max(0., 1. - y), 1.6) * .8); b = mix(b, vec3(1.), core * .9); glow = .15; }
     else { float t = q.x * .5 + .5, wide = t * smoothstep(1., .86, t); a = smoothstep(wide, wide * .5, y) * smoothstep(0., .35, t); b = mix(b, vec3(1.), smoothstep(.45, .95, t) * .8 * (1. - y)); glow = .3; } }
@@ -121,5 +124,5 @@ void main() { float a, t = uFogRange.w, w = 0., dark = 0.; float gap = mix(1., s
       gl.disable(gl.CULL_FACE); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.vao); gl.drawArrays(gl.TRIANGLES, 0, this.n); gl.bindVertexArray(null); gl.enable(gl.CULL_FACE); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); });
   }
 }
-Puffs.KIND = { puff: 0, chip: 1, spark: 2, ring: 3, star: 4, splat: 5, pillar: 6, flame: 7, plus: 8, ball: 9, wave: 10, impact: 11, bolt: 12, streak: 13 };
+Puffs.KIND = { puff: 0, chip: 1, spark: 2, ring: 3, star: 4, splat: 5, pillar: 6, flame: 7, plus: 8, ball: 9, wave: 10, impact: 11, bolt: 12, streak: 13, flake: 14 };
 Puffs.SOFT = { puff: [.72, .84, .72, .75], ball: [.95, 1.04, .9, .85], wave: [1, 1, .7, 1], ring: [1, .85, .7, .9], impact: [1, .84, 1, .85], spark: [.85, .85, .75, .9], star: [.65, .75, .9, .8], splat: [.75, .85, .95, .85], chip: [.75, .9, 1, .85], streak: [.7, .9, .9, .85], bolt: [1, .75, .8, 1], plus: [1, .8, .9, .85] };

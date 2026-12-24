@@ -44,6 +44,18 @@ vec3 lit(vec3 base, vec3 n, vec3 w, float gloss, float glow) {
   c += uSky * gloss * .35 * pow(1. - max(dot(n, v), 0.), 3.);
   c = mix(c, b * 1.6 + .02, glow);
   return fogged(sqrt(c), w);
+}
+// Polished metal: a made-up sky, horizon and lamps mirrored in it. sweep: a soft glint runs along where this passes a whole number.
+vec3 metal(vec3 base, vec3 n, vec3 w, float sweep, vec4 tint) {
+  vec3 v = normalize(uEye - w), r = reflect(-v, n), b = base * base; float s = shade(w, n), d = max(dot(n, uSun), 0.) * s, up = r.z;
+  float light = clamp(dot(uSunColor, vec3(.2)) * (.45 + .55 * s) + dot(uSky + uGround, vec3(.22)), .5, 1.15);
+  vec3 env = mix(vec3(.62, .46, .3), vec3(.34, .22, .15), smoothstep(-.8, -.12, up)); // the ground, darkest just under the horizon
+  env = mix(env, vec3(1.35, 1.45, 1.6), smoothstep(-.08, .22, up)); env = mix(env, vec3(.8, .78, .75), smoothstep(.4, .97, up)); // bright above the horizon, deeper overhead
+  float lamp = smoothstep(.1, 1., sin((sweep + uFogRange.w * .28) * 26. + r.x * 3. + r.y * 4. + r.z * 2.)), h = max(dot(n, normalize(uSun + v)), 0.);
+  float f = abs(fract(sweep) - .5), glint = smoothstep(.07, 0., f) * (.35 + .65 * smoothstep(-.4, .6, up));
+  vec3 c = b * env * light * (.62 + .5 * lamp) + vec3(1., .84, .46) * (lamp * lamp * .42 * light + glint * .6) + uSunColor * vec3(1., .9, .65) * d * (pow(h, 60.) * 1.1 + pow(h, 10.) * .16);
+  c = mix(c, tint.rgb * tint.rgb * (light + max(tint.a - 1., 0.)), clamp(tint.a, 0., 1.));
+  return fogged(sqrt(c), w);
 }`,
 };
 
@@ -62,11 +74,13 @@ void main() {
   mat3 c = mat3(cross(iY.xyz, iZ.xyz), cross(iZ.xyz, iX.xyz), cross(iX.xyz, iY.xyz));
   vN = vec3(dot(c[0], aNorm), dot(c[1], aNorm), dot(c[2], aNorm)); vW = w; vM = aMat; vFx = iFx;
   vC = mix(aCol.rgb, aCol.rgb * iPaint.rgb, aMat.z);
+  vM.z = aMat.z * (iPaint.w - 1.); vM.w = aPos.x * .1 + aPos.z * .07 - uFogRange.w * .28; // metal paint, and where its glint is
   gl_Position = uVP * vec4(w, 1.);
 }`, `
 in vec3 vW, vN, vC; in vec4 vM; in vec4 vFx; out vec4 o; // vFx: tint rgb (screen colour) and how much, alpha in uAlpha
 uniform float uAlpha;
 void main() {
+  if (vM.z > .5) { o = vec4(metal(vC, normalize(vN), vW, vM.w, vFx), uAlpha); return; }
   vec3 n = normalize(vN); vec3 base = mix(vC, vFx.rgb, clamp(vFx.a, 0., 1.));
   vec3 c = lit(base, n, vW, vM.x, max(vM.y, clamp(vFx.a - 1., 0., 1.)));
   o = vec4(c, uAlpha);
@@ -159,13 +173,13 @@ void main() { vec4 p = vec4(aPos, 1.); gl_Position = uShadowVP * vec4(dot(iX, p)
     this.sun = sun;
   }
 
-  // o.paint: the truck's colour; o.tint [r, g, b, amount]: wash the whole thing with a colour (amount 1..2 also glows).
+  // o.paint: the truck's colour (with a fourth number 2: as polished metal); o.tint [r, g, b, amount]: wash the whole thing with a colour (amount 1..2 also glows).
   draw(mesh, m, o) {
     if (mesh.count === mesh.room) { mesh.room = Math.max(4, mesh.room * 2); const d = new Float32Array(20 * mesh.room); d.set(mesh.data.subarray(0, Math.min(mesh.data.length, d.length))); mesh.data = d; }
     const d = mesh.data, k = mesh.count++ * 20, p = o && o.paint, t = o && o.tint;
     d[k] = m[0]; d[k + 1] = m[4]; d[k + 2] = m[8]; d[k + 3] = m[12]; d[k + 4] = m[1]; d[k + 5] = m[5]; d[k + 6] = m[9]; d[k + 7] = m[13]; d[k + 8] = m[2]; d[k + 9] = m[6]; d[k + 10] = m[10]; d[k + 11] = m[14];
     if (p) { d[k + 12] = p[0]; d[k + 13] = p[1]; d[k + 14] = p[2]; } else d[k + 12] = d[k + 13] = d[k + 14] = 1;
-    d[k + 15] = 1;
+    d[k + 15] = p && p[3] || 1; // 2: the paint is polished metal
     if (t) { d[k + 16] = t[0]; d[k + 17] = t[1]; d[k + 18] = t[2]; d[k + 19] = t[3]; } else d[k + 16] = d[k + 17] = d[k + 18] = d[k + 19] = 0;
     this.batches.add(mesh);
   }
@@ -198,20 +212,56 @@ void main() { vec4 p = vec4(aPos, 1.); gl_Position = uShadowVP * vec4(dot(iX, p)
   run(meshes, prog) {
     const gl = this.gl;
     for (const m of meshes) {
+      if (!m.seen) continue;
       if (prog.u.uAlpha) gl.uniform1f(prog.u.uAlpha, m.alpha);
-      gl.bindVertexArray(m.vao); gl.drawElementsInstanced(gl.TRIANGLES, m.n, m.type, 0, m.count);
+      gl.bindVertexArray(m.vao); this.from(m, 0); gl.drawElementsInstanced(gl.TRIANGLES, m.n, m.type, 0, m.seen);
     }
     gl.bindVertexArray(null);
   }
+  // Shadows only need the places, not the paint.
+  runShade(meshes) {
+    const gl = this.gl;
+    for (const m of meshes) if (m.shades) { gl.bindVertexArray(m.vao); this.from(m, m.first); gl.drawElementsInstanced(gl.TRIANGLES, m.n, m.type, 0, m.shades); }
+    gl.bindVertexArray(null);
+  }
+  // Start reading the copies of a mesh at number k.
+  from(m, k) {
+    if ((m.at || 0) === k) return; const gl = this.gl; m.at = k; gl.bindBuffer(gl.ARRAY_BUFFER, m.inst);
+    for (let i = 0; i < 5; i++) gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 80, k * 80 + i * 16);
+  }
+
+  // Leave out what the camera can't see, and shadows that fall outside the shadow map. The copies of a mesh are put in this order: seen but
+  // without a shadow, seen with a shadow, only the shadow seen. So the picture takes the first ones and the shadow map the last ones.
+  // Could the shadow of a ball (or, with half sizes, a box) at x, y, z fall somewhere in the picture? It lies between the thing and the ground, away from the sun.
+  shadeSeen(x, y, z, r, hx = 0, hy = 0, hz = 0) {
+    const P = this.sides, s = this.sun; if (this.inset2) return true; // the small second picture uses these shadows as well
+    for (let i = 0; i < 24; i += 4) { const a = P[i], b = P[i + 1], c = P[i + 2], d = a * x + b * y + c * z + P[i + 3], e = -(a * s[0] + b * s[1] + c * s[2]) * 90; if (Math.max(d, d + e) + Math.abs(a) * hx + Math.abs(b) * hy + Math.abs(c) * hz < -r) return false; }
+    return true;
+  }
+  sift(all) {
+    const planes = m => { const o = []; for (const i of [0, 1, 2]) for (const s of [1, -1]) { const p = [m[3] + s * m[i], m[7] + s * m[4 + i], m[11] + s * m[8 + i], m[15] + s * m[12 + i]], l = Math.hypot(p[0], p[1], p[2]) || 1; o.push(p[0] / l, p[1] / l, p[2] / l, p[3] / l); } return o; };
+    const P = this.sides = planes(this.vp), Q = planes(this.shadowVP), sees = (L, x, y, z, r) => { for (let i = 0; i < 24; i += 4) if (L[i] * x + L[i + 1] * y + L[i + 2] * z + L[i + 3] < -r) return false; return true; };
+    for (const m of all) {
+      const d = m.data, n = m.count, shade = this.shadowSize && m.cast; if (!this.how || this.how.length < n) this.how = new Uint8Array(n * 2); const how = this.how; let a = 0, b = 0, c = 0;
+      for (let i = 0; i < n; i++) {
+        const k = i * 20, x = d[k + 3], y = d[k + 7], z = d[k + 11], q = Math.max(d[k] * d[k] + d[k + 4] * d[k + 4] + d[k + 8] * d[k + 8], d[k + 1] * d[k + 1] + d[k + 5] * d[k + 5] + d[k + 9] * d[k + 9], d[k + 2] * d[k + 2] + d[k + 6] * d[k + 6] + d[k + 10] * d[k + 10]), r = m.radius * Math.sqrt(q) * 1.2 + .1;
+        const v = sees(P, x, y, z, r), w = shade && sees(Q, x, y, z, r) && (v || this.shadeSeen(x, y, z, r)); how[i] = v ? w ? 2 : 1 : w ? 3 : 0; if (v) w ? b++ : a++; else if (w) c++;
+      }
+      m.seen = a + b; m.first = a; m.shades = b + c; const t = a + b + c; if (!t) { m.packed = null; continue; }
+      if (a === n || b === n || c === n) { m.packed = d.subarray(0, n * 20); continue; }
+      if (!m.sorted || m.sorted.length < t * 20) m.sorted = new Float32Array(m.room * 20);
+      const to = [0, 0, a, a + b], s = m.sorted; for (let i = 0; i < n; i++) if (how[i]) { let g = to[how[i]]++ * 20; for (let j = i * 20, e = j + 20; j < e;) s[g++] = d[j++]; } m.packed = s.subarray(0, t * 20);
+    }
+  }
 
   end() {
-    const gl = this.gl, all = [...this.batches];
-    for (const m of all) { gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, m.data.subarray(0, m.count * 20), gl.DYNAMIC_DRAW); }
+    const gl = this.gl, all = [...this.batches]; this.sift(all);
+    for (const m of all) if (m.packed) { gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, m.packed, gl.DYNAMIC_DRAW); }
     gl.disable(gl.BLEND); gl.depthMask(true);
     if (this.shadowSize) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFb); gl.viewport(0, 0, this.shadowSize, this.shadowSize); gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4);
-      this.use(this.depth); this.run(all.filter(m => m.cast), this.depth);
+      this.use(this.depth); this.runShade(all);
       for (const f of this.customs) f('shadow');
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -225,7 +275,7 @@ void main() { vec4 p = vec4(aPos, 1.); gl_Position = uShadowVP * vec4(dot(iX, p)
     if (glass.length) { this.use(this.lit); this.run(glass, this.lit); }
     for (const c of this.customs) c('glass');
     gl.disable(gl.BLEND); gl.depthMask(true);
-    for (const m of all) m.count = 0;
+    for (const m of all) m.count = 0; if (this.inset2) this.inset2--;
     this.batches.clear(); this.customs.length = 0;
   }
 

@@ -21,10 +21,10 @@ if (parent !== window && /[?&]pad=/.test(location.search)) {
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); App.store(); setTimeout(() => location.reload(), 500); });
   for (const e of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(e, q => q.preventDefault());
   window.__back = () => !!(UI.back && UI.back());
-  setInterval(() => App.net.tick(), 250);
+  setInterval(() => { App.net.tick(); if (Invite.finding && UI.screen !== 'link') Invite.stop(); }, 250);
   // The first screen, once its lettering is ready (or after 3 seconds whatever happens).
   Promise.race([Promise.all(['20px Rumble', '20px RumbleText'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 3000))]).catch(() => {}).then(() => {
-    UI.go(App.save.me ? 'title' : 'name', {}); Snd.music('menu'); requestAnimationFrame(t => App.frame(t));
+    UI.go(App.save.me ? 'title' : 'name', {}); if (App.early) { App.invited(App.early); App.early = null; } Snd.music('menu'); requestAnimationFrame(t => App.frame(t));
     const boot = document.getElementById('boot'); requestAnimationFrame(() => setTimeout(() => { boot.style.opacity = 0; boot.style.pointerEvents = 'none'; setTimeout(() => boot.remove(), 350); Sound.fetch = fetch; for (const f of later) Sound.fetch(f); }, 60));
   });
 })();

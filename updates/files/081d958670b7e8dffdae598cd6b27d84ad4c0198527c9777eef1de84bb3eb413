@@ -10,7 +10,8 @@ var UIX = window.UIX || {};
   let layer = null, boxes = [], pad = null, live = false, downWas = '', padWas = '';
 
   X.taken = name => { latch[name] = false; settle(); };
-  X.inputOn = on => { live = on; if (on) goes(); if (!on) { fingers.clear(); keys.clear(); for (const n of NAMES) latch[n] = false; } if (on) X.measure(); settle(); };
+  // off: covered for a moment. The thumb on the stick is still followed, so it drives on at once when the cover goes; a finger on a button has to tap again. gone: the race is over, forget them all.
+  X.inputOn = (on, gone) => { live = on; if (on) goes(); if (!on) { for (const [id, f] of [...fingers]) if (gone || !f.left || id === 'mouse') fingers.delete(id); keys.clear(); for (const n of NAMES) latch[n] = false; } if (on) X.measure(); settle(); };
 
   // Where the buttons are. Only looked up when the layout can have changed, never while driving.
   X.measure = () => {
@@ -28,7 +29,7 @@ var UIX = window.UIX || {};
   }
   function follow(id, x, y, start) {
     let f = fingers.get(id);
-    if (!f) { if (!start) return; f = { on: null, steer: 0, left: x < innerWidth * .4 }; fingers.set(id, f); if (f.left && pad) grab(f, x, y); }
+    if (!f) { if (!start && !(x < innerWidth * .4 && id !== 'mouse')) return; if (!live && x >= innerWidth * .4) return; f = { on: null, steer: 0, left: x < innerWidth * .4 }; fingers.set(id, f); if (f.left && pad) grab(f, x, y); }
     if (f.left) {
       if (!pad || f.ox === undefined) return; const m = pad.r; let dx = x - f.ox, dy = y - f.oy, d = Math.hypot(dx, dy);
       if (d > m * 1.3) { const k = 1 - m * 1.3 / d; f.ox += dx * k; f.oy += dy * k; dx = x - f.ox; dy = y - f.oy; d = m * 1.3; } // the stick comes along with a long push, so turning back is instant
@@ -72,7 +73,7 @@ var UIX = window.UIX || {};
   X.inputInit = el => {
     layer = el;
     const touch = e => {
-      if (e.cancelable) e.preventDefault(); if (!live) return;
+      if (e.cancelable) e.preventDefault();
       const now = new Set(); for (const t of e.touches) now.add(t.identifier);
       for (const id of [...fingers.keys()]) if (id !== 'mouse' && !now.has(id)) fingers.delete(id);
       const fresh = e.type === 'touchstart' ? new Set([...e.changedTouches].map(t => t.identifier)) : null;

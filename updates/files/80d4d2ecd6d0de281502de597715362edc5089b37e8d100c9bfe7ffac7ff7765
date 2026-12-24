@@ -6,16 +6,20 @@ const App = {
   key: 'rumble-trucks' + (new URLSearchParams(location.search).get('pad') || ''),
   load() {
     let s = null; try { s = JSON.parse(localStorage.getItem(this.key)); } catch (e) { /* first time, or damaged */ }
-    this.save = { people: {}, camp: { best: {}, tries: {} }, sound: { music: .6, effects: .9 }, skill: 'easy', pals: { role: null, guests: {} }, ...s };
+    this.save = { people: {}, camp: { best: {}, tries: {}, won: {} }, sound: { music: .6, effects: .9 }, skill: 'medium', pals: { role: null, guests: {} }, ...s };
+    if (this.save.me && !this.save.free) { this.save.me.help = { ...this.save.me.help, steer: 0, catchup: false, autogas: false, autouse: false }; } this.save.free = 1; // driving help starts off: switched off once for everybody who had it from before
+    const c = this.save.camp; if (!c.won) { c.won = {}; for (const t in c.best) if (c.best[t] === 1) c.won[t] = 1; this.save.skill = 'medium'; } // a save from before stars went by level: what was won counts as won on easy
     if (this.save.me) { const fresh = newProfile('', ''); this.save.me = { ...fresh, ...this.save.me, help: { ...fresh.help, ...this.save.me.help } }; for (const p of [this.save.me, ...Object.values(this.save.people)]) this.mend(p); }
     this.me = this.save.me || newProfile('', Math.random().toString(36).slice(2, 10)); this.sound = this.save.sound;
   },
-  mend(p) { for (const t in p.trucks) { if (!TRUCKS[t]) delete p.trucks[t]; else { const o = p.trucks[t]; o.parts = { ...freshParts(), ...o.parts }; o.gear = o.gear.map(g => (GEAR[g] ? g : null)); } } if (!p.trucks[p.truck]) p.truck = Object.keys(p.trucks)[0]; },
+  mend(p) { for (const t in p.trucks) { if (!TRUCKS[t]) delete p.trucks[t]; else { const o = p.trucks[t]; o.parts = { ...freshParts(), ...o.parts }; o.gear = o.gear.map(g => (GEAR[g] ? g : null)); if (buildStats(t, o, p.gear || {}).over) o.gear[1] = null; } } if (!p.trucks[p.truck]) p.truck = Object.keys(p.trucks)[0]; },
   store() { this.save.me = this.me; try { localStorage.setItem(this.key, JSON.stringify(this.save)); } catch (e) { /* storage full or off: play on */ } },
   // My things changed: save, show, and let the others know.
   changed() { this.me.rev = (this.me.rev || 0) + 1; this.store(); if (this.net.peers.length) { this.net.tell({ t: 'me', p: this.me }); this.roster(); } UI.refresh(); },
 
-  rename(name) { this.me.name = Net.clean(name).toUpperCase() || 'PLAYER'; this.changed(); },
+  rename(name) { this.me.name = Net.clean(name).toUpperCase() || 'PLAYER'; this.changed(); this.findable(); },
+  // Others can find and invite this tablet under my name. Android asks its questions once, right after the first name.
+  findable() { if (!Invite.on || !this.me.name) return; const ask = !this.save.asked; if (ask) { this.save.asked = true; this.store(); } Invite.ready(this.me.name, ask); },
   set(k, v) { this.me.help[k] = v; if (this.race_ && this.race_.player) this.race_.player.who.help = this.me.help; this.changed(); },
   volume(k, v) { this.sound[k] = v; Snd.volume(k, v); this.store(); },
   setSkill(s) { this.save.skill = s; this.store(); },
@@ -26,7 +30,8 @@ const App = {
   fit(t, slot, g) { if (g && this.canFit(t, slot, g)) return this.canFit(t, slot, g); this.me.trucks[t].gear[slot] = g; this.changed(); return true; },
   stats(t, change = {}) { const o = this.me.trucks[t] || newTruck(), own = { ...o, ...change, parts: { ...o.parts, ...(change.parts || {}) } }; return buildStats(t, own, this.me.gear); },
   chip(t, id) { if (id && this.totalStars() < CHIPS[id].stars) return 'level'; const o = this.me.trucks[t], old = o.chip; o.chip = id; if (this.stats(t).over) { o.chip = old; return 'heavy'; } this.changed(); return true; },
-  paint(t, id) { this.me.trucks[t].paint = id; this.changed(); return true; },
+  paintOpen(id) { return this.totalStars() >= (PAINT_STARS[id] || 0); },
+  paint(t, id) { if (!this.paintOpen(id)) return 'level'; this.me.trucks[t].paint = id; this.changed(); return true; },
   use(t) { if (!this.me.trucks[t]) return false; this.me.truck = t; this.changed(); return true; },
   // How far along a prize truck's challenge is: { text, have, need }, or null for one that's bought. Best ever counts, not the total.
   challenge(t) { const T = TRUCKS[t]; if (!T.need) return null; const [k, n] = T.need; return { text: T.challenge, have: Math.min(n, this.feat(k)), need: n }; },
@@ -35,27 +40,41 @@ const App = {
   prizes() { return PLAYER_TRUCKS.filter(t => { const c = this.challenge(t); if (!c || this.me.trucks[t] || c.have < c.need) return false; this.me.trucks[t] = newTruck(); this.me.trucks[t].gear = [this.me.trucks[this.me.truck].gear.find(g => g && fitsSize(GEAR[g].size, TRUCKS[t].slots[0])) || null, null]; return true; }); },
   pay(n) { if (this.me.coins < n) return false; this.me.coins -= n; return true; },
   buyTruck(t) { const T = TRUCKS[t]; if (this.me.trucks[t]) return 'max'; if (T.need) return 'challenge'; if (this.level < T.level) return 'level'; if (!this.pay(T.price)) return 'coins'; const o = this.me.trucks[t] = newTruck(); for (const g of this.me.trucks[this.me.truck].gear) { const i = o.gear[0] ? 1 : 0; if (g && fitsSize(GEAR[g].size, T.slots[i])) o.gear[i] = g; } while (this.stats(t).over) o.gear[1] ? o.gear[1] = null : o.gear[0] = null; this.me.truck = t; this.changed(); return true; },
-  buyGear(g) { if (g in this.me.gear) return 'max'; if (this.level < GEAR[g].level) return 'level'; if (!this.pay(GEAR[g].price)) return 'coins'; this.me.gear[g] = 0; this.changed(); return true; },
+  // The biggest things wait for campaign stars, the rest for my level.
+  gearOpen(g) { return GEAR[g].stars ? this.totalStars() >= GEAR[g].stars : this.level >= GEAR[g].level; },
+  buyGear(g) { if (g in this.me.gear) return 'max'; if (!this.gearOpen(g)) return GEAR[g].stars ? 'stars' : 'level'; if (!this.pay(GEAR[g].price)) return 'coins'; this.me.gear[g] = 0; this.changed(); return true; },
   plusGear(g) { const p = this.me.gear[g]; if (p === undefined || p >= 3) return 'max'; if (!this.pay(GEAR_UP[GEAR[g].size][p])) return 'coins'; this.me.gear[g]++; this.changed(); return true; },
   plusPart(t, k) { const o = this.me.trucks[t]; if (o.parts[k] >= 3) return 'max'; if (!this.pay(PART_PRICE[o.parts[k]])) return 'coins'; o.parts[k]++; this.changed(); return true; },
 
   // ---- The campaign.
-  stars(track) { const p = this.save.camp.best[track]; return p ? Math.max(0, 4 - p) : 0; },
-  passed(track) { return this.stars(track) > 0 || (this.save.camp.tries[track] || 0) >= 2; },
+  // Stars are for winning, and for how hard it was: easy 1, medium 2, hard 3. Coming second or third opens the next track, but earns no star.
+  stars(track) { return (this.save.camp.won || {})[track] || 0; },
+  passed(track) { return this.save.camp.best[track] <= 3 || (this.save.camp.tries[track] || 0) >= 2; },
   isOpen(track) { const a = ARENAS.indexOf(track); if (a >= 0) return this.cupDone(CUPS[a].id); const i = ALL_TRACKS.indexOf(track); return i === 0 || this.passed(ALL_TRACKS[i - 1]); },
   next() { return ALL_TRACKS.find(t => this.isOpen(t) && !this.passed(t)) || ALL_TRACKS.find(t => this.stars(t) < 3) || ALL_TRACKS[11]; },
   cupDone(cup) { return CUPS.find(c => c.id === cup).tracks.every(t => this.passed(t)); },
   totalStars() { return ALL_TRACKS.reduce((a, t) => a + this.stars(t), 0); },
-  mergeCamp(c) { const m = this.save.camp; for (const t in c.best) m.best[t] = Math.min(m.best[t] || 9, c.best[t]); for (const t in c.tries) m.tries[t] = Math.max(m.tries[t] || 0, c.tries[t]); this.store(); },
+  mergeCamp(c) { const m = this.save.camp; m.won = m.won || {}; for (const t in c.best) m.best[t] = Math.min(m.best[t] || 9, c.best[t]); for (const t in c.tries) m.tries[t] = Math.max(m.tries[t] || 0, c.tries[t]); for (const t in c.won || {}) m.won[t] = Math.max(m.won[t] || 0, c.won[t]); this.store(); },
 
   // ---- Linking up.
-  host() { this.net.host(this.me); }, look() { this.net.join(this.me); }, connect(id) { this.net.connect(id); }, answer(id, yes) { this.net.answer(id, yes); }, kick(id) { this.net.kick(id); this.store(); },
+  host() { this.can(); this.net.host(this.me, false, true); }, look() { this.can(); this.net.join(this.me); }, connect(id) { this.net.connect(id); }, answer(id, yes) { this.net.answer(id, yes); }, kick(id) { this.net.kick(id); this.store(); },
+  can() { if (!this.save.pals.ok) { this.save.pals.ok = true; this.store(); } }, // Android has asked its permission question by now (net.js takes it back after a no)
+  // Tap on an invite: leave what I'm doing and ask to come in.
+  joinIn(id) { if (this.linked || !this.net.found.some(f => f.id === id)) return false; this.apart = this.save.pals.mute = false; if (this.race_) this.drop(); this.asked = null; return this.net.accept(id); },
+  // Who's near with this game, and an invitation for one of them: that makes this tablet the host. Only with nobody linked, or as their host.
+  find() { if (!Invite.on || !this.boss) return false; if (!this.linked) this.net.rest(); Invite.find(); return true; },
+  invite(id) { this.save.pals.mute = this.apart = false; Invite.invite(id); },
+  // An invitation was tapped: leave what I'm doing and go to that game.
+  invited(j) { if (!this.net.can || (this.linked && this.net.pals.tablet === j.key)) return; Invite.stop(); this.wanted = j; this.save.pals.mute = this.apart = false; if (this.linked) this.net.leave(); if (this.race_) this.drop(); this.asked = null; this.can(); this.net.seek(this.me, j.key); this.roster(); UI.go('link'); },
   unlink() { if (this.linked) this.apart = true; this.net.leave(); this.roster(); UI.refresh(); },
   // Take up my old place with the tablets I last played with. Quiet: nothing shows until they're linked. Called by the title screen and on waking up;
   // not after someone left on purpose, until the game is reopened. asked: the player opened TOGETHER, so what went before doesn't count.
   again(asked) {
-    const n = this.net, p = this.save.pals; if (asked) this.apart = p.mute = false;
-    if (n.can && p.role && this.me.name && !this.linked && !this.race_ && !this.apart && !p.mute && n.state === 'off' && !document.hidden) p.role === 'host' ? n.host(this.me, true) : n.join(this.me, true);
+    const n = this.net, p = this.save.pals; if (asked) this.apart = p.mute = false; if (asked && n.want && n.trouble) return this.invited(this.wanted);
+    if (!n.can || !this.me.name || this.linked || p.mute || document.hidden || !(p.role || p.ok)) return;
+    const idle = n.state === 'off' || n.state === 'near';
+    if (p.role && !this.race_ && !this.apart) { const call = asked && !idle && n.auto && !n.call && n.state !== 'asking'; if (call) n.rest(); if (idle || call) p.role === 'host' ? n.host(this.me, true, !!asked) : n.join(this.me, true, !!asked); }
+    else if (idle) n.listen(this.me); // racing, apart, or never linked: only hear who's calling
   },
   get linked() { return this.net.peers.length > 0; },
   get boss() { return !this.linked || this.net.isHost; }, // does this tablet decide?
@@ -64,20 +83,25 @@ const App = {
     let list = [card(this.me, { host: n.isHost || !this.linked, here: true, ready: this.readies.has(this.me.id) })];
     if (n.isHost) { for (const q of n.peers) { const p = this.save.people[q.pid]; list.push(p ? card(p, { host: false, here: q.up, ready: this.readies.has(q.pid) }) : { id: q.pid, name: q.name, truck: 'rusty', paint: 'stock', level: 1, me: false, host: false, here: q.up, ready: false }); } if (this.linked) n.tell({ t: 'roster', list }); }
     else if (this.linked) list = (this.heardRoster || []).map(q => ({ ...q, me: q.id === this.me.id }));
-    const L = this.link; Object.assign(L, { state: n.state, host: n.isHost, found: n.found, asks: n.asks, trouble: n.trouble, can: n.can, players: list, pals: !n.auto ? null : n.isHost ? Object.values(n.pals.guests).map(g => g.name).slice(-3) : [n.pals.name] });
+    const L = this.link; Object.assign(L, { state: n.state, host: n.isHost, found: n.found, asks: n.asks, trouble: n.trouble, can: n.can, players: list, invite: n.invite, want: n.want && this.wanted ? this.wanted.name : null, near: Invite, pals: !n.auto || n.state === 'near' ? null : n.pals.role === 'host' ? Object.values(n.pals.guests).map(g => g.name).slice(-3) : [n.pals.name] });
   },
 
   wire() {
     this.readies = new Set();
     this.net = new Net({
       change: () => { this.roster(); UI.refresh(); },
-      linked: (p, back) => { this.apart = this.save.pals.mute = false; this.store(); this.net.say(p, { t: 'hi', p: this.me, camp: this.save.camp, back, ...(this.net.isHost ? { pass: this.net.pals.guests[p.pid].pass } : {}) }); if (this.net.isHost && back) { this.returned(p); if (this.race_) this.net.hide(); } if (!back) Snd.play('open'); this.unlost(); },
+      linked: (p, back) => { const h = !this.net.isHost && this.net.found.find(f => f.pid === p.pid); if (h) this.net.pals.tablet = h.tablet; this.apart = this.save.pals.mute = false; this.store(); this.net.say(p, { t: 'hi', p: this.me, camp: this.save.camp, back, ...(this.net.isHost ? { pass: this.net.pals.guests[p.pid].pass } : {}) }); if (this.net.isHost && back) { this.returned(p); if (this.race_) this.net.hide(); } if (!back) Snd.play('open'); this.unlost(); },
       lost: p => { if (this.race_ && !this.race_.over) this.missing(); },
-      gone: (p, kicked, soon) => { this.readies.delete(p.pid); if (!this.net.isHost) { this.apart = !soon; if (kicked) { this.save.pals.role = null; this.store(); } if (this.race_ || this.asked) { this.drop(); UI.go('title', soon ? {} : { news: `${p.name} LEFT` }); } if (soon) this.again(); } else if (this.race_ && !this.race_.over) { this.release(p.pid); this.unlost(); } },
+      gone: (p, kicked, soon) => { this.readies.delete(p.pid); if (!this.net.isHost) { this.apart = !soon; if (kicked) { this.save.pals.role = null; this.store(); } if (this.race_ || this.asked) { this.drop(); UI.go('title', soon ? {} : { news: `${p.name} LEFT` }); } if (soon) this.again(); return; }
+        const racing = this.race_ && !this.race_.over; if (racing) { this.release(p.pid); this.unlost(); }
+        if (racing && this.paused && this.paused.by === p.name) { this.net.tell({ t: 'pause', on: 1, by: p.name, left: 1 }); this.setPause({ by: p.name, mine: false, left: true }); } // still paused, but not by anyone who can go on
+        else if (!kicked && UI.news) UI.news(`${p.name} LEFT`); },
+      save: () => this.store(),
       mute: why => { this.store(); if (UI.screen === 'link') { this.net.trouble = why; this.roster(); UI.refresh(); } else this.hint = why === 'bluetooth'; },
       message: (p, m) => this.heard(p, m), wave: (p, u) => this.waved(p, u),
     });
     this.net.pals = this.save.pals; window.__link = e => this.net.hear(e);
+    Invite.start(() => { this.roster(); UI.refresh(); }, j => { if (UI.screen) this.invited(j); else this.early = j; }, id => { this.can(); this.net.host(this.me, false, true); this.net.guests.add(id); }); this.findable();
   },
 
   heard(p, m) {
@@ -86,7 +110,7 @@ const App = {
       if (m.pass && !host) Object.assign(this.save.pals, { role: 'guest', pid: p.pid, name: m.p.name, pass: m.pass });
       this.mend(m.p); p.name = m.p.name; const mine = this.save.people[m.p.id];
       // Whichever copy of a player's things has earned more is the newer one: nothing earned is ever lost.
-      if (m.t === 'hi') { if (mine && mine.earned > m.p.earned) this.net.say(p, { t: 'yours', p: mine }); else this.save.people[m.p.id] = m.p; this.mergeCamp(m.camp); if (host) this.net.tell({ t: 'camp', camp: this.save.camp }); }
+      if (m.t === 'hi') { if (mine && mine.earned > m.p.earned) { mine.help = m.p.help; this.net.say(p, { t: 'yours', p: mine }); } else this.save.people[m.p.id] = m.p; this.mergeCamp(m.camp); if (host) this.net.tell({ t: 'camp', camp: this.save.camp }); }
       else this.save.people[m.p.id] = m.p;
       this.store(); this.roster(); UI.refresh();
     } else if (m.t === 'yours') { if (m.p.id === this.me.id && m.p.earned > this.me.earned) { this.mend(m.p); m.p.help = this.me.help; this.me = m.p; this.store(); UI.refresh(); } }
@@ -99,15 +123,15 @@ const App = {
     else if (m.t === 'loaded') { p.loaded = m.seed; this.maybeGo(); }
     else if (m.t === 'go') this.launch();
     else if (m.t === 'ev') { if (this.race_) { for (const ev of m.list) this.race_.hear(ev); if (host) this.net.tell({ t: 'ev', list: m.list }, p); } }
-    else if (m.t === 'pause') this.setPause(m.on ? { by: m.by, mine: false } : null, p);
-    else if (m.t === 'wait') { this.gap = m.names; if (m.names) { this.lostAt = this.lostAt || performance.now(); } else { this.lostAt = 0; UI.cover(null); this.recount(); } }
+    else if (m.t === 'pause') this.setPause(m.on ? { by: m.by, mine: false, left: !!m.left } : null, p);
+    else if (m.t === 'wait') { const who = (m.names || []).filter(n => n !== this.me.name); this.gap = m.names && (who.length ? who : [(this.net.peers[0] || {}).name || 'THE HOST']); /* the one they wait for looks for the host */ if (m.names) { this.lostAt = this.lostAt || performance.now(); } else { this.lostAt = 0; UI.cover(null); this.recount(); } }
     else if (m.t === 'results') { this.settle(m.r); }
     else if (m.t === 'home') { this.drop(); UI.go('title'); }
   },
 
   // ---- Starting a race. The host asks, everyone says ready, everyone loads, then it goes.
   race(cfg) {
-    if (!this.boss) return; if (!this.linked && this.net.state !== 'off') this.net.rest(); // alone: nobody drops in
+    if (!this.boss) return; if (!this.linked) { if (this.net.state !== 'off' && this.net.state !== 'near') this.net.rest(); const p = this.save.pals; if (this.net.can && (p.role || p.ok) && !p.mute) this.net.listen(this.me); } // alone: nobody drops in, but an invite may come
     const people = 1 + this.net.peers.length;
     this.asked = { laps: 3, skill: this.save.skill, rivals: FIELD - people, ...cfg, seed: Math.floor(Math.random() * 1e9) }; this.asked.rivals = clamp(this.asked.rivals, 0, FIELD - people); if (this.asked.teams) this.asked.rivals = FIELD - people;
     this.readies = new Set([this.me.id]);
@@ -124,7 +148,7 @@ const App = {
     this.net.tell({ t: 'race', cfg }); this.begin(cfg, 0);
   },
   begin(cfg, me, now) {
-    this.drop(true); this.asked = null; UI.go('race', { cfg, loading: true }); UI.cover(null); this.lostAt = 0; this.gap = null; this.paused = null;
+    this.drop(true); this.asked = null; Invite.stop(); Invite.hold(this.linked); UI.go('race', { cfg, loading: true }); UI.cover(null); this.lostAt = 0; this.gap = null; this.paused = null;
     // Let the loading screen appear before the heavy work.
     setTimeout(() => {
       const track = Tracks.build(cfg.track); track.dress(Eng); this.race_ = new Race(cfg, track, me, this.boss); this.view.open(this.race_); this.live = false; this.counted = 4; this.loadedAt = performance.now();
@@ -155,14 +179,14 @@ const App = {
   playOn() { const r = this.race_; if (!r) return; if (this.net.isHost) { for (const p of this.net.peers) if (!p.up) { p.away = true; this.release(p.pid); } } else { this.net.leave(); r.host = true; r.trucks.forEach(t => { if (!t.mine) r.own(t.k, true); }); } this.lostAt = 0; UI.cover(null); if (this.net.isHost) this.net.tell({ t: 'wait', names: null }); this.recount(); },
   quit() { const linked = this.linked; if (this.net.isHost && linked) return this.home(); if (linked && this.net.isHost) this.net.tell({ t: 'home' }); else if (linked) this.unlink(); this.drop(); UI.go('title'); },
   home() { this.asked = null; this.drop(); UI.go('title'); if (this.net.isHost && this.net.state !== 'off') this.net.host(this.me); if (this.linked && this.net.isHost) this.net.tell({ t: 'home' }); },
-  drop(quiet) { if (this.race_) { this.race_.track.free(Eng); this.race_ = null; } this.live = false; this.paused = null; this.lostAt = 0; this.gap = null; this.hold = 0; Snd.engines([], false); UI.cover(null); if (!quiet) Snd.music('menu'); },
+  drop(quiet) { Invite.hold(false); if (this.race_) { this.race_.track.free(Eng); this.race_ = null; } this.live = false; this.paused = null; this.lostAt = 0; this.gap = null; this.hold = 0; Snd.engines([], false); UI.cover(null); if (!quiet) Snd.music('menu'); },
 
   // ---- After the flag.
   finish() {
     const r = this.race_; if (this.settled === r.cfg.seed) return; this.settled = r.cfg.seed; if (!this.boss) return;
     const cfg = r.cfg, cup = cupOf(cfg.track), order = r.order.map(k => r.trucks[k]), teams = r.teams(), people = order.filter(t => t.human);
     const place = teams && teams.find(q => q.members.some(t => t.human)) ? teams.findIndex(q => q.members.some(t => t.human)) + 1 : Math.min(...people.map(t => order.indexOf(t) + 1));
-    const camp = { best: {}, tries: {} }; if (cfg.mode === 'campaign') { camp.tries[cfg.track] = (this.save.camp.tries[cfg.track] || 0) + 1; if (place <= 3) camp.best[cfg.track] = place; }
+    const camp = { best: {}, tries: {}, won: {} }; if (cfg.mode === 'campaign') { camp.tries[cfg.track] = (this.save.camp.tries[cfg.track] || 0) + 1; if (place <= 3) camp.best[cfg.track] = place; if (place === 1) camp.won[cfg.track] = STARS_FOR[cfg.skill] || 1; }
     const feats = {}; for (const t of people) feats[t.who.key] = { ...(cfg.mode !== 'battle' ? { coins: t.coins } : { wrecks: t.kills }), hits: t.hits || 0, ...(teams && teams[0].members.includes(t) ? { team: 1 } : {}) };
     const awards = {}; for (const t of people) { const i = order.indexOf(t), k = cup.prize * (cfg.mode === 'campaign' ? 1 : .7), tp = teams ? teams.findIndex(q => q.members.includes(t)) : -1; const prize = Math.round((teams ? [115, 80, 55][tp] : PRIZE[i]) * k), found = t.coins, bonus = t.kills * 6 + (t.stats.chip === 'greedy' ? Math.round((prize + found) * .25) : 0); awards[t.who.key] = { found, prize, bonus, xp: Math.round((teams ? [60, 48, 36][tp] : PRIZE_XP[i]) * (cfg.mode === 'campaign' ? cup.prize : cup.prize * .7)) }; }
     const res = { cfg: { mode: cfg.mode, track: cfg.track, laps: cfg.laps, skill: cfg.skill, teams: !!cfg.teams, rivals: cfg.rivals, fair: cfg.fair }, goal: r.goal, seed: cfg.seed, camp, place, awards, feats, order: order.map(t => ({ key: t.who.key, name: t.name, truck: t.kind, paint: t.own.paint, color: t.who.color, time: t.done, score: t.score, wrecks: t.kills, human: t.human })), teams: teams && teams.map(q => ({ name: TEAMS[q.team].name, color: TEAMS[q.team].color, points: q.points, members: q.members.map(t => t.name), keys: q.members.map(t => t.who.key) })) };
@@ -174,13 +198,15 @@ const App = {
     const total = a.found + a.prize + a.bonus; this.me.coins += total; this.me.earned += total; this.me.xp += a.xp;
     const did = (res.feats || {})[this.me.id] || {}, F = this.me.feats || (this.me.feats = {}); for (const k in did) F[k] = Math.max(F[k] || 0, did[k]);
     if (this.boss) for (const k in res.awards) if (this.save.people[k]) { const p = this.save.people[k], w = res.awards[k], s = w.found + w.prize + w.bonus; p.coins += s; p.earned += s; p.xp += w.xp; }
-    const after = this.level, un = []; if (after > before) { for (const t of PLAYER_TRUCKS) if (!TRUCKS[t].need && TRUCKS[t].level > before && TRUCKS[t].level <= after) un.push('truck:' + t); for (const g in GEAR) if (GEAR[g].level > before && GEAR[g].level <= after) un.push('gear:' + g); }
+    const after = this.level, un = []; if (after > before) { for (const t of PLAYER_TRUCKS) if (!TRUCKS[t].need && TRUCKS[t].level > before && TRUCKS[t].level <= after) un.push('truck:' + t); for (const g in GEAR) if (!GEAR[g].stars && GEAR[g].level > before && GEAR[g].level <= after) un.push('gear:' + g); }
     for (const t of [...ALL_TRACKS, ...ARENAS]) if (!opened.has(t) && this.isOpen(t)) un.push((ARENAS.includes(t) ? 'arena:' : 'track:') + t);
     for (const c in CHIPS) if (CHIPS[c].stars > stars0 && CHIPS[c].stars <= this.totalStars()) un.push('chip:' + c);
+    for (const g in GEAR) if (GEAR[g].stars > stars0 && GEAR[g].stars <= this.totalStars() && !(g in this.me.gear)) un.push('gear:' + g);
+    for (const p in PAINT_STARS) if (PAINT_STARS[p] > stars0 && PAINT_STARS[p] <= this.totalStars()) un.push('paint:' + p);
     un.unshift(...this.prizes().map(t => 'prize:' + t));
     const newCup = CUPS.find(c => this.cupDone(c.id) && !cups.includes(c.id)); this.changed();
     const me = q => q.key === this.me.id;
-    UI.go('results', { mode: res.cfg.mode, goal: res.goal || null, track: res.cfg.track, order: res.order.map(q => ({ ...q, me: me(q) })), teams: res.teams && res.teams.map(q => ({ ...q, me: q.keys.includes(this.me.id) })), coins: { found: a.found, prize: a.prize, bonus: a.bonus }, xp: a.xp, level: [before, after], unlocked: un, stars: res.cfg.mode === 'campaign' ? this.stars(res.cfg.track) : 0, won: res.place <= 3 ? 4 - res.place : 0, cup: newCup ? newCup.id : null, ending: newCup && newCup.id === 'melt', host: this.boss, cfg: res.cfg });
+    UI.go('results', { mode: res.cfg.mode, goal: res.goal || null, track: res.cfg.track, order: res.order.map(q => ({ ...q, me: me(q) })), teams: res.teams && res.teams.map(q => ({ ...q, me: q.keys.includes(this.me.id) })), coins: { found: a.found, prize: a.prize, bonus: a.bonus }, xp: a.xp, level: [before, after], unlocked: un, stars: res.cfg.mode === 'campaign' ? this.stars(res.cfg.track) : 0, won: res.cfg.mode === 'campaign' && res.place === 1 ? STARS_FOR[res.cfg.skill] || 1 : 0, cup: newCup ? newCup.id : null, ending: newCup && newCup.id === 'melt', host: this.boss, cfg: res.cfg });
     const prize = un.find(u => u.startsWith('prize:')); // the announcer has room for three things: the biggest first
     if (newCup) Snd.tell('cup', newCup.id); if (newCup && newCup.id === 'melt') Snd.tell('end'); if (prize) Snd.tell('prize', prize.slice(6)); if (after > before) Snd.tell('level'); else if (un.length && !prize) Snd.tell('unlock');
     this.live = false; Snd.engines([], false);
@@ -199,7 +225,7 @@ const App = {
     else if (this.covered) { this.covered = false; UI.cover(this.paused ? 'pause' : null, this.paused); if (this.toldWait) { this.toldWait = false; this.net.tell({ t: 'wait', names: null }); } this.recount(); }
     let go = !this.paused && !lost;
     if (go && this.hold > 0) { const a = Math.ceil(this.hold); this.hold -= dt * 1.4; const b = Math.ceil(this.hold); if (a !== b || a === 3 && !this.saidHold) { this.saidHold = true; UI.count(Math.max(0, b === a ? a : b)); Snd.play(b > 0 ? 'count' : 'go'); Snd.say(['go', 'one', 'two', 'three'][b === a ? a : b] || 'go', 2); } if (this.hold > 0) go = false; else this.saidHold = false; }
-    const input = UI.input;
+    const input = this.hands || (this.hands = {}); Object.assign(input, UI.input); input.steer = -UI.input.steer; // on the stick right is plus, in the race left is plus (headings grow to the left)
     if (go) {
       const left = Math.min(dt, .1), n = Math.max(1, Math.ceil(left / (1 / 60) - .2)); for (let i = 0; i < n; i++) { r.update(left / n, input); if (!i) this.spend(input); }
       if (r.time < 0) { const c = Math.ceil(-r.time); if (c < this.counted && c <= 3) { this.counted = c; UI.count(c); Snd.play('count'); Snd.say(['go', 'one', 'two', 'three'][c], 2); } } else if (this.counted > 0) { this.counted = 0; UI.count(0); Snd.play('go'); Snd.say('go', 2); }
@@ -249,7 +275,7 @@ const App = {
   endDemo() { if (this.demo) { this.demo.track.free(Eng); this.demo = null; } },
 
   // The garage: one truck on the lift. { truck, focus, x: where across the screen }
-  garage(o) { if (o && !this.stage) this.turn = -2.2; this.stage = o; if (o) this.endDemo(); },
+  garage(o) { if (o && !this.stage) this.turn = -2.2; this.stage = o; }, // the track behind the menus stays: building it again took seconds on the way BACK
   spin(dx) { this.turn += dx * .01; this.spun = 2; },
   showroom(dt) {
     const s = this.stage, own = this.me.trucks[s.truck] || newTruck([null, null]); this.clockG = (this.clockG || 0) + dt; this.spun = Math.max(0, (this.spun || 0) - dt); if (!this.spun) { const aim = { front: -.9, roof: -2.2, sides: -1.57, back: 2.4 }[s.focus]; if (aim !== undefined) this.turn = turnTo(this.turn, aim, ease(4, dt)); else this.turn += dt * .35; }

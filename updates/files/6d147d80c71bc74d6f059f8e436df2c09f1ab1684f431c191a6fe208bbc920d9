@@ -1,0 +1,63 @@
+// What each place sounds like: the air, its big things (tornado, train, stompers, lava, avalanche), the echo in its tunnels, and where on the screen a sound comes from.
+// audio.js brings this in; snd-ringside.js calls Snd.place(race) every frame of a race. Everything here is made in code: no recordings, and nothing runs that isn't near.
+Object.assign(Sound.prototype, {
+  place(r) {
+    if (!this.ctx || !this.sfx || !r.track) return; const x = this.ctx, t = x.currentTime, me = r.player || r.trucks[0], T = r.track; let P = this.P;
+    if (!P || P.r !== r) { if (P) this.leave(); P = this.P = { r, at: 0, foot: {}, seen: {}, near: {} }; this.ears(r); }
+    const going = !r.over && !(typeof App !== 'undefined' && App.paused); this.muffle(!r.over && !going);
+    if (t < P.at && going) return; P.at = t + .08; const now = Math.max(0, r.time), cup = T.cup, V = this.near0(me);
+    // the air: a quiet wind of its own for every cup, and more of it the faster you go or the higher you fly
+    const fast = clamp((me.speed || 0) / 34, 0, 1.3), on = going ? 1 : 0; this.air('wind', on * ({ dust: .05, frost: .085, melt: .03 }[cup] || .04), { dust: 420, frost: 780, melt: 210 }[cup] || 400, cup === 'frost' ? 2.2 : .7, .12);
+    this.air('rush', on * (.16 * fast * fast + (me.air ? .1 : 0)) * (me.out ? 0 : 1), 900 + 900 * fast, .5, .7);
+    // its big things
+    const near = {}, M = (k, v, x, y) => { if (v > (near[k] ? near[k].v : .04)) near[k] = { v, x, y }; };
+    if (going && T.movers) for (const m of T.movers) {
+      if (!/^(tornado|train|chaser|tide|stomper|hole|roller|boulder|geyser)$/.test(m.kind)) continue; const s = T.state(m, now); if (!s) continue;
+      if (m.kind === 'train') { if (s.cars) for (const c of s.cars) { const v = V(c[0], c[1], 70); M('train', v, c[0], c[1]); if (c[3] === 0 && v > .2 && t > (P.horn || 0)) { P.horn = t + 9; this.horn(v, c[0], c[1]); } } continue; }
+      if (m.kind === 'tide') { let v = 0, q = m.spots[0]; for (const p of m.spots) { const w = V(p[0], p[1], 45); if (w > v) { v = w; q = p; } } M('lava', v * (s.warn ? .6 : s.up), q[0], q[1]); if (s.warn && v > .35) P.near.tide = t; continue; }
+      const v = V(s.x, s.y, m.kind === 'tornado' ? 75 : 55);
+      if (m.kind === 'tornado') M('twister', v, s.x, s.y); else if (m.kind === 'chaser' && s.on || m.kind === 'roller' || m.kind === 'boulder' && s.on) M('rumble', v * .9, s.x, s.y);
+      else if (m.kind === 'stomper') { const up = s.up > .1; if (P.foot[m.id] && !up && v > .12) { this.where = { x: s.x, y: s.y, v }; this.play(m.look === 'robot' ? 'bigboom' : 'thud', v * (m.look === 'robot' ? .8 : .7)); this.play('clank', v * .5); } P.foot[m.id] = up; }
+      else if (m.kind === 'geyser') { const up = s.warn > 0; if (!P.foot[m.id] && up && v > .2) { this.where = { x: s.x, y: s.y, v }; this.play('wash', v * .5); } P.foot[m.id] = up; }
+      else if (m.kind === 'hole' && s.warn > 0 && !P.foot[m.id] && v > .1) { P.foot[m.id] = 1; for (const [d, k] of [[0, .9], [900, .7], [2100, 1]]) this.soon(d, () => { this.where = { x: m.x, y: m.y, v }; this.play('crack', v * k); }); }
+      if (v > .3) P.near[m.look === 'robot' ? 'robot' : m.kind === 'hole' ? s.warn > 0 ? 'hole' : '_' : m.kind === 'chaser' && !s.on ? '_' : m.kind] = t;
+    }
+    this.big('twister', near.twister, 330, .9, 5, .5, .55); this.big('train', near.train, 240, .8, 6.4, .8, .6); this.big('rumble', near.rumble, 190, .6, 3.1, .45, .8); this.big('lava', near.lava, 230, .7, 1.7, .5, .5);
+    const tun = going && T.under && T.line && !me.out ? T.under(me.x, me.y, 3) : null; P.tunnel = tun ? tun.style : null; this.echo(!!tun);
+  },
+  near0(me) { return (x, y, far) => clamp(1.08 - Math.hypot(x - me.x, y - me.y) / far, 0, 1); },
+  leave() { const P = this.P; if (!P) return; const t = this.ctx.currentTime; for (const k in this.airs || {}) { this.airs[k].g.gain.setTargetAtTime(0, t, .1); this.airs[k].s.stop(t + .8); if (this.airs[k].l) this.airs[k].l.stop(t + .8); } this.airs = {}; this.echo(false); },
+  // Moving air: noise through a filter that wanders.
+  air(name, v, hz, q, sway, x, y, beat) {
+    const A = this.airs || (this.airs = {}), c = this.ctx, t = c.currentTime; let a = A[name];
+    if (!a) {
+      if (v < .004) return; if (!this.breath) { const n = c.createBuffer(1, c.sampleRate * 5, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.breath = n; }
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : c.createGain(), l = c.createOscillator(), lg = c.createGain(), slow = beat || .13 + Math.random() * .1; s.buffer = this.breath; s.loop = true; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = q; g.gain.value = 0; l.frequency.value = slow; lg.gain.value = beat ? 0 : hz * .35;
+      s.connect(f); f.connect(g); l.connect(lg); lg.connect(f.frequency); if (beat) { const am = c.createGain(), ag = c.createGain(); am.gain.value = 1 - sway / 2; ag.gain.value = sway / 2; l.connect(ag); ag.connect(am.gain); g.connect(am); am.connect(p); } else g.connect(p); p.connect(this.hum); s.start(0, Math.random() * 4); l.start(); a = A[name] = { s, f, g, p, l };
+    }
+    if (v < .004) { if (!a.off) { a.off = t; a.g.gain.setTargetAtTime(0, t, .25); } else if (t - a.off > 2.5) { a.s.stop(); a.l.stop(); a.p.disconnect(); delete A[name]; } return; } a.off = 0;
+    a.g.gain.setTargetAtTime(v, t, .12); a.f.frequency.setTargetAtTime(hz, t, .15); if (x !== undefined && a.p.pan) a.p.pan.setTargetAtTime(this.side(x, y), t, .12);
+  },
+  // A big thing: a deep roar that throbs, with a higher edge so that small speakers give it too.
+  big(name, n, hz, q, beat, sway, loud) { const v = n ? n.v * n.v * loud : 0, a = n ? n.x : undefined, b = n ? n.y : undefined; this.air(name, v, hz, q, sway, a, b, beat); this.air(name + '2', v * .35, hz * 3.6, q * 1.6, sway, a, b, beat); },
+  // The train's horn: two blasts of a chord.
+  horn(v, x, y) {
+    const c = this.ctx, t = c.currentTime + .02, out = c.createGain(), f = c.createBiquadFilter(), p = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); f.type = 'lowpass'; f.frequency.value = 1700; if (p.pan) p.pan.value = this.side(x, y); out.connect(f); f.connect(p); p.connect(this.hits); out.gain.setValueAtTime(0, t);
+    for (const [a, len] of [[0, .45], [.6, 1.15]]) { out.gain.setValueAtTime(0, t + a); out.gain.linearRampToValueAtTime(v * .16, t + a + .05); out.gain.setValueAtTime(v * .16, t + a + len - .12); out.gain.linearRampToValueAtTime(0, t + a + len); }
+    for (const hz of [311, 370, 415, 494, 622]) for (const d of [-3, 3]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * .97, t); o.frequency.linearRampToValueAtTime(hz, t + .08); o.detune.value = d; o.connect(out); o.start(t); o.stop(t + 1.9); }
+  },
+  // Inside a tunnel everything rings. The echo only runs in there.
+  echo(on) {
+    const c = this.ctx, t = c.currentTime; let R = this.room; if (!R) {
+      if (!on) return; const r = c.sampleRate, n = Math.round(1.1 * r), b = c.createBuffer(2, n, r); for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); let a = 0, e = 0; for (let i = 0; i < n; i++) { a += ((Math.random() * 2 - 1) * Math.pow(10, -3 * i / n) - a) * .32; d[i] = a; e += a * a; } for (const [ms, g] of [[23, .5], [41, .4], [67, .3]]) d[Math.round((ms + k * 5) * r / 1000)] += g * Math.sqrt(e) * .35; e = 0; for (const q of d) e += q * q; e = 1 / Math.sqrt(e); for (let i = 0; i < n; i++) d[i] *= e; }
+      const v = c.createConvolver(), g = c.createGain(), i = c.createGain(); v.normalize = false; v.buffer = b; g.gain.value = 0; i.connect(v); v.connect(g); g.connect(this.sfx); R = this.room = { i, g, on: false, wired: false };
+    }
+    if (on === R.on) { if (!on && R.wired && t > R.till) { R.wired = false; this.hits.disconnect(R.i); this.hum.disconnect(R.i); } return; }
+    R.on = on; if (on && !R.wired) { R.wired = true; this.hits.connect(R.i); this.hum.connect(R.i); } R.g.gain.setTargetAtTime(on ? .5 : 0, t, on ? .1 : .3); R.till = t + 2.5;
+  },
+  // view.js asks how near a thing is just before it plays its sound: remember where that was. The track's own noises: the train has a real horn now, the tornado a real roar.
+  ears(r) {
+    const S = this; if (typeof View !== 'undefined' && !View.prototype.heard) { const near = View.prototype.near; View.prototype.heard = true; View.prototype.near = function (x, y) { const v = near.call(this, x, y); S.where = { x, y, v }; return v; }; }
+    const T = r.track; if (T.noise && !T.quietly) { const noise = T.noise; T.quietly = true; T.noise = function (n, ...a) { if (n === 'wind' || n === 'whistle') return; return noise.call(this, n, ...a); }; }
+  },
+});

@@ -1,0 +1,297 @@
+// The whole interface, over the 3D picture: UI.go() shows a screen, UI.hud() runs the race display, UI.input is what the
+// driver wants. Buttons, taps and redraws are in ui-kit, driving controls in ui-input, the race display in ui-hud, the garage in ui-garage.
+// Here: every other screen, each { html(data), open?(data, box), shut?(), back?: action name }, and UI itself at the end. See CONTRACTS.md.
+var UIX = window.UIX || {};
+
+(() => {
+  const X = UIX, S = X.screens = X.screens || {}, esc = X.esc;
+  const everyone = () => (App.link.players && App.link.players.length ? App.link.players : [{ ...App.me, me: true, host: true, here: true }]);
+  const hostName = () => esc((everyone().find(p => p.host) || {}).name || 'THE HOST'), me = () => esc(App.me.name || 'ME');
+  const tag = (name, cls = '') => `<div class="pill nametag ${cls}"><span class="t">${name}</span></div>`;
+  const wait = words => `<div class="pill waiting"><i class="dots3"><u></u><u></u><u></u></i><span class="t">${words}</span></div>`, waitHost = what => wait(`${hostName()} ${what}`);
+  const names = list => list.map(esc).join(list.length > 2 ? ', ' : ' & ');
+  const home = () => { App.garage(null); UI.go('title'); }; // just this tablet; App.home() would bring everyone back
+  const PLACES = CUPS.flatMap(c => [...c.tracks, c.arena]);
+  X.thumb = (track, cls = '') => { const i = PLACES.indexOf(track); return `<div class="thumb ${cls}"><i style="background-position:${(i % 5) * 25}% ${(i / 5 | 0) * 50}%"></i></div>`; };
+
+  // --- title
+  S.title = {
+    open(d) { if (d.news) X.toast(esc(d.news)); setTimeout(() => App.again(), 600); }, // back with the others, if they're near
+    html: () => {
+      const on = X.linked(), guest = X.guest(), n = everyone().length;
+      return `<div class="logo">${X.img('logo')}</div>
+      <div class="btn blue sq gearbtn" data-do="go" data-a="settings">${X.img('n-set')}</div>${typeof Learn !== 'undefined' ? `<div class="btn yellow sq howto" data-do="howTo"><b class="t">?</b></div>` : ''}
+      <div class="corner"><div data-do="go" data-a="name">${tag(me(), 'me')}</div>${X.lvl(levelOf(App.me.xp))}</div>
+      <div class="menu">${guest ? `<div class="wide">${waitHost('PICKS THE RACE')}</div>` : X.btn('go', 'CAMPAIGN', { color: 'green', icon: 'n-map', arg: 'map', cls: 'big first', main: true }) + X.btn('go', 'VS', { color: 'red', arg: 'vs', cls: 'big vsbtn' })}
+        ${X.btn('go', 'GARAGE', { color: 'yellow', icon: 'n-garage', arg: 'garage', cls: 'big' })}${X.inviteBtn('big') || X.btn('go', on ? n + ' PLAYERS' : 'TOGETHER', { color: on ? 'green' : 'blue', icon: 'n-link', arg: 'link', cls: 'big' })}</div>`;
+    },
+  };
+
+  // --- name. Our own big letters, so no keyboard slides over the game.
+  let typed = '';
+  const NICK = ['TURBO', 'MUDDY', 'CRASH', 'ROCKET', 'BOLTS', 'ZOOMER', 'DIESEL', 'WHEELIE', 'SPLAT', 'THUNDER'];
+  S.name = {
+    open(d) { typed = d && d.name !== undefined ? d.name : App.me.name || ''; }, back: 'menu',
+    html: d => `${App.me.name ? X.back('menu') : ''}<div class="sheet namesheet"><h1>${X.gold('YOUR NAME')}</h1>
+      <div class="typed"><span class="t">${esc(typed)}</span><i></i></div>
+      <div class="keys">${['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((r, i) => `<div>${i === 2 ? `<div class="btn blue key" data-do="nick">${X.img('c-lucky')}</div>` : ''}${[...r].map(c => `<div class="btn blue key" data-do="type" data-a="${c}"><span class="t">${c}</span></div>`).join('')}${i === 2 ? `<div class="btn red key" data-do="rub">${X.ARROW}</div>` : ''}</div>`).join('')}</div>
+      ${X.btn('named', '', { color: 'green', svg: X.TICK, cls: 'big' + (typed ? '' : ' off'), main: true })}</div>`,
+  };
+  Object.assign(X.act, {
+    type(c) { if (typed.length < 9) typed += c; else App.sfx('no'); X.redraw(); }, rub() { typed = typed.slice(0, -1); X.redraw(); }, nick() { const n = NICK.filter(x => x !== typed); typed = n[Math.floor(Math.random() * n.length)]; X.redraw(); },
+    named() { App.rename(typed); home(); },
+  });
+
+  // --- two, three or four tablets
+  const TROUBLE = {
+    permission: ['SAY YES!', 'Tap TRY AGAIN, then ALLOW.', 'n-link'],
+    bluetooth: ['TURN ON BLUETOOTH', 'Swipe down from the top.', 'n-link'],
+    location: ['TURN ON LOCATION', 'Swipe down from the top.', 'n-map'],
+    play: ['ASK A GROWN-UP', 'Google Play services needs an update.', 'n-set'],
+    refused: ['THEY SAID NO', 'Ask nicely!', 'c-bully'],
+    full: ['THAT GAME IS FULL', 'Four is the most.', 'n-truck'],
+    version: ['UPDATE THE GAME', 'Both tablets need the same version.', 'n-parts'],
+    other: ["THAT DIDN'T WORK", 'Hold the tablets close.', 'n-parts'],
+  };
+  let how = 'host';
+  // Me, and whoever it will be: their truck when it's known, else a dark one.
+  const duo = (pic, words, small, them, cls = '') => `<div class="duo ${cls}">${X.truckImg(App.me.truck, 'ours')}<div class="radar"><i></i><i></i><i></i>${X.img(pic)}</div><div class="them${them ? '' : ' who'}">${X.truckImg(them || (App.me.truck === 'king' ? 'trex' : 'king'))}${them ? '' : '<b class="t">?</b>'}</div></div><h2 class="t">${words}</h2>${small ? `<p>${small}</p>` : ''}`;
+  const known = t => (TRUCKS[t] ? t : ''), game = f => `<div class="btn green gamecard" data-do="${App.link.invite ? 'joinIn' : 'connect'}" data-a="${esc(f.id)}">${known(f.truck) ? X.truckImg(f.truck) : X.img('n-link')}<span class="t">${esc(f.name)}</span></div>`;
+  const seat = (p, kick) => `<div class="seat${p.me ? ' me' : ''}${p.here === false ? ' away' : ''}">${X.truckImg(p.truck || 'rusty')}${tag(esc(p.name), p.me ? 'me' : '')}${kick && !p.me ? `<div class="btn red kick" data-do="kick" data-a="${esc(p.id)}">${X.CROSS}</div>` : ''}</div>`;
+  // Who's near with this game, their tablet asleep or not: one card each, one tap invites. Shown once FIND is tapped, until everyone is in or the tick is tapped.
+  let seek = false, wereIn = 1; // how many we were when the search began
+  const finder = () => (App.link.near && App.link.near.on ? App.link.near : null), INVITED = { '': ['green', ''], asking: ['blue', '...'], got: ['blue', '...'], coming: ['blue', 'COMING!'], no: ['orange', 'NOT NOW'], none: ['orange', 'NO ANSWER'] };
+  const person = p => { const [c, w] = INVITED[p.state] || INVITED['']; return `<div class="btn ${c} gamecard person" data-do="invite" data-a="${esc(p.id)}">${X.img('n-truck')}<span class="t">${esc(p.name)}</span>${w === '...' ? '<i class="dots3"><u></u><u></u><u></u></i>' : w ? `<small class="t">${w}</small>` : `<b class="t plus1">+</b>`}</div>`; };
+  const looking = (list, others) => {
+    const in_ = list.filter(p => !p.me), cards = in_.map(p => `<div class="gamecard isin">${X.truckImg(p.truck || 'rusty')}<span class="t">${esc(p.name)}</span>${X.TICK}</div>`).concat(others.map(person)).slice(0, 6), slow = App.link.near.slow;
+    if (in_.length && !others.length) cards.push(`<div class="gamecard isin"><div class="radar"><i></i><i></i><i></i>${X.img('n-look')}</div>${slow ? '<small class="t">NOBODY YET</small>' : ''}</div>`);
+    return (cards.length ? `<div class="found n${cards.length}">${cards.join('')}</div>` : slow ? duo('n-look', 'NOBODY YET', 'Is the other tablet on?', '', 'low') + byHand : duo('n-look', 'LOOKING...', '')) + (in_.length ? `<div class="btn green sq more other" data-do="foundAll" data-main>${X.TICK}</div>` : '');
+  };
+  const byHand = `<div class="row">${X.btn('host', 'START', { color: 'green', icon: 'n-link', cls: 'big' })}${X.btn('look', 'JOIN', { color: 'blue', icon: 'n-look', cls: 'big' })}</div>`; // without invitations: one taps START, the other JOIN
+  S.link = { back: 'leaveLink', open() { how = 'again'; seek = false; App.again(true); }, html: () => {
+    const l = App.link, list = everyone(), on = list.length > 1, F = seek && finder(); let b = '';
+    const others = F ? F.people.filter(p => !list.some(q => !q.me && q.name === p.name)) : []; if (F && on && ((list.length > wereIn && !others.length) || list.length > 3)) { seek = false; setTimeout(() => F.stop()); }
+    if (!l.can) b = `<div class="big-pic">${X.img('n-link')}</div><h2 class="t">ONLY IN THE APP</h2>`;
+    else if (l.trouble || (F && seek && F.trouble)) { const w = l.trouble || F.trouble, [h, p, pic] = TROUBLE[w] || TROUBLE.other; b = `<div class="big-pic oops">${w === 'bluetooth' ? X.BT : X.img(pic)}</div><h2 class="t">${h}</h2><p>${p}</p><div class="row">${X.btn(l.trouble ? 'retry' : 'findThem', '', { color: 'green', svg: X.REPLAY, cls: 'big', main: true })}</div>`; }
+    else if (F && seek && F.finding) b = looking(list, others);
+    else if (on) {
+      const lost = l.state === 'lost', seats = list.map(p => seat(p, l.host)).join('') + (l.host && list.length < 4 ? `<div class="seat empty">${l.state === 'hosting' && !finder() ? '<i class="dots3"><u></u><u></u><u></u></i><small>TAP JOIN</small>' : `<div class="btn blue sq more" data-do="${finder() ? 'findThem' : 'host'}"><b class="t">+</b></div>`}</div>` : '');
+      b = `<div class="seats">${seats}</div>${lost ? `<h2 class="t">LOOKING FOR ${hostName()}...</h2><p>Hold the tablets close.</p>` : ''}<div class="row">${lost ? '' : !l.host ? waitHost('PICKS THE RACE') + X.btn('go', '', { color: 'yellow', icon: 'n-garage', arg: 'garage', cls: 'big' }) : X.btn('go', 'CAMPAIGN', { color: 'green', icon: 'n-map', arg: 'map', cls: 'big', main: true }) + X.btn('go', 'VS', { color: 'red', arg: 'vs', cls: 'big vsbtn' })}</div>`;
+    } else if (l.want) b = duo('n-link', `JOINING ${esc(l.want)}...`);
+    else if (l.pals) b = duo('n-look', names(l.pals), 'Open the game on both tablets.') + `<div class="btn blue sq more other" data-do="someoneNew"><b class="t">+</b></div>`; // by itself; the button is for someone new
+    else if (l.state === 'hosting' || l.state === 'linked') b = duo('n-link', `${me()}'S GAME`, 'Other tablet: tap JOIN');
+    else if (l.state === 'looking') b = l.found.length ? `<div class="found n${Math.min(4, l.found.length)}">${l.found.slice(0, 4).map(game).join('')}</div>` : duo('n-look', 'LOOKING...', 'Other tablet: tap START');
+    else if (l.state === 'asking') b = duo('n-link', 'ASKING...', '', known(((App.net && App.net.found.find(f => f.pid === App.net.hostPid)) || {}).truck));
+    else if (l.state === 'lost') b = duo('n-look', 'LOOKING...', 'Hold the tablets close.');
+    else if (l.invite) b = `<div class="found">${game(l.invite)}</div><div class="btn blue sq more other" data-do="someoneNew"><b class="t">+</b></div>`;
+    else if (finder()) b = `<div class="row picks one"><div class="btn green huge" data-do="findThem" data-main>${X.img('n-look')}<span class="t">FIND PLAYERS</span></div></div>`;
+    else b = `<div class="row picks"><div class="btn green huge" data-do="host">${X.img('n-link')}<span class="t">START</span></div><div class="btn blue huge" data-do="look">${X.img('n-look')}<span class="t">JOIN</span></div></div>`;
+    return `${X.back('leaveLink')}${on || l.state === 'lost' ? `<div class="tools">${X.btn('unlink', '', { color: 'red', svg: X.CROSS, cls: 'sq' })}</div>` : ''}<div class="sheet linksheet"><h1>${X.gold('PLAY TOGETHER')}</h1>${b}</div>`;
+  } };
+  const byHandNow = () => { if (seek) { seek = false; App.link.near.stop(); } };
+  Object.assign(X.act, {
+    someoneNew() { if (finder()) return X.act.findThem(); if (App.net) App.net.rest(); X.redraw(); },
+    findThem() { wereIn = everyone().length; seek = App.find() !== false; X.redraw(); }, invite(id) { App.invite(id); UI.refresh(); }, foundAll() { seek = false; App.link.near.stop(); X.redraw(); },
+    host() { how = 'host'; byHandNow(); App.host(); X.redraw(); }, look() { how = 'look'; byHandNow(); App.look(); X.redraw(); }, retry() { how === 'again' ? App.again(true) : how === 'host' ? App.host() : App.look(); X.redraw(); },
+    connect(id) { App.connect(id); X.redraw(); }, answer(a) { const [id, y] = a.split('|'); App.answer(id, y === 'yes'); UI.refresh(); }, unlink() { X.tally = {}; App.unlink(); X.redraw(); }, kick(id) { App.kick(id); X.redraw(); },
+    leaveLink() { if (!X.linked()) App.unlink(); home(); }, menu: home,
+    joinIn(id) { X.queue = []; if (!App.joinIn(id)) return; UI.go('link'); how = 'look'; },
+  });
+  // Someone else opened TOGETHER while I'm on my own: a green button in the menus, the results and a pause; while racing only a small sign.
+  X.inviteBtn = cls => { const v = App.link.invite; return v ? X.btn('joinIn', `JOIN ${esc(v.name)}`, { color: 'green', icon: known(v.truck) ? 'v-' + v.truck : 'n-link', arg: v.id, cls: 'invite ' + cls + (known(v.truck) ? ' ride1' : '') + (v.name.length > 5 ? ' long' : '') }) : ''; };
+  // Somebody wants in: asked over whatever menu is showing.
+  X.askHTML = () => { const a = App.link.asks && App.link.asks[0]; return a ? `<div class="sheet"><div class="big-pic">${X.img('n-link')}</div><h2 class="t">${esc(a.name)} WANTS TO PLAY!</h2><div class="row">${X.btn('answer', '', { color: 'green', svg: X.TICK, arg: a.id + '|yes', cls: 'big', main: true })}${X.btn('answer', '', { color: 'red', svg: X.CROSS, arg: a.id + '|no', cls: 'big' })}</div></div>` : ''; };
+
+  // --- the cup map. STOPS: where the painted discs are, in percent of the picture.
+  const STOPS = { ranch: [5.23, 60.08], cactus: [13.49, 51.21], washboard: [19.55, 37.60], boulder: [28.63, 33.47], snowball: [36.70, 44.46], penguin: [43.38, 57.06], lake: [52.59, 63.51], avalanche: [62.17, 57.06], lavaloop: [68.98, 45.46], geyser: [77.18, 34.07], stomper: [85.88, 37.80], kaboom: [93.76, 51.21] };
+  let at = null; const SKILL = X.LEVELS;
+  const skill = () => (App.save && App.save.skill) || X.prefs.skill, room = () => 6 - everyone().length;
+  // One button that steps through a few choices.
+  const together = () => everyone().length > 1;
+  const cycle = (act, pic, label, color = 'blue', n = 1) => `<div class="btn cyc ${color} many${n}" data-do="${act}"><div class="pics">${X.img(pic).repeat(n)}</div><span class="t">${label}</span></div>`;
+  // Only RACE is green down there. One, two or three bulls; one helmet or two.
+  const skillBtn = () => cycle('skillNext', 'c-bully', skill().toUpperCase(), 'blue', 1 + SKILL.findIndex(s => s[0] === skill())), teamBtn = on => cycle('teams', 'n-helmet', on ? 'TEAMS' : 'SOLO', 'blue', on ? 2 : 1);
+  // On the map the levels stand side by side, each with the stars it is worth: gold when I have them, dark when they are still to win.
+  const levels = have => `<div class="levels">${SKILL.map(([k, name], i) => `<div class="btn blue${k === skill() ? ' on' : ''}" data-do="skill" data-a="${k}"><div class="worth">${[0, 1, 2].slice(0, i + 1).map(j => X.img('star', j < have ? 'on' : 'no')).join('')}</div><span class="t">${name}</span></div>`).join('')}</div>`;
+  S.map = {
+    back: 'menu', open(d) { at = d.track || App.next() || 'kaboom'; },
+    html: () => {
+      const nx = App.next(), guest = X.guest(), open = App.isOpen(at), arena = ARENAS.includes(at), stars = arena ? 0 : App.stars(at), T = X.prefs.teams;
+      return `<div class="world">${ALL_TRACKS.map(t => { const o = App.isOpen(t), n = App.stars(t); return `<div class="stop${o ? '' : ' shut'}${t === nx ? ' next' : ''}${t === at ? ' at' : ''}${STOPS[t][0] > 80 ? ' east' : ''}" style="left:${STOPS[t][0]}%;top:${STOPS[t][1]}%" data-do="stop" data-a="${t}">${o ? `<span class="t">${ALL_TRACKS.indexOf(t) + 1}</span>` : X.img('lock')}${n || (o && App.passed(t)) ? X.starRow(n) : ''}${t === nx ? `<div class="here n${everyone().length}">${everyone().slice(0, 4).map(p => X.truckImg(p.truck)).join('')}</div>` : ''}</div>`; }).join('')}</div>
+        ${X.back('menu')}<div class="pill stars">${X.img('star')}<span class="t">${App.totalStars()}</span></div>
+        <div class="cups">${CUPS.map(c => { const o = App.isOpen(c.arena); return `<div class="btn sq cup ${o ? 'purple' : 'grey'}${at === c.arena ? ' on' : ''}" data-do="stop" data-a="${c.arena}">${X.img(X.goal(c.arena).icon)}${o ? '' : X.img('lock', 'lk')}</div>`; }).join('')}</div>
+        <div class="dock mapdock${together() && !guest && !arena ? ' tight' : ''}">${X.thumb(at)}<div class="what"><h2 class="t">${X.place(at)}</h2>${arena ? X.goalLine(at) : guest ? X.starRow(stars) : ''}</div>
+          ${guest ? waitHost('PICKS') : `${arena ? skillBtn() : levels(stars)}${arena || !together() ? '' : teamBtn(T)}${X.btn('raceMap', open ? (arena ? 'BATTLE' : 'RACE') : 'LOCKED', { color: open ? 'green' : 'grey', cls: 'huge go' + (open ? '' : ' off'), main: true })}`}</div>`;
+    },
+  };
+  const setSkill = v => { X.pref('skill', v); if (App.setSkill) App.setSkill(v); X.redraw(); };
+  Object.assign(X.act, {
+    stop(t, b) { at = t; if (!App.isOpen(t)) { App.sfx('no'); X.shake(b); } X.redraw(); }, skill: setSkill, skillNext() { const l = SKILL.map(s => s[0]); setSkill(l[(l.indexOf(skill()) + 1) % 3]); },
+    teams() { X.pref('teams', !X.prefs.teams); X.redraw(); },
+    raceMap() { const arena = ARENAS.includes(at); App.race({ mode: arena ? 'battle' : 'campaign', track: at, laps: 3, rivals: room(), skill: skill(), fair: false, teams: !arena && together() && !!X.prefs.teams }); },
+  });
+
+  // --- vs race and battle
+  S.vs = { back: 'menu', html: () => {
+    const P = X.prefs, battle = P.mode === 'battle', score = Object.entries(X.tally || {}), list = battle ? ARENAS : ALL_TRACKS, sel = battle ? P.arena : P.track, can = !battle || App.isOpen(sel), none = battle && !list.some(t => App.isOpen(t)), teams = !battle && P.teams, n = teams ? room() : Math.min(P.rivals, room());
+    return `${X.back('menu')}<div class="modes${score.length > 2 ? ' slim' : ''}">${[['vs', 'n-flags', 'RACE'], ['battle', 'n-battle', 'BATTLE']].map(([m, p, n]) => `<div class="btn ${P.mode === m ? 'yellow on' : 'blue'} big" data-do="mode" data-a="${m}">${X.img(p)}<span class="t">${n}</span></div>`).join('')}</div>
+      ${score.length > 1 ? `<div class="pill tally${score.length > 2 ? ' many' : ''}">${score.map(([w, n]) => `<span class="t">${esc(score.length > 2 ? w.slice(0, 9) : w)} ${n}</span>`).join('<span class="t">-</span>')}</div>` : ''}
+      <div class="tracks ${battle ? 'three' : ''}">${list.map(t => { const o = !battle || App.isOpen(t); return `<div class="card track${t === sel && o ? ' on' : ''}${o ? '' : ' locked'}" data-do="pickTrack" data-a="${t}">${X.thumb(t)}<span class="t">${X.place(t)}</span>${battle ? X.goalLine(t) : ''}${o ? '' : `<div class="needs">${X.img('t-' + cupOf(t).id)}${X.img('lock')}</div>`}</div>`; }).join('')}</div>
+      <div class="dock vsdock">${none ? X.btn('go', 'CAMPAIGN', { color: 'green', icon: 'n-map', arg: 'map', cls: 'huge go', main: true }) + '</div>' : `${battle ? '' : teamBtn(P.teams)}${cycle('rivals', 'n-robot', n, teams ? 'blue off' : 'blue')}${skillBtn()}${together() ? cycle('fair', P.fair ? 'n-truck' : 'n-parts', P.fair ? 'FAIR' : 'OURS', 'blue', P.fair ? 2 : 1) : ''}
+        ${X.guest() ? waitHost('PICKS') : X.btn('raceVs', battle ? 'BATTLE' : 'RACE', { color: 'green', cls: 'huge go' + (can ? '' : ' off'), main: true })}</div>`}`;
+  } };
+  Object.assign(X.act, {
+    mode(m) { X.pref('mode', m); X.redraw(); }, rivals() { const n = Math.min(X.prefs.rivals, room()); X.pref('rivals', n >= room() ? 0 : n + 1); X.redraw(); }, fair() { X.pref('fair', !X.prefs.fair); X.redraw(); },
+    pickTrack(t, b) { if (X.prefs.mode === 'battle' && !App.isOpen(t)) { App.sfx('no'); X.shake(b); X.toast(`WIN THE ${cupOf(t).name}`); return; } X.pref(X.prefs.mode === 'battle' ? 'arena' : 'track', t); X.redraw(); },
+    raceVs() { const P = X.prefs, b = P.mode === 'battle', n = Math.min(P.rivals, room()), teams = !b && !!P.teams; if (!teams && everyone().length + n < 2) { X.toast('ADD A RIVAL!'); return; } App.race({ mode: P.mode, track: b ? P.arena : P.track, laps: 3, rivals: n, skill: skill(), fair: together() && P.fair, teams }); }, // alone, my own upgrades always count
+  });
+
+  // --- ready? data: { cfg, by }
+  S.ready = { back: 'none', html: d => {
+    const c = d.cfg, list = everyone(), mine = list.find(p => p.me) || {};
+    return `${X.guest() ? '' : X.back('home')}${X.thumb(c.track, 'backdrop')}<div class="readyup"><div class="where"><div>${X.gold(X.place(c.track))}${c.mode === 'battle' ? X.goalLine(c.track) : (c.teams ? '<p>Teams of two</p>' : '')}</div></div>
+      <div class="versus n${list.length}">${list.map(p => `<div class="racer ${p.ready ? 'ok' : ''}">${X.truckImg(p.truck)}${tag(esc(p.name), p.me ? 'me' : '')}<div class="tick">${p.ready ? X.TICK : ''}</div></div>`).join('')}</div>
+      ${mine.ready ? `<div class="bigwait">${wait(list.every(p => p.ready) ? 'HERE WE GO!' : 'WAITING FOR ' + names(list.filter(p => !p.ready).map(p => p.name)))}</div>` : X.btn('ready', 'READY!', { color: 'green', cls: 'huge', main: true })}</div>`;
+  } };
+  X.act.ready = () => App.ready();
+
+  // --- building the track, before the flag
+  const TIPS = ['Skid, then let go: BOOST!', 'Got a crate? TAP it!', 'Land on trucks to squash them!', 'Blue cells give you energy.', 'Special glows? TAP it!'];
+  S.loading = { back: 'none', open(d) { const t = pick(d.cfg && d.cfg.mode === 'campaign' ? [...TIPS, 'Win on HARD for 3 stars!'] : TIPS); S.loading.tip = t; }, html: d => `${X.thumb(d.cfg.track, 'backdrop')}<div class="loading">${X.gold(X.place(d.cfg.track))}<i class="dots3"><u></u><u></u><u></u></i>${ARENAS.includes(d.cfg.track) ? X.goalLine(d.cfg.track) : `<p>${S.loading.tip}</p>`}</div>` };
+
+  // --- results
+  let stopCount = null;
+  const time = s => { s = Math.round(s * 10) / 10; const m = Math.floor(s / 60); return `${m}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
+  const thing = u => { const [k, id] = u.split(':'); return { truck: () => [X.truckImg(id), TRUCKS[id].name], prize: () => [X.truckImg(id), TRUCKS[id].name], gear: () => [X.img(id), GEAR[id].name], track: () => [X.thumb(id), TRACK_NAMES[id]], arena: () => [X.thumb(id), X.place(id)], chip: () => [X.img('c-' + id), CHIPS[id].name], paint: () => [`<i class="blob ${id}"></i>`, id.toUpperCase() + ' PAINT'] }[k](); };
+  const byStars = u => { const [k, id] = u.split(':'); return k === 'chip' || (k === 'gear' && !!GEAR[id].stars); }; // opened by stars: shown beside the stars. What a level opens has its own page
+  X.news = (list, n) => // new things, each a picture and its name
+    list && list.length ? `<div class="news">${list.slice(0, n).map(u => { const [p, a] = thing(u); return `<div class="new">${p}<span class="t">${a}</span></div>`; }).join('')}${list.length > n ? `<div class="new more"><span class="t">+${list.length - n}</span></div>` : ''}</div>` : '';
+  S.results = {
+    back: 'none', shut() { stopCount && stopCount(); stopCount = null; },
+    html: d => {
+      const i = d.order.findIndex(o => o.me), battle = d.mode === 'battle', c = d.coins, sum = c.found + c.prize + c.bonus, lv = d.level[1], a = LEVEL_XP[lv - 1], b = LEVEL_XP[lv], xp = App.me.xp, T = d.teams, at = T ? T.findIndex(t => t.me) : i, more = X.queue.length;
+      const place = `${at + 1}${X.ORD[at + 1]} PLACE`, head = at === 0 ? (battle ? 'CHAMPION!' : T ? 'YOUR TEAM WON!' : 'YOU WON!') : at > 0 && at < 3 ? place + '!' : place;
+      const step = (k, me, trucks, name, small) => `<div class="step${trucks.length > 1 ? ' duo' : ''} p${k + 1}${me ? ' me' : ''}">${X.img(['m-gold', 'm-silver', 'm-bronze'][k], 'medal')}<div class="rides r${trucks.length}">${trucks.map(t => X.truckImg(t, 'ride')).join('')}</div><div class="block"><b class="t">${k + 1}</b><span class="t">${name}</span><small>${small}</small></div></div>`;
+      const goal = battle && (d.goal === undefined ? X.goal(d.track || d.cfg.track) : X.GOALS[d.goal] || {}), points = o => (goal.name ? `<span class="pts">${X.img(goal.icon)}<b>${o.score === undefined ? o.wrecks : o.score}</b></span>` : `${o.wrecks} wreck${o.wrecks === 1 ? '' : 's'}`);
+      const rest = T ? d.order : d.order.slice(3), from = T ? 1 : 4, camp = d.mode === 'campaign', won3 = camp && d.won ? Math.max(d.won, d.stars || 0) : 0, next = camp && !d.won && !d.cup && (d.unlocked || []).find(u => /^track/.test(u)), mine = X.truckImg(d.order[i] ? d.order[i].truck : App.me.truck); // the stars this track has now; not won: the track that opened all the same, or my truck, and what a win would bring
+      return `${at < 3 ? X.confetti([110, 50, 32][at]) + X.cannons([44, 22, 12][at]) : X.cannons(8)}<div class="finish">${X.gold(head)}</div>
+        <div class="podium">${[1, 0, 2].filter(k => (T || d.order)[k]).map(k => { if (T) { const t = T[k]; return step(k, t.me, t.members.map(n => (d.order.find(o => o.name === n) || {}).truck || 'rusty'), t.name, t.points + ' points'); } const o = d.order[k]; return step(k, o.me, [o.truck], short(o.name), battle ? points(o) : o.me && o.time ? time(o.time) : ''); }).join('')}</div>
+        <div class="rest">${rest.map((o, k) => `<div class="${o.me ? 'me' : ''}"><b class="t">${k + from}</b>${X.truckImg(o.truck)}</div>`).join('')}</div>
+        <div class="earned"><div class="haul${camp && !won3 ? ' less' : ''}">${won3 ? `<div class="won3" data-step>${X.starSteps(won3)}</div>` : `${next ? `<div class="opened">${X.thumb(next.split(':')[1])}<span class="t">${X.place(next.split(':')[1])}</span><b class="t">OPEN!</b></div>` : `<div class="myride${camp ? ' less' : ''}">${mine}</div>`}${camp ? `<div class="towin">${d.stars ? '' : '<span class="t">WIN TO GET STARS!</span>'}${X.starSteps(d.stars || 0)}</div>` : ''}`}
+          <div class="line got" data-step>${X.img('coin')}<b class="t" data-n="${sum}" data-plus="+">+0</b></div></div>
+          <div class="xp">${X.lvl(lv)}<div class="bar"><i data-xp="${b ? clamp((xp - a) / (b - a), 0, 1).toFixed(3) : 1}" style="transform:scaleX(${d.level[0] === lv && b ? clamp((xp - d.xp - a) / (b - a), 0, 1).toFixed(3) : 0})"></i></div></div>
+          ${X.news((d.unlocked || []).filter(byStars), 2)}</div>
+        <div class="foot">${X.btn('leave', '', { color: 'yellow', icon: 'n-garage', arg: 'garage', cls: 'sq2' })}<div class="asked">${X.inviteBtn('big')}</div>${X.guest() ? (more ? X.btn('onward', '', { color: 'green', svg: X.ON, cls: 'big wide2', main: true }) : waitHost('IS CHOOSING')) : `${d.cfg && !d.cup && !App.link.invite ? X.btn('again', '', { color: 'blue', svg: X.REPLAY, cls: 'big' }) : ''}${X.btn('onward', '', { color: 'green', svg: X.ON, cls: 'big wide2', main: true })}`}</div>`;
+    },
+    open(d, box) {
+      const steps = [...box.querySelectorAll('[data-n]')].map(e => [e, +e.dataset.n, +(e.dataset.from || 0)]), stars = box.querySelector('.won3');
+      setTimeout(() => {
+        if (!box.isConnected) return; if (stars) { stars.classList.add('in'); [...stars.querySelectorAll('.on')].forEach((s, i) => setTimeout(() => { s.classList.add('land'); App.sfx('star'); }, i * 320)); }
+        setTimeout(() => { if (box.isConnected) stopCount = X.countUp(steps, () => App.sfx('coin'), () => { const x = box.querySelector('[data-xp]'); if (x) x.style.transform = `scaleX(${x.dataset.xp})`; }); }, stars ? 200 + stars.querySelectorAll('.on').length * 320 : 0);
+      }, 700);
+    },
+  };
+  const short = n => { const w = n.split(' '); return esc(n.length > 11 && w.length > 1 ? w.slice(0, -1).join(' ') : n); };
+  // What comes after the results: a cup, the ending, a new level, then back to choosing.
+  X.queue = [];
+  X.plan = d => {
+    X.queue = []; const un = d.unlocked || [], of = r => un.filter(u => r.test(u));
+    if (d.cup) X.queue.push(['cup', { cup: d.cup, unlocked: of(/^(track|arena)/) }]); if (d.ending) X.queue.push(['end', {}]); if (d.level[1] > d.level[0]) X.queue.push(['levelup', { level: d.level[1], unlocked: of(/^(truck|gear)/).filter(u => !byStars(u)) }]);
+    for (const u of of(/^paint/)) X.queue.push(['prize', { paint: u.split(':')[1] }]);
+    for (const u of of(/^prize/)) X.queue.unshift(['prize', { truck: u.split(':')[1] }]);
+    X.after = X.guest() ? 'title' : d.mode === 'campaign' ? 'map' : 'vs';
+    if (d.mode !== 'campaign' && d.order.filter(o => o.human).length > 1) { X.tally = X.tally || {}; const hs = d.order.filter(o => o.human); for (const h of hs) X.tally[h.name] = X.tally[h.name] || 0; const best = d.teams ? hs.filter(h => d.teams[0].members.includes(h.name)) : [hs[0]]; for (const h of best) X.tally[h.name]++; }
+  };
+  const drop = () => { if (App.race_ && App.drop) App.drop(); };
+  Object.assign(X.act, { again() { X.queue = []; App.race({ ...X.data.cfg }); }, onward() { const n = X.queue.shift(); if (n) UI.go(...n); else { drop(); UI.go(X.after || 'title'); } }, leave(s) { X.queue = []; drop(); UI.go(s); }, playOn() { App.playOn(); } });
+
+  // New in the shop: its picture and its price; a tap goes there.
+  const loot = list => (list && list.length ? `<div class="loot">${list.slice(0, 5).map((u, i) => { const [k, id] = u.split(':'); return `<div class="card ${k}" data-do="shop" data-a="${u}" style="animation-delay:${(.5 + i * .15).toFixed(2)}s">${k === 'truck' ? X.truckImg(id) : X.img(id)}<span class="tag">${X.price((k === 'truck' ? TRUCKS : GEAR)[id].price)}</span></div>`; }).join('')}</div>` : '');
+  X.act.shop = u => { const [k, id] = u.split(':'); X.queue = []; drop(); UI.go('garage', k === 'truck' ? { truck: id, tab: 'trucks' } : { tab: 'gear' }); if (k === 'gear') { X.G.kind = GEAR[id].kind; X.act.gear(id); } };
+  const on = () => X.btn('onward', '', { color: 'green', svg: X.ON, cls: 'big', main: true });
+  // --- level up. data: { level, unlocked }
+  S.levelup = { back: 'none', html: d => `${X.confetti()}<div class="bigday"><div class="burst"></div><div class="badge">${X.lvl(d.level)}</div>${X.gold('LEVEL UP!', 'huge')}${loot(d.unlocked)}<div class="row">${X.btn('leave', '', { color: 'yellow', icon: 'n-garage', arg: 'garage', cls: 'big' })}${on()}</div></div>` };
+  // --- a prize won. data: { truck } or { paint }
+  S.prize = { back: 'none', html: d => { if (d.paint) return `${X.confetti(90)}<div class="bigday won"><div class="burst"></div><h2 class="t youwon">YOU WON</h2><div class="newtruck in-${d.paint}">${X.truckImg(App.me.truck)}</div>${X.gold(d.paint.toUpperCase() + ' PAINT!', 'huge')}<div class="can">${X.img('star')}<b class="t">${App.totalStars()}</b></div><div class="row">${X.btn('paintIt', '', { color: 'yellow', icon: 'n-paint', cls: 'big' })}${on()}</div></div>`; const T = TRUCKS[d.truck], s = SPECIALS[T.special]; return `${X.confetti(90)}<div class="bigday won"><div class="burst"></div><h2 class="t youwon">YOU WON${/^THE /.test(T.name) ? '' : ' THE'}</h2><div class="newtruck">${X.truckImg(d.truck)}</div>${X.gold(T.name + '!', 'huge')}<div class="can">${X.img('s-' + T.special)}<b class="t">${s.name}</b></div><div class="row">${X.btn('takeIt', '', { color: 'yellow', icon: 'n-garage', arg: d.truck, cls: 'big' })}${on()}</div></div>`; } };
+  X.act.paintIt = () => { X.queue = []; drop(); UI.go('garage', { tab: 'paint' }); };
+  X.act.takeIt = t => { App.use(t); X.act.leave('garage'); };
+  // --- a cup won. data: { cup, unlocked }
+  S.cup = { back: 'none', html: d => { const c = CUPS.find(x => x.id === d.cup); return `${X.confetti(60)}<div class="bigday"><div class="burst"></div><div class="trophy">${X.img('t-' + c.id)}</div>${X.gold(c.name, 'huge')}${X.news(d.unlocked, 3)}<div class="row">${on()}</div></div>`; } };
+  // --- the end
+  S.end = { back: 'none', html: () => { const n = everyone().length; return `${X.confetti(80)}<div class="bigday theend"><div class="burst"></div><div class="row trophies">${CUPS.map(c => X.img('t-' + c.id)).join('')}</div><div class="row champs n${n}">${everyone().slice(0, 4).map(p => X.truckImg(p.truck)).join('')}</div>${X.gold('RUMBLE CHAMPION' + (n > 1 ? 'S' : '') + '!', 'huge')}<h2 class="t">${names(everyone().map(p => p.name))}</h2><div class="row">${on()}</div></div>`; } };
+
+  // --- settings
+  const vol = [[0, 'OFF'], [.35, 'LOW'], [.8, 'LOUD']], nearest = v => vol.reduce((a, b) => (Math.abs(b[0] - v) < Math.abs(a[0] - v) ? b : a))[0];
+  S.settings = { back: 'menu', html: () => {
+    const h = App.me.help, r = (pic, name, seg) => `<div class="setrow">${X.img(pic)}<span class="t lab">${name}</span>${seg}</div>`;
+    return `${X.back('menu')}<h1 class="head">${X.gold('SETTINGS')}</h1><div class="tools"><div class="btn blue whoami" data-do="go" data-a="name"><span class="t">${me()}</span></div></div>
+      <div class="sets">${r('n-wheel', 'DRIVING HELP', X.seg('help', [[2, 'LOTS'], [1, 'SOME'], [0, 'OFF']], h.steer))}
+      ${r('n-camera', 'CAMERA', X.seg('set', [['camera:chase', 'CHASE'], ['camera:sky', 'SKY']], 'camera:' + h.camera))}
+      ${r('n-music', 'MUSIC', X.seg('volume', vol.map(([v, n]) => ['music:' + v, n]), 'music:' + nearest(App.sound.music)))}
+      ${r('n-sound', 'SOUND', X.seg('volume', vol.map(([v, n]) => ['effects:' + v, n]), 'effects:' + nearest(App.sound.effects)))}</div>`;
+  } };
+  Object.assign(X.act, {
+    help(n) { App.set('steer', +n); App.set('catchup', +n > 0); App.set('autouse', +n > 1); App.set('autogas', +n > 1); X.redraw(); }, // LOTS drives, steers along and fires for you; SOME steers along a little; OFF is all you
+    set(a) { const [k, v] = a.split(':'); App.set(k, v === 'true' ? true : v === 'false' ? false : isNaN(v) ? v : +v); X.redraw(); },
+    volume(a) { const [k, v] = a.split(':'); if (App.volume) App.volume(k, +v); else App.sound[k] = +v; App.sfx('tap'); X.redraw(); },
+  });
+
+  S.garage = { cls: 'see', back: 'garageOut', open: d => X.garageOpen(d), shut() { App.garage(null); }, html: () => X.garageHTML() };
+  S.title.cls = 'see';
+  S.race = { cls: 'see', html: () => '' };
+
+  // --- over a race
+  X.coverHTML = (kind, d = {}) => {
+    const l = d.names && d.names.length ? d.names : d.name ? [d.name] : [hostName()], n = names(l), look = pic => `<div class="radar"><i></i><i></i><i></i>${X.img(pic)}</div>`;
+    if (kind === 'ask') return X.askHTML();
+    if (kind === 'pause') return `<div class="sheet"><h1>${X.gold('PAUSED')}</h1>${d.left ? `<h2 class="t">${esc(d.by)} LEFT</h2>` : d.mine === false && d.by ? `<p>by ${esc(d.by)}</p>` : ''}<div class="stack">${X.btn('resume', '', { color: 'green', svg: X.ON, cls: 'big', main: true })}${X.btn('quit', '', { color: 'red', svg: X.CROSS, cls: 'big' })}</div>${X.inviteBtn('big')}</div>`;
+    if (kind === 'lost') return `<div class="sheet">${look('n-look')}<h2 class="t">LOOKING FOR ${n}...</h2><p>Hold the tablets close.</p>${(d.secs || 0) >= 4 ? X.btn('playOn', '', { color: 'yellow', cls: 'big', icon: 'n-robot', svg: X.ON }) : '<div class="later"></div>'}</div>`;
+    return `<div class="sheet">${look('n-link')}<h2 class="t">WAITING FOR ${n}</h2></div>`;
+  };
+  Object.assign(X.act, { howTo() { Learn.open(null, 'title'); }, pause() { App.pause(); }, resume() { App.resume(); }, quit() { App.quit(); }, home() { App.home(); }, go(s) { UI.go(s); }, back() { UI.back(); } });
+})();
+
+const UI = (() => {
+  const X = UIX; let name = '', scr = null, box = null, cover = null, coverKind = null;
+  X.redraw = () => { if (scr && box) X.draw(box, scr.html(X.data)); };
+  // The small sign of somebody calling, in the corner of every screen that has no place of its own for it.
+  let sign = null, was = null; const OWN = ['title', 'results', 'link', 'name', 'ready', 'learn'];
+  const signs = () => { const v = App.link.invite, here = v && !OWN.includes(name) && scr !== X.screens.loading ? v : null; sign.hidden = !here; if (here) { sign.className = 'sign on-' + name; X.draw(sign, name === 'race' ? `<div class="pill">${X.img(TRUCKS[v.truck] ? 'v-' + v.truck : 'n-link')}<span class="t">${X.esc(v.name)}</span></div>` : X.inviteBtn('')); } const k = v && v.pid; if (k && k !== was) App.sfx('open'); was = k; };
+  const U = {
+    keys: null, // null: arrows and WASD both; 'arrows' or 'wasd': one set only, and both windows on one PC hear the keyboard
+    get input() { return X.input; }, get screen() { return name; }, get mapCanvas() { return X.mapCanvas; }, // 300 x 188, for track.map(canvas)
+    init() {
+      X.root = document.getElementById('ui') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'ui' }));
+      X.hudInit(X.root); sign = X.el('div', 'sign'); sign.hidden = true; X.root.appendChild(sign); cover = X.el('div', 'cover'); cover.hidden = true; X.root.appendChild(cover); X.taps(X.root); X.spinInit(X.root);
+      for (const n of ['gesturestart', 'dblclick', 'selectstart', 'dragstart']) document.addEventListener(n, e => e.preventDefault());
+      document.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+      X.pics = X.PICS().map(n => { const i = new Image(); i.src = `img/${n}.webp`; return i; }); // held, so no picture ever pops in late
+    },
+    go(to, data) { // fresh: building a track behind the menus takes seconds, so the new page is on the screen before that starts (ui-learn.js)
+      if (scr && scr.shut) scr.shut(); if (box) box.remove(); U.cover(null);
+      X.came = name; name = to; X.fresh = 2; X.data = data || {}; if (to === 'race' && X.data.loading) to = 'loading'; scr = X.screens[to]; if (!scr) throw new Error('no screen ' + to);
+      if (to === 'results') X.plan(X.data); else if (scr.open) scr.open(X.data);
+      X.raceOn(to === 'race', X.data); box = null; if (to === 'race') return signs();
+      box = X.el('div', `screen s-${to} enter ${scr.cls || ''}`); box.innerHTML = scr.html(X.data); X.root.insertBefore(box, cover); const b = box; setTimeout(() => b.classList.remove('enter'), 900);
+      if (to === 'results') scr.open(X.data, box); U.refresh();
+    },
+    refresh() {
+      if (!scr) return; signs(); if (name === 'results') { const a = X.q('.asked'); if (a) { X.draw(a, X.inviteBtn('big')); const r = X.q('.foot [data-do=again]'); if (r) r.hidden = !!App.link.invite; } } if (box && name !== 'results' && scr !== X.screens.loading) X.redraw();
+      const ask = name !== 'race' && App.link.asks && App.link.asks.length; if (ask) U.cover('ask'); else if (coverKind === 'ask') U.cover(null); else if (coverKind) X.draw(cover, X.coverHTML(coverKind, X.coverData));
+    },
+    news: s => X.toast(X.esc(s)), hud: h => X.hud(h), count: n => X.count(n), shout: (t, k) => X.shout(t, k), taken: n => X.taken(n), notYet: i => X.notYet(i),
+    pow: (t, x, y, o) => X.pow(t, x, y, o), flash: (c, s) => X.flash(c, s), speed: v => X.speed(v), rumble: v => X.rumble(v),
+    cover(kind, data) {
+      if (!cover) return; const same = kind === coverKind; coverKind = kind; X.coverData = data || {};
+      if (!kind) { if (!cover.hidden) { cover.hidden = true; cover.textContent = ''; } if (name === 'race' && box === null && !same) X.inputOn(true); return; }
+      if (same) X.draw(cover, X.coverHTML(kind, data)); else { cover.innerHTML = X.coverHTML(kind, data); cover.hidden = false; X.inputOn(false); }
+    },
+    back() {
+      if (typeof Learn !== 'undefined' && Learn.back()) return true;
+      if (coverKind === 'pause') { App.resume(); return true; } if (coverKind) return true;
+      if (name === 'race') { if (!box) App.pause(); return true; } if (name === 'title' || !scr) return false;
+      const a = scr.back; if (a === 'none') return true; if (name === 'name' && !App.me.name) return false; App.sfx('tap'); (X.act[a] || X.act.menu)(); return true;
+    },
+  };
+  return U;
+})();

@@ -363,11 +363,11 @@ const WISH = {
   tennis: (d, c, t) => t.fx.tennis ? 0 : c.eta < 2.4 && c.kind !== 'sky' && c.kind !== 'melon' && c.kind !== 'wild' ? .92 : c.behind && c.bd < 26 ? .34 : 0,
   // gadgets
   nitro: (d, c, t) => dash(c, t, 45),
-  jet: (d, c, t) => dash(c, t, 85),
+  jet: (d, c, t) => { const w = dash(c, t, 85); return w && c.behind && c.bd < GEAR.jet.reach ? w + .15 : w; }, // and it burns them
   spring: (d, c, t) => t.air ? 0 : c.trap ? .95 : c.eta < .7 && c.kind !== 'rocket' && c.kind !== 'sky' ? .6 : c.foes.some(f => Math.abs(f.a) < .2 && f.d > 6 && f.d < 11) ? .6 : c.race ? (c.clear > 32 && !t.fx.nitro && !t.fx.jet ? (t.habit.land ? .66 : .42) : 0) : .1,
   magnet: (d, c, t, r) => { if (t.fx.magnet) return 0; let n = 0, m = 0, k = 0; for (const p of r.pickups) if (p.off < r.time && Math.abs(p.x - t.x) < 45 && Math.abs(p.y - t.y) < 45 && (p.x - t.x) * Math.cos(t.h) + (p.y - t.y) * Math.sin(t.h) > -4) { if (p.kind === 'cell') m++; else if (p.kind === 'coin') n++; else if (p.kind === 'crate' && !t.crate) k = .22; } return clamp((m ? .2 + 1.1 * (1 - t.energy / t.stats.energy) : 0) + k + n * (t.habit.coin ? .13 : c.race ? .045 : .07), 0, 1); }, // it pulls crates as well
   hook: (d, c, t) => { const w = d.shot('hook', far('hook', .9)); return w && c.ad > 8 ? w * .95 + (c.race && c.clear > 30 ? .1 : 0) : 0; },
-  claws: (d, c, t) => t.fx.claws || t.fx.hover ? 0 : c.bad || c.rough ? .8 : c.race && c.soon > .028 ? .55 : t.on === 'ice' ? .6 : 0,
+  claws: (d, c, t) => t.fx.claws || t.fx.hover ? 0 : c.bad || c.rough ? .8 : c.nearD < 6 ? .7 : c.race && c.soon > .028 ? .55 : t.on === 'ice' ? .6 : 0,
   hover: (d, c, t) => t.fx.hover || t.fx.claws ? 0 : d.cut ? .95 : c.bad || c.rough ? .85 : c.trap ? .65 : c.race && c.clear > 40 ? .33 : 0,
   shrink: (d, c) => { const n = about(c, far('shrink', .94)), a = ahead(c, far('shrink', .94)); return n ? .28 + .13 * n + .16 * a : 0; },
   // specials
@@ -405,7 +405,7 @@ WISH.mega = (d, c, t) => t.fx.mega ? 0 : !c.race ? (c.near >= 2 ? .7 : c.near &&
 // ---- How the race is kept together: a little more or less top speed for everyone, so nobody drives alone. Players: the youngest (all the help switched on) is held back a bit in front
 // and helped along at the back, everyone else only helped along; two players are drawn towards each other. Rivals: each keeps to one player, at its own distance (at: metres in front of them,
 // or behind), and eases off (ease) once it's further ahead than that, or pushes on (push) when a good player leaves it behind, the first one soonest. So there's always one to chase and one on your tail.
-const KEEP = { easy: { at: [8, -22, -40, -55, -70], ease: [.42, .42, .42, .42, .42], push: .16 }, medium: { at: [6, -20, -36, -50, -60], ease: [.44, .42, .42, .42, .42], push: .2 }, hard: { at: [40, 25, -5, -12, -18], ease: [.07, .1, .16, .22, .28], push: .1 } };
+const KEEP = { easy: { at: [8, -22, -40, -55, -70], ease: [.42, .42, .42, .42, .42], push: .16 }, medium: { at: [6, -20, -36, -50, -60], ease: [.44, .42, .42, .42, .42], push: .2 }, hard: { at: [12, -4, -18, -30, -42], ease: [.38, .38, .4, .4, .42], push: .16 } };
 function paceOf(r, t) {
   if (r.battle) return t.human ? 1 : r.level.pace;
   let lead = 0, n = 0, j = 0; for (const q of r.trucks) { if (q.dist > lead) lead = q.dist; if (q.human) { if (!q.done) n++; } else if (q.k < t.k) j++; }
@@ -421,29 +421,29 @@ function paceOf(r, t) {
 }
 
 // ---- What the computer brings. Pairs that work together, for each kind of truck, simplest first; later cups open more of the list.
-const BUILDS = { // what goes well with each truck's own habit (pairs in data.js) comes early
-  rusty:   [['tomato', 'nitro'], ['gloves', 'nitro'], ['gloves', 'bubble'], ['snowball', 'oil'], ['gum', 'bubble'], ['hook', 'tomato'], ['mirror', 'nitro'], ['jack', 'spring']],
-  dunebug: [['tomato', 'spring'], ['oil', 'nitro'], ['spring', 'nitro'], ['tacks', 'spring'], ['popcorn', 'nitro'], ['spring', 'oil'], ['bubble', 'popcorn'], ['wash', 'nitro']],
-  scoop:   [['snowball', 'gloves'], ['snowball', 'popcorn'], ['gloves', 'popcorn'], ['hook', 'gloves'], ['gum', 'repair'], ['snowball', 'gum'], ['mirror', 'hook'], ['decoy', 'jack']],
-  trex:    [['zap', 'nitro'], ['jet', 'popcorn'], ['rocket', 'nitro'], ['jet', 'nitro'], ['mega', 'nitro'], ['melon', 'tomato'], ['iron', 'nitro'], ['shrink', 'popcorn']],
-  recess:  [['bales', 'gloves'], ['bales', 'gum'], ['zap', 'repair'], ['bales', 'jack'], ['iron', 'gloves'], ['dome', 'jack'], ['mega', 'gum'], ['melon', 'claws']],
-  king:    [['zap', 'iron'], ['zap', 'mega'], ['iron', 'mega'], ['jet', 'zap'], ['rocket', 'dome'], ['melon', 'bales'], ['shrink', 'mega'], ['rocket', 'tennis']],
-  goose:   [['popcorn', 'nitro'], ['magnet', 'nitro'], ['tomato', 'nitro'], ['spring', 'magnet'], ['tacks', 'nitro'], ['magnet', 'popcorn'], ['spring', 'nitro'], ['smoke', 'tacks']],
-  couch:   [['gum', 'bubble'], ['gloves', 'nitro'], ['mirror', 'nitro'], ['repair', 'tomato'], ['mirror', 'tacks'], ['jack', 'oil'], ['claws', 'nitro'], ['gloves', 'wash']],
-  cow:     [['hook', 'gloves'], ['gum', 'gloves'], ['snowball', 'jack'], ['gum', 'snowball'], ['decoy', 'gloves'], ['gum', 'repair'], ['mirror', 'jack'], ['gum', 'jack']],
-  squid:   [['zap', 'bubble'], ['zap', 'magnet'], ['melon', 'oil'], ['rocket', 'magnet'], ['shrink', 'tomato'], ['zap', 'nitro'], ['dome', 'nitro'], ['jet', 'smoke']],
-  yeti:    [['iron', 'snowball'], ['jet', 'snowball'], ['bales', 'jack'], ['mega', 'gloves'], ['shrink', 'snowball'], ['jet', 'gloves'], ['melon', 'gum'], ['dome', 'snowball']],
-  boom:    [['rocket', 'jet'], ['iron', 'jet'], ['zap', 'melon'], ['iron', 'melon'], ['jet', 'melon'], ['iron', 'zap'], ['dome', 'zap'], ['mega', 'iron']],
+const BUILDS = { // what goes well with each truck's own habit (pairs in data.js) comes early; over all trucks every item turns up about equally often, and every pair fits an untouched truck
+  rusty:   [['bubble', 'tacks'], ['jack', 'spring'], ['mirror', 'nitro'], ['gloves', 'bubble'], ['gum', 'spring'], ['hover', 'magnet'], ['gloves', 'wash'], ['hook', 'tomato']],
+  dunebug: [['oil', 'spring'], ['tacks', 'spring'], ['popcorn', 'nitro'], ['popcorn', 'bubble'], ['tacks', 'smoke'], ['tomato', 'bubble'], ['tomato', 'wash'], ['oil', 'smoke']],
+  scoop:   [['snowball', 'repair'], ['gum', 'repair'], ['snowball', 'claws'], ['gloves', 'hover'], ['bubble', 'hover'], ['decoy', 'claws'], ['mirror', 'hook'], ['gloves', 'decoy']],
+  trex:    [['zap', 'nitro'], ['dome', 'tomato'], ['jet', 'smoke'], ['bales', 'smoke'], ['mega', 'oil'], ['jet', 'popcorn'], ['tennis', 'nitro'], ['dome', 'popcorn']],
+  recess:  [['jack', 'decoy'], ['melon', 'claws'], ['bales', 'oil'], ['shrink', 'gum'], ['melon', 'wash'], ['shrink', 'gloves'], ['iron', 'oil'], ['zap', 'jack']],
+  king:    [['melon', 'mega'], ['mega', 'shrink'], ['iron', 'hover'], ['zap', 'iron'], ['zap', 'bales'], ['rocket', 'dome'], ['bales', 'hook'], ['rocket', 'jet']],
+  goose:   [['spring', 'magnet'], ['popcorn', 'nitro'], ['tomato', 'wash'], ['tacks', 'smoke'], ['oil', 'spring'], ['popcorn', 'bubble'], ['tacks', 'magnet'], ['oil', 'smoke']],
+  couch:   [['gum', 'magnet'], ['gloves', 'wash'], ['hook', 'wash'], ['mirror', 'oil'], ['repair', 'tacks'], ['claws', 'nitro'], ['mirror', 'nitro'], ['jack', 'magnet']],
+  cow:     [['hook', 'hover'], ['decoy', 'claws'], ['jack', 'repair'], ['gloves', 'decoy'], ['gum', 'mirror'], ['repair', 'hover'], ['gum', 'hook'], ['snowball', 'claws']],
+  squid:   [['dome', 'tomato'], ['tennis', 'tacks'], ['jet', 'popcorn'], ['rocket', 'magnet'], ['zap', 'bubble'], ['zap', 'smoke'], ['mega', 'spring'], ['shrink', 'magnet']],
+  yeti:    [['melon', 'mirror'], ['rocket', 'hook'], ['tennis', 'snowball'], ['shrink', 'snowball'], ['mega', 'repair'], ['tennis', 'gum'], ['iron', 'tomato'], ['jack', 'decoy']],
+  boom:    [['zap', 'iron'], ['rocket', 'dome'], ['tennis', 'jet'], ['melon', 'mega'], ['rocket', 'jet'], ['snowball', 'tennis'], ['melon', 'decoy'], ['bales', 'shrink']],
 };
 
 // Gear, parts and chip for a computer driver, about as upgraded as the players usually are by then. tier 0 to 2 by cup, step 0 to 3 by track in the cup, skill from LEVELS.
 function rivalBuild(truck, tier, step, skill, r = Math.random) {
-  const list = BUILDS[truck], open = Math.min(list.length, 2 + tier * 2 + Math.floor(step / 2) + (skill === 'hard' ? 1 : 0)), gear = [...list[Math.floor(r() * open)]];
-  const strong = clamp(tier * .5 + step * .12 + ({ easy: -.35, medium: 0, hard: .55 })[skill], 0, 3), level = () => clamp(Math.floor(strong + r()), 0, 3), own = newTruck(gear);
+  const strong = clamp(tier * .5 + step * .12 + ({ easy: -.35, medium: 0, hard: .55 })[skill], 0, 3), level = () => clamp(Math.floor(strong + r()), 0, 3), own = newTruck();
   for (const p in own.parts) own.parts[p] = level();
   if (tier > 0) own.chip = pick({ easy: ['feather', 'mudder'], medium: ['mudder', 'feather', 'thrifty', 'medic'], hard: ['bully', 'thrifty', 'lucky', 'medic', 'start'] }[skill], r);
+  // Only what this truck can carry, the same as for the players.
+  const list = BUILDS[truck].filter(b => !buildStats(truck, { ...own, gear: b }).over), open = Math.min(list.length, 2 + tier * 2 + Math.floor(step / 2) + (skill === 'hard' ? 1 : 0)), gear = own.gear = [...list[Math.floor(r() * open)]];
   const plus = {}; for (const g of gear) plus[g] = level();
-  while (buildStats(truck, own, plus).over && own.parts.chassis < 3) own.parts.chassis++;
   return { own, plus };
 }
 

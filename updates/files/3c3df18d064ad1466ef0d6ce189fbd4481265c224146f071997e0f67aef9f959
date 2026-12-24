@@ -1,0 +1,218 @@
+// Ringside: what the announcer says, what the crowd does, the gags, and the trucks' own noises (revs, squeals, backfires, horns).
+// audio.js brings this in. The game tells it three things and it does the rest:
+//   Snd.watch(race)            every frame of a race
+//   Snd.report(note, race)     every note the race makes (hits, wrecks, laps...)
+//   Snd.tell(what, id, extra)  from the menus: title garage look-truck buy-truck buy-gear plus-gear plus-part chip paint fit broke race level unlock stars prize challenge cup end
+Object.assign(Sound.prototype, {
+  chance(p) { return Math.random() < p; },
+  // One of these, never the same one twice running.
+  one(list) { let n; do n = list[Math.floor(Math.random() * list.length)]; while (list.length > 1 && n === this.lastOne); return this.lastOne = n; },
+  crowdDoes(what, v = .7, gap = 1.6) { const t = this.ctx ? this.ctx.currentTime : 0, C = this.crowdAt || (this.crowdAt = {}); if (t - (C[what] ?? -9) < gap) return; C[what] = t; this.where = null; this.play(what === 'bell' ? 'ring-bell' : what === 'airhorn' ? 'air-horn' : 'crowd-' + what, v); },
+  gag(list, v = .75, gap = 2.2) { const t = this.ctx ? this.ctx.currentTime : 0; if (t - (this.gagAt ?? -9) < gap) return; this.gagAt = t; this.where = null; this.play('joke-' + this.one(list), v); },
+  size(t) { const m = t.stats ? t.stats.mass : TRUCKS[t].mass; return m < .95 ? 'small' : m < 1.45 ? 'mid' : 'big'; },
+  soon(ms, fn) { setTimeout(() => { if (!this.hushed) fn(); }, ms); },
+  // Something general, or something about this very thing if there is a line for it.
+  quip(special, general, pri = 0, p = .6, name) { return !!this.voice[special] && (!general || this.chance(p)) && this.say(special, pri, name) || !!general && this.say(general, pri, name); },
+  // A truck's name to call out in front of a line, unless it is your own kind (nobody would know who he means) or he has only just said it.
+  who(t, me) { if (!t || t.kind === me.kind) return undefined; const now = this.ctx.currentTime, C = this.called || (this.called = {}); if (now - (C[t.kind] ?? -99) < 5) return undefined; this.calling = t.kind; return t.kind; },
+  // Say it with his name in front.
+  tellOf(t, line, me, pri = 0) { const w = this.who(t, me), ok = this.say(line, pri, w); if (ok && w) this.called[w] = this.ctx.currentTime; return ok; },
+
+  // ---- every frame of a race
+  watch(r) {
+    if (!this.ctx || !r || !r.trucks) return; const me = r.player || r.trucks[r.me], now = r.time; if (!me) return; this.where = null; if (this.place) this.place(r);
+    let W = this.W; if (!W || W.r !== r) this.resting = false, W = this.W = { r, place: me.place, was: me.place, held: 0, worst: 1, low: 0, hits: [], n: 0, hitsOn: {}, hitsBy: {}, hurtBy: {}, trucks: {}, said: {}, coins: me.coins || 0, wrong: 0, air: 0, told: {}, led: 0, front: 0, changes: 0, wrecks: 0, seen: {}, gaps: [] };
+    if (typeof App !== 'undefined' && (App.paused || App.hold > 0 || App.lostAt)) W.said.held = 1; if (typeof App !== 'undefined' && App.paused) return;
+    if (now > -1.2 && !W.said.sync1) { W.said.sync1 = 1; this.align(now); } if (now > -.25 && !W.said.sync2) { W.said.sync2 = 1; if (now < .3) this.align(now); }
+    if (now > 3 && now < 20 && now > (W.sync || 0) && !W.said.held && typeof App !== 'undefined' && App.linked) { W.sync = now + 1; this.align(now, true); } else if (W.sync && !W.free && (now >= 20 || W.said.held)) { W.free = 1; if (Math.abs(this.rate - 1) < .035) this.hurry(1); } // two tablets side by side: keep their songs together
+    const dt = Math.max(0, Math.min(.1, now - (W.t ?? now))), n = r.trucks.length; W.t = now;
+    // linked tablets lie side by side: the news about everybody comes from one of them only, each tells its own driver the rest
+    W.second = typeof App !== 'undefined' && !!App.linked && !!App.net && !App.net.isHost;
+    // on the line: everyone revs
+    if (now < 0) {
+      if (!W.grid) { W.grid = 1; this.crowdDoes('clap', .5); }
+      for (const t of r.trucks) { const q = W.trucks[t.k] || (W.trucks[t.k] = { rev: now + .1 + Math.random() * 1.6 }); if (now > q.rev) { q.rev = now + 1.3 + Math.random() * 1.6; this.from(t, me); this.play('rev-' + this.size(t), t === me ? .75 : .3 * this.nearTo(me, t)); } } return;
+    }
+    if (!W.off) { W.off = 1; if (now < 1.5) { this.play('peel', .7); this.crowdDoes('cheer', .8); if (!W.second || r.battle) this.until(1650, () => r.battle && this.voice['goal-' + r.goal] ? this.say('goal-' + r.goal, 2) : this.say(r.battle ? 'battle' : r.cfg && r.cfg.teams && this.chance(.5) ? 'team' : 'start', 2)); if (r.battle) this.crowdDoes('bell', .8); } W.place = W.was = me.place; }
+    for (const t of r.trucks) this.truckNoise(r, t, me, W.trucks[t.k] || (W.trucks[t.k] = {}), now);
+    if (me.done || r.over) return; const at = p => r.trucks.find(t => t.place === p);
+    if (!r.battle) { // who led, for how long, and who came from the back: he tells it at the end
+      if (me.place === 1 && now > 6) { W.led += dt; W.front += dt; } else W.front = 0; if (now > 6) { W.over = (W.over || 0) + (me.place === 1 ? 0 : dt); if (me.place === n) W.low += dt; }
+      if (now > 3) this.places(r, me, now, dt, at);
+      if (me.place <= 3 && r.track.length && !W.home) { const left = r.laps * r.track.length - me.dist, tight = [at(me.place - 1), at(me.place + 1)].some(t => t && !t.out && Math.abs(t.dist - me.dist) < 13); if (left < 130 && left > 40) { W.home = 1; this.say(tight ? 'photo' : 'home', 1); } }
+    }
+    // somebody else takes the lead from somebody else; in a battle, who is on top now
+    if (now > 6 && (me.place > 1 || r.battle)) {
+      const one = at(1); if (one && (!r.battle || one.score > 0)) { if (one.k !== W.first) { W.first = one.k; W.firstFor = 0; } else W.firstFor = (W.firstFor || 0) + dt;
+        if (W.firstFor > 1 && W.top !== one.k && (!r.battle || this.quiet() > .8)) { if (W.top === undefined && !r.battle) W.top = one.k; else if (this.once('lead', r.battle ? 18 : 14, now)) { W.top = one.k; W.changes++; if (one === me) this.say('lead', 1); else if (!W.second) this.named('lead', one, me); } } }
+    }
+    W.wrong = me.wrong > .8 ? W.wrong + dt : 0; if (W.wrong > .7) { W.wrong = -5; if (this.say('wrong', 1)) this.gag(['honk', 'chicken', 'goat']); }
+    if (r.battle && typeof BATTLE_SECS !== 'undefined') {
+      const left = BATTLE_SECS - now, best = Math.max(...r.trucks.filter(t => t !== me).map(t => t.score || 0)), up = (me.score || 0) > best;
+      for (const [when, line, pri] of [[BATTLE_SECS / 2, up ? 'half-win' : 'half-lose', 1], [31, up ? 'thirty-win' : 'thirty-lose', 2], [10, 'ten', 2]]) if (left < when && left > when - 2 && !W.said[when]) { W.said[when] = 1; this.say(line, pri); if (when === 31) this.hurry(); if (when === 10) this.crowdDoes('clap', .7); }
+      if (left < 0 && !W.said.time) { W.said.time = 1; this.crowdDoes('bell', 1); this.battleOver(r, me); }
+    }
+    if (me.air) W.air += dt; else W.air = 0; if (W.air > .95 && W.air < 2) { W.air = 9; this.crowdDoes('ooh', .6, 6); if (now - (W.thrown || -9) > 4 && this.chance(.6)) this.say('air', 0); }
+    if ((me.coins || 0) - W.coins >= 12) { W.coins = me.coins; if (this.chance(.4)) this.say('coins', 0); }
+    if (me.near) { W.pair = (W.pair || 0) + dt; if (W.pair > 4) { W.pair = -40; this.say('together', 0); } }
+    this.sights(r, me, now);
+    // a quiet stretch: say how it is going, if there is something to say. Never chatter for its own sake.
+    this.resting = now > 20 && now % 50 > 30; // 20 seconds in every 50 are for the music: only big news then
+    if (now > 5 && now > (W.look || 0)) { W.look = now + .5; const l = this.howItGoes(r, me, now, at); if (l && !this.resting && this.quiet() > 5.5) { if (this.say(l, 0)) W.told[l.split('-')[0]] = now; } }
+  },
+  // Your place in the race: only once it has held for a moment, so side by side isn't a string of announcements.
+  places(r, me, now, dt, at) {
+    const W = this.W, n = r.trucks.length; if (me.place !== W.seenAt) { W.seenAt = me.place; W.held = 0; } else W.held += dt; if (!(W.held > .6 && me.place !== W.place)) return;
+    const from = W.place, to = me.place; W.place = to; W.worst = Math.max(W.worst, to); W.moves = (W.moves || []).filter(q => now - q[0] < 18); W.moves.push([now, from]); const start = W.moves[0][1];
+    if (to < from) {
+      this.play('horn-' + me.kind, .5); const passed = at(to + 1);
+      if (to === 1) { this.crowdDoes('cheer', .9); W.changes++; this.say(W.worst >= n - 1 && now > 15 ? 'comeback' : W.changes > 4 && this.chance(.5) ? 'swap' : W.ledOnce ? 'regain' : 'lead', 1); W.worst = 1; W.ledOnce = 1; W.top = me.k; }
+      else { this.crowdDoes('small', .5, 4); if (start - to >= 3 && now > 12 && this.once('climb', 40, now)) { this.say('climb', 1); W.moves = []; } else if (now > 8 && this.isBuddy(passed, r, me) && this.once('kin', 20, now)) this.say('kin-past', 1); else if (now > 8 && (this.once('pass', 9, now))) this.chance(.35) && to === 2 ? this.say('second', 0) : passed ? this.tellOf(passed, 'past', me) : this.say('up', 0); }
+      return;
+    }
+    const by = at(to - 1);
+    if (now > 8 && this.isBuddy(by, r, me) && this.once('kin', 20, now)) { this.say('kin-pastyou', 1); if (from === 1) { W.changes++; W.top = by.k; } }
+    else if (from === 1) { this.crowdDoes('gasp', .7); const one = at(1); W.changes++; W.top = one ? one.k : -1; if (this.chance(.5)) this.named('lead', one, me, 'lost', 1); else this.say('lost', 1); }
+    else if (to === n && now > 12) { this.crowdDoes('aww', .6, 9); if (this.say('last', 0)) this.gag(['trombone', 'toot', 'goat'], .6); }
+    else if (to - start >= 3 && this.once('slide', 40, now)) this.say('slide', 0); else if (now > 8 && this.once('pass', 9, now) && by && this.who(by, me)) this.tellOf(by, 'pastyou', me);
+  },
+  // The place itself: into a tunnel, thrown by a trampoline, the train going by. Each once a race, just as it happens.
+  sights(r, me, now) {
+    const P = this.P, W = this.W, S = W.seen; if (!P || P.r !== r || me.out || now < 5) return; const t = this.ctx.currentTime, id = r.cfg && r.cfg.track, just = k => t - (P.near[k] ?? -9) < .3;
+    const see = k => { if (S[k] || !this.voice['see-' + k] || now < (S.wait || 0)) return; if (this.say('see-' + k, 1)) { S[k] = 1; S.wait = now + 7; } };
+    if (P.tunnel) see(P.tunnel); if (just('train')) see('train'); if (just('tornado')) see('tornado'); if (just('robot')) see('robot'); if (just('tide')) see('tide'); if (just('hole')) see('hole'); if (just('chaser')) see(id === 'boulder' ? 'boulders' : 'avalanche');
+  },
+  // Once in so many seconds.
+  once(what, gap, now) { const T = this.W.told; if (now - (T[what] ?? -99) < gap) return false; T[what] = now; return true; },
+  // A line about a truck by name, unless it's the same kind as yours (nobody would know which one he means).
+  named(what, t, me, other, pri = 0) { if (t && t.kind !== me.kind) (this.called || (this.called = {}))[t.kind] = this.ctx.currentTime; const l = t && t.kind !== me.kind && this.voice[what + '-' + t.kind] ? what + '-' + t.kind : other; return !!l && this.say(l, pri) || !!other && l !== other && this.say(other, pri); },
+  // What is worth saying about the race right now, most useful first; each kind of remark rests a good while.
+  howItGoes(r, me, now, at) {
+    const W = this.W, T = W.told, ok = (k, gap) => now - (T[k] ?? -99) >= gap, near = (t, d) => t && !t.out && !t.done && Math.hypot(t.x - me.x, t.y - me.y) < d, by = (what, t) => t.kind !== me.kind && this.voice[what + '-' + t.kind] ? what + '-' + t.kind : null, pal = r.partner ? r.partner(me) : null; if (me.out) { W.gaps = []; return null; }
+    const front = at(me.place - 1), back = at(me.place + 1), one = at(1), foe = t => t && t !== pal;
+    if (!r.battle) { W.gaps.push([now, me.place, one && one !== me ? one.dist - me.dist : 0, back ? me.dist - back.dist : 99, one ? one.k : -1]); if (W.gaps.length > 15) W.gaps.shift(); }
+    if (me.hull < me.stats.hull * .28 && ok('battered', 40)) return 'battered';
+    if (me.crate && !(me.rolling > 0)) { W.crate = W.crate ?? now; if (now - W.crate > 7 && ok('holding', 40)) return 'holding'; } else W.crate = undefined;
+    if (me.charge >= 1) { W.full = W.full ?? now; if (now - W.full > 5 && ok('ready', 45)) return 'ready'; } else W.full = undefined;
+    if (r.battle) {
+      const g = r.goal, who = g === 'hill' && r.hill ? r.hill.king : g === 'penguin' && r.penguin ? r.penguin.k : undefined;
+      if (who !== undefined) { if (who === me.k) { if (ok('hold', 25)) return 'hold-' + g; } else if (!(who >= 0)) { if (ok('free', 25)) return 'free-' + g; } else if (!(pal && pal.k === who) && ok('chase', 25)) return 'chase-' + g; }
+      if (g === 'gold' && me.score >= 15 && ok('hold', 40)) return 'hold-gold';
+      const best = Math.max(...r.trucks.filter(t => t !== me).map(t => t.score || 0)), mine = me.score || 0; if (now < 20 || !ok('score', 28)) return null;
+      T.score = now; return mine > best ? 'winning' : mine < best ? 'trail' : mine > 0 ? 'tied' : null;
+    }
+    const pack = r.trucks.filter(t => t !== me && near(t, 15)).length; W.pack = pack >= 2 ? (W.pack || 0) + 1 : 0; if (W.pack > 3 && ok('pack', 45)) return 'pack';
+    if (this.isBuddy(back, r, me) && near(back, 18) && ok('kin', 45)) return 'kin-behind';
+    if (foe(back) && near(back, 16) && ok('behind', 16)) { const l = by('behind', back); if (l && ok('neck', 8)) return l; if (ok('neck', 30)) return 'neck'; }
+    // how the gaps have changed these last six seconds
+    const G = W.gaps, a = G[0], b = G[G.length - 1]; if (G.length > 11 && b[0] - a[0] < 9 && G.every(q => q[1] === me.place)) {
+      if (me.place === 1) { if (b[3] < 45 && a[3] - b[3] > 9 && ok('chased', 30)) return 'chased'; if (b[3] - a[3] > 14 && b[3] > 40 && ok('pull', 40)) return 'pull'; }
+      else if (a[4] === b[4]) { if (b[2] < 75 && a[2] - b[2] > 9 && ok('reel', 30)) return 'reel'; if (me.place > 1 && b[2] > 60 && b[2] - a[2] > 22 && ok('away', 60)) return 'away'; }
+    }
+    if (foe(front) && near(front, 26) && ok('ahead', 16)) { const l = by('ahead', front); if (l) return l; }
+    if (me.place === 1) { if (W.front > 35 && ok('long', 55) && ok('clear', 25)) return 'long'; if (!near(back, 40) && ok('clear', 45) && ok('long', 25)) return 'clear'; }
+    if (me.place > 1 && ok('now' + me.place, 60) && ok('spot', 24)) { T.spot = T['now' + me.place] = now; return me.place === r.trucks.length ? 'last' : 'now' + me.place; }
+    return null;
+  },
+  // Over the line: how you did it, and then one thing worth remembering.
+  finish(r, me) {
+    const W = this.W, p = me.place, other = r.trucks.find(t => t.place === (p === 1 ? 2 : p - 1)), gap = other ? Math.abs((p === 1 ? r.laps * r.track.length : other.dist) - (p === 1 ? other.dist : r.laps * r.track.length)) : 99, late = other && other.done && me.done ? Math.abs(me.done - other.done) : null;
+    this.say(p === 1 ? W.low > 6 ? 'p1-back' : gap < 11 ? 'p1-close' : (W.over || 0) < 2 && W.led > 20 ? 'p1-wire' : gap > 75 ? 'p1-far' : 'p1' : p === 2 && late !== null && late < .55 ? 'p2-close' : p < 4 && W.low > 12 ? 'p-up' : 'p' + Math.min(4, p), 2);
+    const kin = this.buddy(r, me); if (kin) this.after2(() => this.say(kin.place > me.place ? 'kin-win' : 'kin-loss', 1)); else if (p > 1) { const one = r.trucks.find(t => t.place === 1); this.after2(() => this.who(one, me) && this.tellOf(one, 'wins', me, 1)); } else this.after2(() => this.recap());
+  },
+  battleOver(r, me) { const best = Math.max(...r.trucks.filter(t => t !== me).map(t => t.score || 0)), d = (me.score || 0) - best; this.say(d > 0 ? d <= 4 && r.goal ? 'b1-close' : 'b1' : me.place === 2 ? 'b2' : 'b4', 2); const kin = this.buddy(r, me); this.after2(() => kin && (kin.score || 0) !== (me.score || 0) ? this.say(kin.score > (me.score || 0) ? 'kin-loss' : 'kin-win', 1) : this.recap()); },
+  recap() { const W = this.W; return W && (W.wrecks >= 3 ? this.say('stat-wrecks', 1) : W.n >= 8 ? this.say('stat-hits', 1) : W.out ? false : W.r.time > 40 && this.say('stat-clean', 1)); },
+  // The other players on linked tablets (up to three), unless you are a team. `buddy` is the one who is doing best.
+  buddies(r, me) { return me.human ? r.trucks.filter(t => t !== me && t.human && !(r.partner && r.partner(me) === t)) : []; },
+  buddy(r, me) { return this.buddies(r, me).sort((a, b) => a.place - b.place)[0]; },
+  isBuddy(t, r, me) { return !!t && this.buddies(r, me).includes(t); },
+  // Something he has to say about now: if he is still talking, a moment later.
+  until(ms, fn, k = 0) { const W = this.W; this.soon(ms, () => { if (this.W === W && !fn() && k < 4) this.until(350, fn, k + 1); }); },
+  // As soon as he has finished talking and taken a breath.
+  after2(fn) { const W = this.W, go = k => this.soon(500, () => { if (this.W !== W) return; if (this.quiet() > 2.45) fn(); else if (k < 16) go(k + 1); }); go(0); },
+  quiet() { return this.ctx ? this.ctx.currentTime - this.said.end : 0; },
+  from(t, me) { this.where = t === me ? null : { x: t.x, y: t.y, v: this.nearTo(me, t) }; },
+  nearTo(a, b) { return clamp(1.1 - Math.hypot(a.x - b.x, a.y - b.y) / 60, 0, 1); },
+  truckNoise(r, t, me, q, now) {
+    if (t.out) return; const mine = t === me, v = mine ? 1 : this.nearTo(me, t) * .5; if (v < .12) return; this.from(t, me); const speed = t.speed || 0, fx = t.fx || {}, skid = t.skid || 0, size = this.size(t);
+    if (skid > 5 && speed > 7 && !t.air && now > (q.squeal || 0)) { q.squeal = now + 1.1 + Math.random() * .8; this.play(this.chance(.25) ? 'gravel' : 'squeal', v * clamp(skid / 14, .3, .7)); }
+    const gear = Sound.gear(speed / ((t.stats && t.stats.top) || 30), q.gear); if (gear > (q.gear || 0) && now > (q.shift || 0)) { q.shift = now + .8; this.play('blip-' + size, v * .4); if (mine && this.chance(.35)) this.play('turbo', .4); } q.gear = gear;
+    const hot = !!(fx.nitro || fx.jet); if (q.hot && !hot) this.play('backfire', v * .8); q.hot = hot;
+    if (q.fast > 15 && speed < q.fast - 6 && !t.air && now > (q.puff || 0)) { q.puff = now + 3; this.play(size === 'small' ? 'backfire' : 'airbrake', v * .5); } q.fast = q.fast === undefined ? speed : q.fast + (speed - q.fast) * .08;
+    if (now > (q.blip ?? (q.blip = now + 3 + Math.random() * 6))) { q.blip = now + 6 + Math.random() * 9; const d = Math.random(); if (!mine && d < .4) this.play('horn-' + t.kind, v * .8); else if (d < .7) this.play('backfire', v * .5); else this.play('blip-' + size, v * .6); }
+  },
+
+  // ---- something happened in the race
+  report(n, r) {
+    if (!this.ctx || !r || !r.trucks) return; const W = this.W, me = r.player || r.trucks[r.me]; if (!me || !W || W.r !== r || me.done && n.n !== 'done') return; const mine = n.k === me.k, t = r.time; this.where = null;
+    switch (n.n) {
+      case 'scored': { if (!mine || n.on === me.k) break; const him = r.trucks[n.on];
+        if (n.how === 'wreck') { this.crowdDoes('cheer', .9); this.crowdDoes('ooh', .8); this.slam(); this.soon(250, () => this.play('crushcar', .7)); const k = ++W.wrecks; if (this.voice['wreck' + k] && this.say('wreck' + k, 1)) break; if (this.chance(.4)) this.named('out', him, me, 'wreck', 1); else this.tellOf(him, 'wreck', me, 1); break; }
+        if (n.how !== 'hurt') { this.crowdDoes('small', .5, 4); this.say('block', 0); break; }
+        W.n++; const on = W.hitsOn[n.on] = (W.hitsOn[n.on] || 0) + 1; W.hits = W.hits.filter(q => t - q < 7); W.hits.push(t); this.crowdDoes('ooh', .75, 2);
+        if (this.isBuddy(him, r, me) && this.once('kin', 30, t)) this.say('kin-hit', 1); else if (W.hits.length === 3) { this.say('triple', 1); this.crowdDoes('cheer', .8); } else if (W.hits.length === 5) { this.say('rampage', 1); this.crowdDoes('cheer', .9); }
+        else if (W.hurtBy[n.on] && t - W.hurtBy[n.on] < 14) { W.hurtBy[n.on] = 0; this.tellOf(him, this.chance(.5) ? 'even' : 'revenge', me, 1); }
+        else if (W.hits.length === 2 && this.chance(.4)) this.say('double', 1); else if (on === 2 && this.once('again', 20, t)) this.tellOf(him, 'again2', me); else if (on > 2 && on % 3 === 0 && this.once('again', 30, t)) this.tellOf(him, 'again', me);
+        else { const w = this.who(him, me); if (this.quip('hit-' + n.kind, 'hit', 0, .85, w) && w) this.called[w] = this.ctx.currentTime; }
+        if (n.kind === 'chomp') this.soon(700, () => this.gag(['burp'])); else if (n.kind === 'squash' || n.kind === 'gum') this.gag(['toot', 'duck']); else if (this.chance(.15)) this.soon(220, () => this.gag(['duck', 'honk', 'goat', 'chicken', 'toot', 'scream'], .65)); break; }
+      case 'hit': { if (!mine) break; const him = n.by >= 0 && n.by !== me.k ? r.trucks[n.by] : null; if (him) W.hurtBy[n.by] = t; this.crowdDoes(this.one(['laugh', 'gasp', 'ooh']), .6, 3); const c = him ? W.hitsBy[n.by] = (W.hitsBy[n.by] || 0) + 1 : 0;
+        if (this.isBuddy(him, r, me) && this.once('kin', 30, t)) this.say('kin-ouch', 1); else if (c === 3 && this.who(him, me)) this.tellOf(him, 'grudge3', me); else if (c > 3 && c % 3 === 0 && this.once('grudge', 30, t)) this.tellOf(him, 'grudge', me);
+        else { const w = him ? this.who(him, me) : undefined; if (this.quip('ouch-' + n.kind, him ? 'ouch' : null, 0, him ? .9 : 1, w) && w) this.called[w] = this.ctx.currentTime; }
+        if (n.kind === 'jack' || n.kind === 'pop') this.gag(['fall']); else if (this.chance(.2)) this.soon(200, () => this.gag(['toot', 'duck', 'honk', 'goat', 'chicken', 'scream'], .7)); break; }
+      case 'wreck': if (!mine) { const t2 = r.trucks[n.k]; if (n.by !== me.k && !W.second && t2 && this.nearTo(me, t2) > .45 && this.once('out', 15, t)) this.named('out', t2, me); break; } W.out = 1; this.slam(.2, .5); this.crowdDoes('gasp', .8); this.soon(350, () => this.say('wrecked', 1)); this.soon(1300, () => this.gag(['trombone', 'giggle', 'party'], .7, .5)); break;
+      case 'blast': if (this.nearTo(me, n) > .75 && (n.kind === 'tnt' || n.kind === 'boom')) this.slam(.5, .15); break;
+      case 'boing': if (mine && n.up > 14) { const m = (r.track.movers || []).filter(m => m.x !== undefined && /^(launch|cannon)$/.test(m.kind)).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0]; W.thrown = t; if (m && Math.hypot(m.x - me.x, m.y - me.y) < 30) { const k = m.kind === 'cannon' ? 'cannon' : m.look === 'tramp' && r.cfg.track !== 'washboard' ? '' : m.look; if (k && !W.seen[k] && this.voice['see-' + k] && this.say('see-' + k, 1)) W.seen[k] = 1; } } break;
+      case 'rebuilt': if (mine) { this.play('rev-' + this.size(me), .6); this.say('rebuilt', 0); } break;
+      case 'block': case 'pop': case 'swing': if (mine) { this.crowdDoes('small', .5, 4); this.say(n.n === 'pop' ? 'popped' : n.n === 'swing' ? 'swat' : 'block', 0); } break;
+      case 'use': { const v = mine ? 1 : this.nearTo(me, r.trucks[n.k]); if (n.g === 'smoke') this.play('joke-toot', v * .8); if (n.g === 'nitro' || n.g === 'jet') this.play('peel', v * .4); if (n.g === 'king' || n.g === 'stomp') this.play('horn-king', v * .6); if (n.g === 'boom') { this.play('bigboom', v); this.play('ride', v * .5); } if (!mine && !W.second && Sound.BIG.has(n.g) && this.once('big', 12, t)) { this.tellOf(r.trucks[n.k], 'use-' + n.g, me, 1); break; } if (n.g !== 'dragon' && mine && n.g !== 'tomato' && this.chance(CRATES[n.g] && !GEAR[n.g] ? 1 : GEAR[n.g] && GEAR[n.g].wait < 1 ? .2 : .4)) this.quip(this.voice['use-' + n.g] ? 'use-' + n.g : 'got-' + n.g, null, 0); break; }
+      case 'got': if (mine && n.kind === 'crate' && this.chance(.35)) this.say('crate', 0); break;
+      case 'land': if (n.v > 9) { if (mine) { this.play('airbrake', .35); if (n.v > 13 && this.chance(.35)) this.say('thud', 0); if (this.chance(.2)) this.gag(['toot', 'duck'], .5); } } break;
+      case 'bump': if (mine && n.v > 8) { if (this.chance(.4)) this.play('crushcar', .35); if (this.chance(.25)) this.play('horn-' + me.kind, .5); } break;
+      case 'king': case 'hillmove': case 'penguin': case 'slip': case 'shower': case 'rain': case 'spill': this.arenaNote(n, r, me); break;
+      case 'crane': if (mine) this.say('crane', 0); break;
+      case 'lap': if (!mine) break; if (n.lap === r.laps - 1) { this.crowdDoes('airhorn', .6); this.crowdDoes('cheer', .7); this.hurry(); { const p = me.place, tight = r.trucks.some(o => o !== me && !o.out && Math.abs(o.dist - me.dist) < 9 && o.place <= 3); this.say(tight && p <= 3 && this.voice['final-close'] && this.chance(.6) ? 'final-close' : p === 1 ? 'final-front' : p === 2 ? 'final-second' : p < 5 ? 'final-mid' : 'final-back', 2); } } else if (n.lap === 1) this.say(me.place === 1 ? 'lap1-front' : me.place < 5 ? 'lap1-mid' : 'lap1-back', 1); else if (this.chance(.6)) this.say('lap', 0); break;
+      case 'done': if (!mine) break; { const p = me.place; this.crowdDoes(p <= 3 ? 'cheer' : 'aww', 1, .1); this.play('horn-' + me.kind, .6); this.finish(r, me); if (p === 1) { this.soon(1500, () => this.crowdDoes('clap', .8)); this.soon(2600, () => this.gag(['kazoo', 'party'])); } else if (p > 3) this.soon(1200, () => this.gag(['trombone', 'giggle'])); if (typeof Sound.got[p <= 3 ? 'win' : 'lose'] === 'object') this.music(p <= 3 ? 'win' : 'lose'); } break;
+    }
+  },
+
+  // An arena's own moments (r.goal: hill, penguin, gold). The sound comes every time; a line only now and then, however often the penguin changes hands.
+  arenaSays(line, gap, p = 1, pri = 0) { const W = this.W, t = W.r.time, A = W.arena || (W.arena = {}); if (t - (A[line] ?? -99) < gap || !pri && t - (A.any ?? -99) < 5 || !this.chance(p)) return; if (this.say(line, pri)) A[line] = A.any = t; },
+  arenaNote(n, r, me) {
+    const W = this.W, mine = n.k === me.k, who = r.trucks[n.k], far = who ? this.nearTo(me, who) : 0, at = n.x !== undefined ? this.nearTo(me, n) : far;
+    switch (n.n) {
+      case 'king': if (!who) { W.king = -1; break; } this.play('crown', mine ? 1 : .4); if (mine) { this.crowdDoes('cheer', .7, 6); this.arenaSays('king', 20, .8, 1); } else if (W.king === me.k) this.arenaSays('unking', 16, .6); W.king = n.k; break;
+      case 'hillmove': this.play('hillmove', .8); this.arenaSays('hillmove', 40, .8, 1); break;
+      case 'penguin': if (!who) break; this.play('squawk', mine ? .9 : .25 + .45 * far); if (mine) { this.crowdDoes('small', .5, 6); this.arenaSays('birdie', 16, .7, 1); } else if (W.mine) this.arenaSays('thief', 20, .6); W.mine = 0; break;
+      case 'slip': this.play('slide', mine ? .9 : .25 + .5 * at); if (mine) { W.mine = 1; this.crowdDoes('ooh', .6, 6); this.arenaSays('slip', 18, .6); } break;
+      case 'shower': this.play('hillmove', .5); this.arenaSays('raining', 25, 1, 1); break; // the warning
+      case 'rain': this.play('goldrain', .4 + .5 * at); break; // and there it falls
+      case 'spill': this.play('coinspill', (mine ? 1 : .2 + .5 * at) * clamp(.6 + (n.many || 1) * .05, .6, 1)); if (mine) this.arenaSays('spill', 16, .6); else if (at > .7) this.arenaSays('loot', 22, .5); break;
+    }
+  },
+
+  // ---- the menus. What he can't say now he says next, up to three things.
+  next(line, wait = 0) { const L = this.lineUp || (this.lineUp = []); if (L.length < 3) L.push(line); if (this.lineTimer) return; const go = () => { if (this.quiet() > .15 && this.awake()) { const l = L.shift(); if (l) this.say(l, 2); } if (L.length) this.lineTimer = setTimeout(go, 200); else this.lineTimer = 0; }; this.lineTimer = setTimeout(go, wait); },
+  tell(what, id, extra) {
+    if (what === 'race') this.lineUp = [];
+    switch (what) {
+      case 'title': if (!this.greeted) { this.greeted = 1; this.crowdDoes('cheer', .6); this.next('welcome', 200); } break;
+      case 'garage': this.play('rev-mid', .35); if (this.chance(.5)) this.next('garage', 500); break;
+      case 'look-truck': this.play('rev-' + this.size(id), .45); clearTimeout(this.lookAt); this.lookAt = setTimeout(() => { this.play('horn-' + id, .5); this.next('truck-' + id, 450); }, 500); break;
+      case 'buy-truck': this.crowdDoes('cheer', .9); this.play('horn-' + id, .7); this.next('buytruck', 300); this.next('truck-' + id); break;
+      case 'buy-gear': this.crowdDoes('small', .6); this.next('gear-' + id, 250); break;
+      case 'plus-gear': this.crowdDoes(extra >= 3 ? 'cheer' : 'small', .6); this.next(extra >= 3 ? 'max' : 'buygear', 250); break;
+      case 'plus-part': if (id === 'engine' || id === 'gears') this.play('rev-big', .6); else if (id === 'wheels') this.play('squeal', .6); else if (id === 'horn') this.play('joke-honk', .7); this.next(extra >= 3 ? 'max' : 'part-' + id, 350); break;
+      case 'chip': this.next('chip-' + id, 200); break;
+      case 'paint': case 'fit': case 'broke': if (this.quiet() > 3 || what === 'broke' && this.quiet() > .5) { if (what === 'broke') this.gag(['trombone', 'toot'], .5, 4); this.next(what, 200); } break;
+      case 'race': this.crowdDoes('small', .5); if (!(typeof App !== 'undefined' && App.linked && App.net && !App.net.isHost)) this.soon(60, () => this.say(id, 1)); break;
+      case 'prize': this.crowdDoes('cheer', 1, .1); if (id) this.play('horn-' + id, .7); this.next('challenge', 300); this.next('prize'); if (id) this.next('truck-' + id); break;
+      case 'challenge': this.crowdDoes('cheer', .9); this.next('challenge', 200); break;
+      case 'level': this.crowdDoes('cheer', .8); this.next('level'); break;
+      case 'unlock': case 'stars': this.next(what); break;
+      case 'cup': this.crowdDoes('cheer', 1, .1); this.play('trophy', 1); this.next(id && this.voice[id] ? id : 'cup'); if (id) this.next('cup'); break;
+      case 'end': this.crowdDoes('cheer', 1, .1); this.next('end'); break;
+    }
+  },
+});
+// Crates that hit everybody: he calls them out whoever set them off.
+Sound.BIG = new Set(['piano', 'meteors', 'ufo', 'twister', 'disco', 'thunder', 'tiny', 'duck']);

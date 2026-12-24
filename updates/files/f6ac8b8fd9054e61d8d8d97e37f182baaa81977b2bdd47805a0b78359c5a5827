@@ -1,0 +1,150 @@
+// The garage: the truck on its lift at the left (the game draws it, behind), its two slots and the scales under it, and a panel at the
+// right with five tabs. Everything a kid can buy is tapped once to see what it does (the bars show before and after), then bought with one big button.
+var UIX = window.UIX || {};
+
+(() => {
+  const X = UIX, G = X.G = { truck: 'rusty', tab: 'gear', kind: 'weapon', slot: 0, gear: null, part: null, chip: null };
+  const RATE = [['speed', 'p-engine', '#ff5a3c'], ['accel', 'p-gears', '#ff9d1f'], ['grip', 'p-wheels', '#5fd33a'], ['hull', 'p-hull', '#b98bff', 15], ['energy', 'bolt', '#22c8ff', 17], ['refill', 'refill', '#a4f03a']]; // the same pictures as the parts that raise them; refill: how fast energy comes back; last, what a full bar is, so the best truck with every part still fits
+  const mine = () => App.me.trucks[G.truck], level = () => levelOf(App.me.xp);
+  const stats = ch => (mine() ? App.stats(G.truck, ch) : buildStats(G.truck, newTruck()));
+  // The bars show what the truck really does, so a heavy load can be seen pulling SPEED and ZOOM down a little, and a heavy truck its health.
+  // Worked out from the rules themselves (an empty truck without and with one part), so the marks stay right when the rules change.
+  const mark = (part, stat, rate) => { let q = null; return v => { if (!q) { const own = newTruck([null, null]), at = n => buildStats('rusty', { ...own, parts: { ...own.parts, [part]: n } }), a = at(0), b = at(1), k = (b[stat] - a[stat]) / (b.ratings[rate] - a.ratings[rate]); q = [a[stat] - k * a.ratings[rate], k]; } return (v - q[0]) / q[1]; }; }, topMark = mark('engine', 'top', 'speed'), goMark = mark('gears', 'accel', 'accel');
+  const bars = s => ({ ...s.ratings, speed: topMark(s.top), accel: goMark(s.accel), hull: (s.hull - 60) / 12 });
+  // The real number behind each part and each bar, and what it's counted in: the same marks out of a hundred or so as the bars, so one step up is worth looking at.
+  const VAL = { engine: [s => bars(s).speed * 10, 'SPEED'], gears: [s => bars(s).accel * 10, 'ZOOM'], wheels: [s => s.ratings.grip * 10, 'GRIP'], chassis: [s => s.carry, 'LOAD'], hull: [s => s.hull, 'HP'], shocks: [s => s.jump * 50, 'JUMP'], core: [s => s.energy, 'ENERGY'], horn: [s => 1000 / s.special, 'POWER'] };
+  const val = (p, s, d = 0) => VAL[p][0](s).toFixed(d);
+  const near = n => Math.round(n * 10) / 10;
+
+  // What each thing does, in as few words as will do. The "?" beside it shows the rest.
+  const SAY = X.SAY = {
+    tomato: 'Slows them down', popcorn: 'Big burst, up close', oil: 'Makes them slip', tacks: 'Flat tires!', snowball: 'Grows as it flies', gloves: 'Punches both sides', jack: 'Winds up and BOING!', gum: 'Sticky trap', rocket: 'They chase!', zap: 'Zaps all near you', melon: 'Splash and puddle', bales: 'Blocks the road',
+    bubble: 'Stops one hit', smoke: 'Hide and stink!', wash: 'Washes it all off', mirror: 'Shots bounce back', repair: 'Fixes you', decoy: 'A fake you', dome: 'Nothing gets in', iron: 'Hits give energy', tennis: 'Hits shots back',
+    nitro: 'Go fast!', spring: 'Jump!', magnet: 'Coins give energy', hook: 'Pulls them back', claws: 'Grip and scratch', hover: 'Float over it all', jet: 'Fast and fiery', mega: 'Get huge!', shrink: 'Shrinks all near you',
+    's-wind': 'Fixes and boosts', 's-hop': 'Leap over them', 's-freeze': 'Chills all near you', 's-chomp': 'Bites and steals', 's-stop': 'Stops all near you', 's-stomp': 'Bounces everyone', 's-honk': 'Blows them away', 's-fort': 'Nothing gets in', 's-poof': 'Trade places!', 's-grab': 'Grabs their crate', 's-storm': 'Five snowballs!', 's-boom': 'Blasts all near you',
+    'c-start': 'Boost at the start', 'c-greedy': 'More coins', 'c-feather': 'Lighter gear', 'c-mudder': 'Fast in mud and ice', 'c-lucky': 'Better crates', 'c-bully': 'Harder bumps', 'c-thrifty': 'Saves energy', 'c-medic': 'Fixes itself',
+  };
+  const DARE = { goose: n => `${n} coins in one race`, couch: () => 'Win a TEAM UP race', cow: n => `${n} hits in one race`, squid: () => 'Win the Dust Bowl on HARD', yeti: () => 'Win the Frostbite Cup', boom: n => `${n} wrecks in one battle` };
+
+  let out = 'title'; // where BACK goes: on with the campaign when I came from a race, else the title
+  X.act.garageOut = () => { App.garage(null); UI.go(X.guest() ? 'title' : out); };
+  const DAREPIC = { goose: 'coin', couch: 'n-helmet', cow: 'gloves', squid: 'star', yeti: 't-frost', boom: 'k-meteors' }; // what is counted
+  X.garageOpen = data => { if (!data || !data.keep) out = /results|levelup|prize|cup/.test(X.came) ? X.after || 'title' : X.came === 'map' || X.came === 'vs' ? X.came : 'title'; G.truck = (data && data.truck) || (data && data.keep && G.truck) || App.me.truck; if (data && data.tab) G.tab = data.tab; if (!data || !data.keep) G.gear = G.part = G.chip = null; aim(); }; // keep: back from HOW IT WORKS, just as it was
+  const aim = () => { const g = G.tab === 'gear' && (G.gear || (mine() && mine().gear[G.slot])); App.garage({ truck: G.truck, focus: g ? GEAR[g].mount : null, x: .29 }); };
+
+  // What the bars should compare with: the thing that's been tapped but not done yet.
+  function preview() {
+    const t = mine(); if (!t) return null;
+    if (G.tab === 'gear' && G.gear && !t.gear.includes(G.gear) && canGo(G.gear) && (G.gear in App.me.gear || App.gearOpen(G.gear))) { const g = [...t.gear]; g[G.slot] = G.gear; return { gear: g }; }
+    if (G.tab === 'parts' && G.part && t.parts[G.part] < 3) return { parts: { ...t.parts, [G.part]: t.parts[G.part] + 1 } };
+    return null;
+  }
+  function rating(now, next) {
+    return `<div class="rates">${RATE.map(([k, pic, c, top = 13]) => {
+      const a = clamp(now[k] / top, .04, 1), b = next ? clamp(next[k] / top, .04, 1) : a, up = b > a + .004, dn = b < a - .004;
+      return `<div class="rate${up ? ' up' : dn ? ' dn' : ''}">${X.img(pic)}<div class="bar"><u style="transform:scaleX(${Math.max(a, b).toFixed(3)})"></u><i style="background:${c};transform:scaleX(${Math.min(a, b).toFixed(3)})"></i></div></div>`;
+    }).join('')}</div>`;
+  }
+  function slots(t, s, next) {
+    const T = TRUCKS[G.truck], load = near(next ? next.load : s.load), carry = near(next ? next.carry : s.carry), over = load > carry + .001;
+    return `<div class="slots">${T.slots.map((z, i) => {
+      const g = t && t.gear[i], on = t && i === G.slot && G.tab === 'gear';
+      return `<div class="slot z${z}${on ? ' on' : ''}${g ? ' full' : ''}" data-do="slot" data-a="${i}">${g ? '' : X.size(z)}${g ? X.img(g) + (App.me.gear[g] ? `<b class="t plus">+${App.me.gear[g]}</b>` : '') : (t ? '<b class="t add">+</b>' : '')}</div>`;
+    }).join('')}
+      <div class="scales${over ? ' over' : ''}"><div class="dial">${X.img('n-weight')}<span class="t">${load}/${carry}</span></div><div class="bar"><u style="transform:scaleX(${clamp(load / carry, 0, 1).toFixed(3)})"></u><i style="transform:scaleX(${clamp(Math.min(s.load, load) / carry, 0, 1).toFixed(3)})"></i></div>${over ? '<span class="t cap">TOO HEAVY!</span>' : ''}</div></div>`;
+  }
+
+  // --- tabs
+  const TABS = [['trucks', 'n-truck'], ['gear', 'n-gear'], ['parts', 'n-parts'], ['chips', 'star'], ['paint', 'n-paint']];
+  const need = n => Math.max(0, n - App.me.coins);
+  const buyBtn = (act, arg, price) => `<div class="btn green buy${need(price) ? ' off' : ''}" data-do="${act}" data-a="${arg}" data-quiet data-main data-why="${need(price)} MORE COINS"><span class="cost">${X.price(price)}</span></div>`;
+  const starBtn = n => `<div class="btn grey buy off" data-do="none" data-why="${n - App.totalStars()} MORE STAR${n - App.totalStars() === 1 ? '' : 'S'}">${X.img('star')}<span class="t">${App.totalStars()}/${n}</span></div>`;
+  const levelBtn = n => `<div class="btn grey buy off" data-do="none" data-why="REACH LEVEL ${n}">${X.img('lock')}${X.lvl(n)}</div>`;
+  const how = id => (typeof Learn !== 'undefined' ? `<div class="btn blue round how" data-do="how" data-a="${id}"><b class="t">?</b></div>` : ''); // ui-learn.js: what it does, shown
+  // pic: what it's about; line: SAY's words for that picture, or your own; id: what the "?" explains.
+  const detail = (pic, title, line, extra, buttons, id) => `<div class="detail"><div class="side">${X.img(pic, 'lead')}${id ? how(id) : ''}</div><div class="say"><h3 class="t"${title.length > 11 ? ` style="font-size:${(29.5 / title.length).toFixed(2)}rem"` : ''}>${title}</h3>${line === undefined ? `<p>${SAY[pic] || ''}</p>` : line ? `<p>${line}</p>` : ''}${extra || ''}</div><div class="doit">${buttons || ''}</div></div>`;
+
+  // Prize trucks are won, not bought: what to do, and how close I am.
+  const dare = t => App.challenge && App.challenge(t), dareText = (t, c) => (DARE[t] ? DARE[t](c.need) : c.text), dareBar = c => c.need < 2 ? '' : `<div class="dare"><div class="bar"><i style="transform:scaleX(${c.have / c.need})"></i></div><b class="t">${c.have}/${c.need}</b></div>`;
+  function trucks() {
+    const T = TRUCKS[G.truck], S = SPECIALS[T.special], own = mine(), prize = !own && dare(G.truck);
+    return `<div class="cards ${PLAYER_TRUCKS.length > 6 ? 'dozen' : 'two'}">${PLAYER_TRUCKS.map(id => {
+      const t = TRUCKS[id], have = App.me.trucks[id], c = !have && dare(id), lock = !have && (c || level() < t.level);
+      return `<div class="card truckcard${id === G.truck ? ' on' : ''}${lock ? ' locked' : ''}${c ? ' dare1' : ''}" data-do="truck" data-a="${id}">${X.truckImg(id)}${c ? '<b class="t what">?</b>' : ''}<span class="t name">${t.name}</span><span class="tag">${have ? (App.me.truck === id ? X.TICK : '') : c ? X.img(DAREPIC[id] || 'm-gold') + (c.need < 2 || !c.have ? '' : `<span class="t">${c.have}/${c.need}</span>`) : lock ? X.img('lock') + X.lvl(t.level) : X.price(t.price)}</span></div>`;
+    }).join('')}</div>${prize ? detail(DAREPIC[G.truck] || 'm-gold', 'WIN IT!', dareText(G.truck, prize), dareBar(prize)) : detail('s-' + T.special, S.name, undefined, '', own ? '' : level() < T.level ? levelBtn(T.level) : buyBtn('buyTruck', G.truck, T.price), T.special)}`;
+  }
+  const canGo = id => TRUCKS[G.truck].slots.some(z => fitsSize(GEAR[id].size, z));
+  function gearTab() {
+    const t = mine(), id = G.gear || t.gear[G.slot], g = id && GEAR[id], have = id && id in App.me.gear, plus = have ? App.me.gear[id] : 0;
+    const grid = `<div class="kinds">${Object.keys(KINDS).map(k => `<div class="btn ${k === G.kind ? 'yellow on' : 'blue'}" data-do="kind" data-a="${k}">${X.img(X.KIND_IMG[k])}</div>`).join('')}</div><div class="cards ${gearOf(G.kind).length > 9 ? 'four' : 'three'}">${gearOf(G.kind).map(k => {
+      const e = GEAR[k], own = k in App.me.gear, lock = !own && !App.gearOpen(k), on = t && t.gear.includes(k);
+      return `<div class="card gearcard${k === G.gear ? ' on' : ''}${lock ? ' locked' : ''}${own ? ' own' : ''}${canGo(k) ? '' : ' nofit'}" data-do="gear" data-a="${k}">${lock ? '' : X.size(e.size)}${on ? X.TICK : ''}${X.img(k)}<span class="tag">${own ? (App.me.gear[k] ? X.pips(App.me.gear[k]) : '') : lock ? (e.stars ? X.img('star') + `<span class="t">${e.stars}</span>` : X.img('lock') + X.lvl(e.level)) : X.price(e.price)}</span></div>`;
+    }).join('')}</div>`;
+    if (!id) return grid + detail('n-gear', 'PICK ONE!', '');
+    const cost = Math.round(gearCost(id, plus)), info = `<div class="facts"><span>${X.img('n-weight')}<b class="t">${g.weight}</b></span><span class="juice${cost / stats().energy > .65 ? ' lots' : ''}">${X.img('bolt')}${'<i></i>'.repeat(clamp(Math.round(cost / stats().energy * 10), 1, 10))}</span></div>`; // the same blocks as in a race
+    let b = '';
+    if (!have) b = !App.gearOpen(id) ? (g.stars ? starBtn(g.stars) : levelBtn(g.level)) : buyBtn('buyGear', id, g.price);
+    else {
+      const at = t.gear.indexOf(id), why = at < 0 ? App.canFit(G.truck, G.slot, id) : '';
+      b = at >= 0 ? X.btn('unfit', 'OFF', { arg: at }) : why ? `<div class="btn grey off" data-do="none" data-why="${WHY[why] || 'TOO BIG'}">${why === 'heavy' ? X.img('n-weight') : why === 'big' ? X.size(g.size) : X.TICK.replace('class="', 'class="ic ')}</div>` : X.btn('fit', '', { color: 'green', svg: X.TICK, arg: id, main: true });
+      b += plus < 3 ? `<div class="btn blue up${need(GEAR_UP[g.size][plus]) ? ' off' : ''}" data-do="plusGear" data-a="${id}" data-quiet data-why="${need(GEAR_UP[g.size][plus])} MORE COINS"><span class="t">+1</span><span class="cost">${X.price(GEAR_UP[g.size][plus])}</span></div>` : '';
+    }
+    return grid + detail(id, g.name, undefined, info, b, id);
+  }
+  const WHY = { big: 'TOO BIG', heavy: 'TOO HEAVY', 'other slot': 'IN THE OTHER SLOT', own: 'BUY IT FIRST' };
+  function parts() {
+    const t = mine(), all = Object.keys(PARTS), id = G.part || all.find(k => t.parts[k] < 3) || all[0], n = id ? t.parts[id] : 0, face = k => (k === 'horn' ? 's-' + TRUCKS[G.truck].special : 'p-' + k), s = stats(), up = id && n < 3 && stats({ parts: { ...t.parts, [id]: n + 1 } });
+    const from = id && [0, 1].map(d => [val(id, s, d), up && val(id, up, d)]).find((v, d) => d || !up || v[0] !== v[1]); // a decimal only when it takes one to see the difference
+    return `<div class="cards rows">${Object.keys(PARTS).map(k => `<div class="card partcard${k === id ? ' on' : ''}" data-do="part" data-a="${k}">${X.img(face(k))}<div><b class="t">${val(k, s)}<small>${VAL[k][1]}</small></b>${X.pips(t.parts[k], k === id)}</div></div>`).join('')}</div>`
+      + (id ? detail(face(id), PARTS[id].name, '', `<div class="grows"><b class="t">${from[0]}</b>${up ? `${X.ON}<b class="t new1">${from[1]}</b>` : ''}</div>`, n < 3 ? buyBtn('plusPart', id, PART_PRICE[n]) : '') : detail('n-parts', 'PICK ONE!', ''));
+  }
+  function chips() {
+    const t = mine(), stars = App.totalStars(), all = Object.keys(CHIPS), id = G.chip || t.chip || all.find(k => CHIPS[k].stars > stars) || all[0]; // nothing tapped: what's on, or what comes next
+    const c = CHIPS[id], lock = stars < c.stars;
+    return `<div class="cards rows">${Object.keys(CHIPS).map(k => { const c = CHIPS[k], lock = stars < c.stars; return `<div class="card partcard${k === id ? ' on' : ''}${lock ? ' locked' : ''}" data-do="chipcard" data-a="${k}">${X.img('c-' + k)}<span class="tag">${t.chip === k ? X.TICK : lock ? X.img('star') + `<span class="t">${c.stars}</span>` : ''}</span></div>`; }).join('')}</div>`
+      + detail('c-' + id, c.name, undefined, lock ? `<div class="dare"><div class="bar"><i style="transform:scaleX(${stars / c.stars})"></i></div><b class="t">${stars}/${c.stars}</b>${X.img('star')}</div>` : '',
+        lock ? '' : t.chip === id ? X.btn('chipOut', 'OFF') : X.btn('chipIn', '', { color: 'green', svg: X.TICK, arg: id, main: true }));
+  }
+  function paint() {
+    const t = mine();
+    return `<div class="cards paints">${Object.keys(PAINTS).map(k => `<div class="card pot${t.paint === k ? ' on' : ''}${App.paintOpen(k) ? '' : ' locked'}" data-do="paint" data-a="${k}"><i class="${k === 'gold' ? k : ''}" style="${k === 'gold' ? '' : PAINTS[k] ? `background-color:${PAINTS[k]}` : 'background-image:conic-gradient(#e2342b 0 25%,#f9c81e 0 50%,#3fae3a 0 75%,#2a6fe0 0)'}"></i>${t.paint === k ? X.TICK : App.paintOpen(k) ? '' : `<span class="tag">${X.img('star')}<span class="t">${PAINT_STARS[k]}</span></span>`}</div>`).join('')}</div>`;
+  }
+  const notYours = () => { const T = TRUCKS[G.truck], c = dare(G.truck); return `<div class="notyours">${X.truckImg(G.truck)}<h3 class="t">${T.name}</h3>${c ? `<p>${dareText(G.truck, c)}</p>${dareBar(c)}` : ''}${c ? '' : level() < T.level ? levelBtn(T.level) : buyBtn('buyTruck', G.truck, T.price)}</div>`; };
+
+  X.garageHTML = () => {
+    const t = mine(), T = TRUCKS[G.truck], s = stats(), ch = preview(), n = ch && stats(ch), body = !t && G.tab !== 'trucks' ? notYours() : { trucks, gear: gearTab, parts, chips, paint }[G.tab]();
+    return `<div class="spinzone" data-spin></div>${X.back('garageOut')}
+      <div class="who"><h2>${X.gold(T.name)}</h2></div>${G.tab === 'trucks' ? rating(bars(s), n && bars(n)) : `
+      <div class="btn blue sq prev" data-do="turnTruck" data-a="-1">${X.ARROW}</div><div class="btn blue sq next" data-do="turnTruck" data-a="1">${X.ARROW.replace('arrow', 'arrow flip')}</div>`}
+      ${G.tab === 'gear' ? slots(t, s, n && ch.gear ? n : null) : ''}
+      <div class="panel">${X.purse(G.tab === 'chips' || G.tab === 'paint')}<div class="tabs">${TABS.map(([k, pic]) => `<div class="btn ${k === G.tab ? 'yellow on' : 'blue'}" data-do="tab" data-a="${k}">${X.img(pic)}</div>`).join('')}</div><div class="page p-${t || G.tab === 'trucks' ? G.tab : 'none'}">${body}</div></div>`;
+  };
+
+  // --- what taps do
+  const again = () => { aim(); X.redraw(); };
+  const said = (r, ok, sound = 'buy') => { if (r === true) { App.sfx(sound); X.toast(ok, 'good'); } else { App.sfx('no'); X.toast(r === 'coins' ? 'NOT ENOUGH COINS' : r === 'level' ? 'LEVEL TOO LOW' : r === 'stars' ? 'WIN MORE STARS' : r === 'challenge' ? 'WIN IT FIRST' : 'THAT IS THE MOST', 'bad'); } again(); };
+  const setTruck = id => { if (G.truck !== id) Snd.tell('look-truck', id); G.truck = id; G.gear = null; G.slot = 0; if (App.me.trucks[id] && App.me.truck !== id) App.use(id); again(); };
+  Object.assign(X.act, {
+    none() {}, how(id) { Learn.open(id, 'garage'); },
+    tab(k) { G.tab = k; again(); },
+    kind(k) { G.kind = k; const t = mine(), on = t.gear.find(g => g && GEAR[g].kind === k); X.act.gear(on || gearOf(k).find(g => g in App.me.gear) || gearOf(k)[0]); }, // what's on the truck of that kind, or something to look at
+    truck: setTruck, turnTruck(d) { const i = PLAYER_TRUCKS.indexOf(G.truck); App.sfx('swoosh'); setTruck(PLAYER_TRUCKS[(i + +d + PLAYER_TRUCKS.length) % PLAYER_TRUCKS.length]); },
+    slot(i) { if (!mine()) { X.toast('BUY IT FIRST'); return; } G.slot = +i; G.tab = 'gear'; G.gear = mine().gear[i]; if (G.gear) G.kind = GEAR[G.gear].kind; again(); },
+    gear(id) { // looks at it; moves to the slot it would go in if the chosen one is no good
+      G.gear = id; const t = mine(), T = TRUCKS[G.truck], at = t.gear.indexOf(id); if (at >= 0) G.slot = at; else if (!fitsSize(GEAR[id].size, T.slots[G.slot]) && fitsSize(GEAR[id].size, T.slots[1 - G.slot])) G.slot = 1 - G.slot; again();
+    },
+    fit(id) { App.fit(G.truck, G.slot, id); App.sfx('fit'); X.toast(GEAR[id].name + ' ON!', 'good'); again(); },
+    unfit(i) { App.fit(G.truck, i === '' || i === undefined ? G.slot : +i, null); App.sfx('fit'); again(); },
+    buyTruck(id) { const r = App.buyTruck(id); if (r === true) App.use(id); said(r, TRUCKS[id].name + ' IS YOURS!'); },
+    buyGear(id) { const r = App.buyGear(id); if (r === true && !App.canFit(G.truck, G.slot, id) && !mine().gear[G.slot]) App.fit(G.truck, G.slot, id); said(r, GEAR[id].name + ' IS YOURS!'); },
+    plusGear(id) { said(App.plusGear(id), GEAR[id].name + ' UP!'); }, part(k) { G.part = k; again(); }, plusPart(k) { said(App.plusPart(G.truck, k), PARTS[k].name + ' UP!'); },
+    chipcard(k) { G.chip = k; again(); }, chipIn(k) { const r = App.chip(G.truck, k); if (r === 'heavy') { App.sfx('no'); X.toast('TOO HEAVY', 'bad'); } else App.sfx('fit'); again(); }, chipOut() { X.act.chipIn(null); },
+    paint(k, b) { if (App.paint(G.truck, k) !== true) { App.sfx('no'); X.shake(b); X.toast(`${App.totalStars()}/${PAINT_STARS[k]} STARS`); return; } App.sfx('fit'); again(); },
+  });
+  X.spinInit = root => { // a finger on the truck turns it
+    const at = new Map();
+    root.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('[data-spin]')) at.set(e.pointerId, e.clientX); });
+    addEventListener('pointermove', e => { if (!at.has(e.pointerId)) return; const d = e.clientX - at.get(e.pointerId); if (d) { at.set(e.pointerId, e.clientX); App.spin(d); } });
+    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => at.delete(e.pointerId));
+  };
+})();

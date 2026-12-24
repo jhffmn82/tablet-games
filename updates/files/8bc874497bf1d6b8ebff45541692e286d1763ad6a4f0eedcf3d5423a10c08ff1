@@ -42,12 +42,16 @@ var UIX = window.UIX || {};
   X.CROSS = '<svg class="arrow" viewBox="0 0 100 100"><path d="M24 14 50 38 76 14q4-3 8 1l3 3q3 4 0 7L62 50l25 25q3 3 0 7l-3 3q-4 4-8 1L50 62 24 86q-4 3-8-1l-3-3q-3-4 0-7l25-25-25-25q-3-3 0-7l3-3q4-4 8-1Z"/></svg>';
   X.TICK = '<svg class="arrow tick" viewBox="0 0 100 100"><path d="M10 54 24 40q4-4 8 0l11 11 27-32q4-4 8 0l12 11q4 4 0 9L48 83q-5 5-10 0L10 63q-4-5 0-9Z"/></svg>';
 
-  X.purse = () => `<div class="purse"><div class="pill coins">${X.img('coin')}<span class="t" data-coins>${App.me.coins}</span></div><div class="pill stars">${X.img('star')}<span class="t">${App.totalStars()}</span></div></div>`;
-  X.lvl = n => `<div class="lvl">${X.img('star')}<b class="t">${n}</b></div>`; // my level: a star with the number in it
+  X.BT = '<svg class="bt" viewBox="0 0 100 100"><path class="egg" d="M50 3c24 0 31 18 31 47S74 97 50 97 19 79 19 50 26 3 50 3Z"/><path class="rune" d="M33 34 66 65 50 81V19L66 35 33 66"/></svg>'; // the sign to look for in Android's own panel
+  // What buys things here: coins, and my level, or on the page of star powers my stars.
+  X.purse = stars => `<div class="purse"><div class="pill coins">${X.img('coin')}<span class="t" data-coins>${App.me.coins}</span></div>${stars ? `<div class="pill stars">${X.img('star')}<span class="t">${App.totalStars()}</span></div>` : X.lvl(levelOf(App.me.xp))}</div>`;
+  X.lvl = n => `<div class="lvl"><svg viewBox="0 0 100 100"><path d="M50 5 89 27.500v45L50 95 11 72.500v-45Z"/><path class="in" d="M50 17 78 33v34L50 83 22 67V33Z"/></svg><b class="t">${n}</b></div>`; // a level: a purple nut with the number in it. Stars are only ever won in races.
   X.size = s => `<span class="size s${s}">${s}</span>`;
   X.pips = (n, next = false) => `<span class="pips">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : i === n && next ? 'next' : ''}"></i>`).join('')}</span>`;
   // One choice from a few: [[value, label, icon?], ...]
   X.seg = (act, options, now, cls = '') => `<div class="seg ${cls}">${options.map(([v, label, icon]) => `<div class="btn ${String(v) === String(now) ? 'yellow on' : 'blue'}" data-do="${act}" data-a="${esc(v)}">${icon ? X.img(icon) : ''}${label ? `<span class="t">${label}</span>` : ''}</div>`).join('')}</div>`;
+  X.LEVELS = [['easy', 'EASY'], ['medium', 'MEDIUM'], ['hard', 'HARD']]; // the first, second and third star: won on this level
+  X.starSteps = (n, cls = '') => `<div class="star3 named ${cls}">${X.LEVELS.map(([, name], i) => `<div class="${i < n ? 'on' : 'no'}">${X.img('star')}<span class="t">${name}</span></div>`).join('')}</div>`;
   X.starRow = (n, cls = '') => `<div class="star3 ${cls}">${[0, 1, 2].map(i => X.img('star', i < n ? 'on' : 'no')).join('')}</div>`;
 
   // --- redraw. Keeps the elements that are still there, so bars slide and pictures don't blink.
@@ -121,7 +125,7 @@ var UIX = window.UIX || {};
 
   // Small choices the screens remember for themselves (rivals, laps).
   const KEY = 'rumble.ui';
-  X.prefs = { skill: 'easy', laps: 3, rivals: 4, fair: true, teams: false, mode: 'vs', track: 'ranch', arena: 'pit' };
+  X.prefs = { skill: 'medium', laps: 3, rivals: 4, fair: true, teams: false, mode: 'vs', track: 'ranch', arena: 'pit' };
   try { Object.assign(X.prefs, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* no storage: fine */ }
   X.pref = (k, v) => { X.prefs[k] = v; try { localStorage.setItem(KEY, JSON.stringify(X.prefs)); } catch (e) { /* fine */ } };
   X.linked = () => (App.link.players || []).length > 1 || App.link.state === 'linked' || App.link.state === 'lost';
