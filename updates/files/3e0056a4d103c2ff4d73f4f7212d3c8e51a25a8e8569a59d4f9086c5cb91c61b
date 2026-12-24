@@ -93,7 +93,7 @@ var UIX = window.UIX || {};
       return `<div class="world">${ALL_TRACKS.map(t => { const o = App.isOpen(t), n = App.stars(t); return `<div class="stop${o ? '' : ' shut'}${t === nx ? ' next' : ''}${t === at ? ' at' : ''}${STOPS[t][0] > 80 ? ' east' : ''}" style="left:${STOPS[t][0]}%;top:${STOPS[t][1]}%" data-do="stop" data-a="${t}">${o ? `<span class="t">${ALL_TRACKS.indexOf(t) + 1}</span>` : X.img('lock')}${n ? X.starRow(n) : ''}${t === nx ? `<div class="here n${everyone().length}">${everyone().slice(0, 4).map(p => X.truckImg(p.truck)).join('')}</div>` : ''}</div>`; }).join('')}</div>
         ${X.back('menu')}<div class="pill stars">${X.img('star')}<span class="t">${App.totalStars()}</span></div>
         <div class="cups">${CUPS.map(c => { const o = App.isOpen(c.arena); return `<div class="btn sq cup ${o ? 'purple' : 'grey'}${at === c.arena ? ' on' : ''}" data-do="stop" data-a="${c.arena}">${X.img('t-' + c.id)}${o ? '' : X.img('lock', 'lk')}</div>`; }).join('')}</div>
-        <div class="dock">${X.thumb(at)}<div class="what"><h2 class="t">${TRACK_NAMES[at]}</h2>${arena ? '<p>Most wrecks wins!</p>' : X.starRow(stars)}</div>
+        <div class="dock">${X.thumb(at)}<div class="what"><h2 class="t">${X.place(at)}</h2>${arena ? X.goalLine(at) : X.starRow(stars)}</div>
           ${guest ? waitHost('PICKS') : `${cycle('skillNext', 'c-bully', skill().toUpperCase(), COLOR[skill()])}${arena || !together() ? '' : cycle('teams', 'n-helmet', T ? 'TEAMS' : 'SOLO', T ? 'green' : 'blue')}${X.btn('raceMap', open ? (arena ? 'BATTLE' : 'RACE') : 'LOCKED', { color: open ? 'green' : 'grey', cls: 'huge go' + (open ? '' : ' off'), main: true })}`}</div>`;
     },
   };
@@ -109,7 +109,7 @@ var UIX = window.UIX || {};
     const P = X.prefs, battle = P.mode === 'battle', score = Object.entries(X.tally || {}), list = battle ? ARENAS : ALL_TRACKS, sel = battle ? P.arena : P.track, can = !battle || App.isOpen(sel), teams = !battle && P.teams, n = teams ? room() : Math.min(P.rivals, room());
     return `${X.back('menu')}<div class="modes${score.length > 2 ? ' slim' : ''}">${[['vs', 'n-flags', 'RACE'], ['battle', 'n-battle', 'BATTLE']].map(([m, p, n]) => `<div class="btn ${P.mode === m ? 'yellow on' : 'blue'} big" data-do="mode" data-a="${m}">${X.img(p)}<span class="t">${n}</span></div>`).join('')}</div>
       ${score.length > 1 ? `<div class="pill tally${score.length > 2 ? ' many' : ''}">${score.map(([w, n]) => `<span class="t">${esc(score.length > 2 ? w.slice(0, 9) : w)} ${n}</span>`).join('<span class="t">-</span>')}</div>` : ''}
-      <div class="tracks ${battle ? 'three' : ''}">${list.map(t => { const o = !battle || App.isOpen(t); return `<div class="card track${t === sel ? ' on' : ''}${o ? '' : ' locked'}" data-do="pickTrack" data-a="${t}">${X.thumb(t)}<span class="t">${TRACK_NAMES[t]}</span>${o ? '' : `<div class="needs">${X.img('t-' + cupOf(t).id)}${X.img('lock')}</div>`}</div>`; }).join('')}</div>
+      <div class="tracks ${battle ? 'three' : ''}">${list.map(t => { const o = !battle || App.isOpen(t); return `<div class="card track${t === sel ? ' on' : ''}${o ? '' : ' locked'}" data-do="pickTrack" data-a="${t}">${X.thumb(t)}<span class="t">${X.place(t)}</span>${battle ? X.goalLine(t) : ''}${o ? '' : `<div class="needs">${X.img('t-' + cupOf(t).id)}${X.img('lock')}</div>`}</div>`; }).join('')}</div>
       <div class="dock vsdock">${battle ? '' : cycle('teams', 'n-helmet', P.teams ? 'TEAMS' : 'SOLO', P.teams ? 'green' : 'blue')}${cycle('rivals', 'n-robot', n, teams ? 'blue off' : 'blue')}${cycle('skillNext', 'c-bully', skill().toUpperCase(), COLOR[skill()])}${cycle('fair', 'n-truck', P.fair ? 'FAIR' : 'OURS')}
         ${X.guest() ? waitHost('PICKS') : X.btn('raceVs', battle ? 'BATTLE' : 'RACE', { color: 'green', cls: 'huge go' + (can ? '' : ' off'), main: true })}</div>`;
   } };
@@ -122,7 +122,7 @@ var UIX = window.UIX || {};
   // --- ready? data: { cfg, by }
   S.ready = { back: 'none', html: d => {
     const c = d.cfg, list = everyone(), mine = list.find(p => p.me) || {};
-    return `${X.guest() ? '' : X.back('home')}<div class="readyup"><div class="where">${X.thumb(c.track)}<div>${X.gold(TRACK_NAMES[c.track])}<p>${c.mode === 'battle' ? 'Most wrecks wins!' : c.teams ? 'Teams of two' : ''}</p></div></div>
+    return `${X.guest() ? '' : X.back('home')}<div class="readyup"><div class="where">${X.thumb(c.track)}<div>${X.gold(X.place(c.track))}${c.mode === 'battle' ? X.goalLine(c.track) : `<p>${c.teams ? 'Teams of two' : ''}</p>`}</div></div>
       <div class="versus n${list.length}">${list.map(p => `<div class="racer ${p.ready ? 'ok' : ''}">${X.truckImg(p.truck)}${tag(esc(p.name), p.me ? 'me' : '')}<div class="tick">${p.ready ? X.TICK : ''}</div></div>`).join('')}</div>
       ${mine.ready ? `<div class="bigwait">${wait(list.every(p => p.ready) ? 'HERE WE GO!' : 'WAITING FOR ' + names(list.filter(p => !p.ready).map(p => p.name)))}</div>` : X.btn('ready', 'READY!', { color: 'green', cls: 'huge', main: true })}</div>`;
   } };
@@ -130,12 +130,12 @@ var UIX = window.UIX || {};
 
   // --- building the track, before the flag
   const TIPS = ['Skid, then let go: BOOST!', 'Got a crate? TAP it!', 'Land on trucks to squash them!', 'Blue cells give you energy.', 'Special glows? TAP it!'];
-  S.loading = { back: 'none', open() { const t = pick(TIPS); S.loading.tip = t; }, html: d => `<div class="loading">${X.thumb(d.cfg.track)}${X.gold(TRACK_NAMES[d.cfg.track])}<i class="dots3"><u></u><u></u><u></u></i><p>${S.loading.tip}</p></div>` };
+  S.loading = { back: 'none', open() { const t = pick(TIPS); S.loading.tip = t; }, html: d => `<div class="loading">${X.thumb(d.cfg.track)}${X.gold(X.place(d.cfg.track))}<i class="dots3"><u></u><u></u><u></u></i>${ARENAS.includes(d.cfg.track) ? X.goalLine(d.cfg.track) : `<p>${S.loading.tip}</p>`}</div>` };
 
   // --- results
   let stopCount = null;
   const time = s => { s = Math.round(s * 10) / 10; const m = Math.floor(s / 60); return `${m}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
-  const thing = u => { const [k, id] = u.split(':'); return { truck: () => [X.truckImg(id), TRUCKS[id].name], prize: () => [X.truckImg(id), TRUCKS[id].name], gear: () => [X.img(id), GEAR[id].name], track: () => [X.thumb(id), TRACK_NAMES[id]], arena: () => [X.thumb(id), TRACK_NAMES[id]], chip: () => [X.img('c-' + id), CHIPS[id].name] }[k](); };
+  const thing = u => { const [k, id] = u.split(':'); return { truck: () => [X.truckImg(id), TRUCKS[id].name], prize: () => [X.truckImg(id), TRUCKS[id].name], gear: () => [X.img(id), GEAR[id].name], track: () => [X.thumb(id), TRACK_NAMES[id]], arena: () => [X.thumb(id), X.place(id)], chip: () => [X.img('c-' + id), CHIPS[id].name] }[k](); };
   X.news = (list, n) => // new things, each a picture and its name
     list && list.length ? `<div class="news">${list.slice(0, n).map(u => { const [p, a] = thing(u); return `<div class="new">${p}<span class="t">${a}</span></div>`; }).join('')}${list.length > n ? `<div class="new more"><span class="t">+${list.length - n}</span></div>` : ''}</div>` : '';
   S.results = {
@@ -144,9 +144,10 @@ var UIX = window.UIX || {};
       const i = d.order.findIndex(o => o.me), battle = d.mode === 'battle', c = d.coins, sum = c.found + c.prize + c.bonus, lv = d.level[1], a = LEVEL_XP[lv - 1], b = LEVEL_XP[lv], xp = App.me.xp, T = d.teams, at = T ? T.findIndex(t => t.me) : i, more = X.queue.length;
       const place = `${at + 1}${X.ORD[at + 1]} PLACE`, head = at === 0 ? (battle ? 'CHAMPION!' : T ? 'YOUR TEAM WON!' : 'YOU WON!') : at > 0 && at < 3 ? place + '!' : place;
       const step = (k, me, trucks, name, small) => `<div class="step${trucks.length > 1 ? ' duo' : ''} p${k + 1}${me ? ' me' : ''}">${X.img(['m-gold', 'm-silver', 'm-bronze'][k], 'medal')}<div class="rides r${trucks.length}">${trucks.map(t => X.truckImg(t, 'ride')).join('')}</div><div class="block"><b class="t">${k + 1}</b><span class="t">${name}</span><small>${small}</small></div></div>`;
+      const goal = battle && (d.goal === undefined ? X.goal(d.track || d.cfg.track) : X.GOALS[d.goal] || {}), points = o => (goal.name ? `<span class="pts">${X.img(goal.icon)}<b>${o.score === undefined ? o.wrecks : o.score}</b></span>` : `${o.wrecks} wreck${o.wrecks === 1 ? '' : 's'}`);
       const rest = T ? d.order : d.order.slice(3), from = T ? 1 : 4;
       return `${at < 3 ? X.confetti([110, 50, 32][at]) + X.cannons([44, 22, 12][at]) : X.cannons(8)}<div class="finish">${X.gold(head)}</div>
-        <div class="podium">${[1, 0, 2].filter(k => (T || d.order)[k]).map(k => { if (T) { const t = T[k]; return step(k, t.me, t.members.map(n => (d.order.find(o => o.name === n) || {}).truck || 'rusty'), t.name, t.points + ' points'); } const o = d.order[k]; return step(k, o.me, [o.truck], short(o.name), battle ? `${o.wrecks} wreck${o.wrecks === 1 ? '' : 's'}` : o.time ? time(o.time) : ""); }).join('')}</div>
+        <div class="podium">${[1, 0, 2].filter(k => (T || d.order)[k]).map(k => { if (T) { const t = T[k]; return step(k, t.me, t.members.map(n => (d.order.find(o => o.name === n) || {}).truck || 'rusty'), t.name, t.points + ' points'); } const o = d.order[k]; return step(k, o.me, [o.truck], short(o.name), battle ? points(o) : o.time ? time(o.time) : ""); }).join('')}</div>
         <div class="rest">${rest.map((o, k) => `<div class="${o.me ? 'me' : ''}"><b class="t">${k + from}</b>${X.truckImg(o.truck)}</div>`).join('')}</div>
         <div class="earned"><div class="haul">${d.mode === 'campaign' ? `<div class="won3" data-step>${X.starRow(d.won === undefined ? d.stars : d.won)}</div>` : ''}
           <div class="line got" data-step><b class="t" data-n="${sum}" data-plus="+">+0</b></div>

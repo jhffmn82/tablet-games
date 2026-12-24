@@ -196,14 +196,40 @@ class Driver {
   }
 
   // ---- Battles: choose somebody or something, and find a way there.
+  // For a player with lots of help: where to steer in an arena.
+  guide(dt) { if ((this.think2 = (this.think2 || 0) - dt) <= 0) { this.think2 = .4; this.hunt(); } return this.fight(dt); }
   hunt() {
     const r = this.race, t = this.t, S = this.style, low = t.hull < t.stats.hull * .4, foes = r.trucks.filter(o => o !== t && !o.out && !ally(o, t) && !o.fx.smoke), big = t.fx.mega || t.fx.iron || t.fx.dome || t.fx.ride;
-    let best = null, b = 0;
-    for (const o of foes) { if (this.mercy(o) || this.busy(o)) continue; const d = hypot(o.x - t.x, o.y - t.y), v = (.7 + S.mop * (1 - o.hull / o.stats.hull) + S.ram * .12) * 30 / (18 + d) * (low && !big ? .45 : 1) * (this.goal === o ? 1.25 : 1) * (o.fx.dome || o.fx.mega ? .4 : 1) * (big ? 1.4 : 1) * (o.helpless ? (t.habit.crush ? 2 : 1.3) : 1) * (t.habit.arms && o.crate && !t.crate && t.charge >= 1 ? 1.4 : 1); if (v > b) { b = v; best = o; } }
-    for (const p of r.pickups) { if (p.off > r.time || p.kind === 'tnt') continue; const d = hypot(p.x - t.x, p.y - t.y), v = (p.kind === 'crate' ? (t.crate ? 0 : (low ? 2.4 : 1.1) * S.greed[0]) : p.kind === 'cell' ? 1.9 * (1 - t.energy / t.stats.energy) * S.greed[1] : .15) * 22 / (14 + d); if (v > b) { b = v; best = p; } }
+    let best = null, b = 0; const Q = r.goal && this.quest(foes, low && !big); if (Q) { best = Q.at; b = Q.v; }
+    for (const o of foes) { if (this.mercy(o) || this.busy(o)) continue; const d = hypot(o.x - t.x, o.y - t.y), v = (.7 + S.mop * (1 - o.hull / o.stats.hull) + S.ram * .12) * 30 / (18 + d) * (low && !big ? .45 : 1) * (this.goal === o ? 1.25 : 1) * (o.fx.dome || o.fx.mega ? .4 : 1) * (big ? 1.4 : 1) * (o.helpless ? (t.habit.crush ? 2 : 1.3) : 1) * (t.habit.arms && o.crate && !t.crate && t.charge >= 1 ? 1.4 : 1) * (r.goal ? this.worth(o) : 1); if (v > b) { b = v; best = o; } }
+    for (const p of r.pickups) { if (p.off > r.time || p.kind === 'tnt' || p.kind === 'gold') continue; const d = hypot(p.x - t.x, p.y - t.y), v = (p.kind === 'crate' ? (t.crate ? 0 : (low ? 2.4 : 1.1) * S.greed[0]) : p.kind === 'cell' ? 1.9 * (1 - t.energy / t.stats.energy) * S.greed[1] : .15) * 22 / (14 + d); if (v > b) { b = v; best = p; } }
     this.goal = best;
   }
-  clear(x, y) { const t = this.t, T = this.race.track, d = hypot(x - t.x, y - t.y), n = Math.ceil(d / 3); for (let i = 1; i < n; i++) if (T.edge(lerp(t.x, x, i / n), lerp(t.y, y, i / n)) < 1.8) return false; return true; }
+  // What this arena is about, as something to drive to: { at, v }, or nothing. at.stay: get there and stay there.
+  quest(foes, low) {
+    const r = this.race, t = this.t, H = r.hill, P = r.penguin, far = q => hypot(q.x - t.x, q.y - t.y), keen = (.75 + .25 * r.level.use) * (.85 + .3 * ((t.k * 7 + 3) % 6) / 5) * (low ? .7 : 1) * (.88 + .05 * t.place), top = k => (k.place === 1 ? 1.25 : k.place > 3 ? .8 : 1); // everybody goes for whoever is winning
+    if (H) {
+      if (H.king === t.k) return { at: { x: H.x, y: H.y, stay: H.r }, v: 3 };
+      const to = H.next && H.left < 2.5 + t.k % 2 ? H.next : H, k = r.trucks[H.king]; let n = 0; for (const o of r.trucks) if (o !== t && !o.human && !o.out && hypot(o.x - to.x, o.y - to.y) < 14) n++;
+      if (k && to === H && (this.mercy(k) || this.busy(k))) return { at: { x: H.x, y: H.y, stay: H.r + 9 }, v: .35 * keen }; // a player who was just hit gets a moment on the throne
+      return { at: k && to === H && far(k) < 16 ? k : { x: to.x, y: to.y, stay: H.r }, v: 2.7 * keen * (k && to === H ? top(k) : 1.1) * 45 / (45 + far(to)) / (1 + .15 * n) };
+    }
+    if (P) {
+      if (P.k === t.k) { // run: to wherever there's most room
+        let best = null, b = -1e9; for (const q of r.track.roam) { const d = far(q); if (d < 9 || d > 48) continue; let near = 60; for (const o of r.trucks) if (o !== t && !o.out) near = Math.min(near, hypot(o.x - q.x, o.y - q.y)); const turn = Math.abs(wrap(Math.atan2(q.y - t.y, q.x - t.x) - t.h)), v = near * 1.2 - turn * 9 - d * .15 + (this.goal === q ? 6 : 0) + (this.clear(q.x, q.y) ? 8 : 0); if (v > b) { b = v; best = q; } }
+        return best && { at: best, v: 9 };
+      }
+      const k = r.trucks[P.k]; if (k) return ally(k, t) || this.mercy(k) || this.busy(k) ? null : { at: k, v: 2.8 * keen * top(k) * 45 / (45 + far(k)) };
+      if (P.shy === t.k && P.until > r.time + .3) return null; const d = far(P) / 26, s = Math.min(1.2, d); return { at: { x: P.x + P.vx * s * .75, y: P.y + P.vy * s * .75 }, v: 3.2 * keen * 40 / (40 + far(P)) };
+    }
+    // Gold: where the most lies, soonest. Under a shower that's coming down, or after whoever has a lot.
+    let best = null, b = 0; const L = r.pickups; for (const p of L) { if (p.kind !== 'gold' || p.off > r.time + .3) continue; const d = far(p); if (d > 60) continue; let n = 0; for (const q of L) if (q.kind === 'gold' && q.off <= r.time + .3 && Math.abs(q.x - p.x) < 6 && Math.abs(q.y - p.y) < 6) n++; const v = (.5 + .25 * Math.min(n, 9)) * 22 / (13 + d) * (1 - .15 * Math.abs(wrap(Math.atan2(p.y - t.y, p.x - t.x) - t.h)) / Math.PI); if (v > b) { b = v; best = p; } }
+    const w = r.shower; if (w) { const v = 2.4 * 30 / (24 + far(w)); if (v > b) { b = v; best = { x: w.x, y: w.y, stay: 7 }; } }
+    return best && { at: best, v: b * keen };
+  }
+  // In an arena with a goal, some are better worth a fight than others.
+  worth(o) { const r = this.race; return r.hill ? (r.hill.king === o.k ? 1.7 : hypot(o.x - r.hill.x, o.y - r.hill.y) < 12 ? 1.1 : .6) : r.penguin ? (r.penguin.k === o.k ? 2 : .55) : .35 + Math.min(1.5, o.score / 22); }
+  clear(x, y) { const t = this.t, T = this.race.track, hot = this.race.goal && !t.fx.hover && !['lava', 'water'].includes(t.on), d = hypot(x - t.x, y - t.y), n = Math.ceil(d / 3); for (let i = 1; i < n; i++) if (T.edge(lerp(t.x, x, i / n), lerp(t.y, y, i / n)) < 1.8 || hot && ['lava', 'water'].includes(T.surface(lerp(t.x, x, i / n), lerp(t.y, y, i / n)))) return false; return true; }
   fight(dt) {
     const r = this.race, t = this.t, T = r.track, g = this.goal, S = this.style; let x = T.size[0] / 2, y = T.size[1] / 2;
     if (g) {
@@ -223,11 +249,20 @@ class Driver {
       }
     }
     if (this.via) { x = this.via.x; y = this.via.y; }
+    if (g && g.stay && hypot(g.x - t.x, g.y - t.y) < g.stay) return this.stand(g);
     let steer = this.aimAt(x, y); const off = Math.abs(wrap(Math.atan2(y - t.y, x - t.x) - t.h));
     // Feel for walls, traps and hot things in front.
     const feel = a => { let d = 0; for (const s of [5, 9, 13]) { const px = t.x + Math.cos(t.h + a) * s, py = t.y + Math.sin(t.h + a) * s; if (T.edge(px, py) < 1.6 || (!t.fx.hover && ['lava', 'water'].includes(T.surface(px, py))) || r.drops.some(q => q.kind !== 'decoy' && q.by !== t.k && hypot(q.x - px, q.y - py) < q.r + 1.5) || r.tnt.some(q => q.off <= r.time && hypot(q.x - px, q.y - py) < 3)) break; d = s; } return d; };
     const m = feel(0); if (m < 13) { const l = feel(.6), q = feel(-.6); if (Math.max(l, q) > m) steer = l > q ? Math.max(steer, 1 - m / 20) : Math.min(steer, -1 + m / 20); }
+    // Too fast for the edge of the island: ease off, and straighten the wheel's work out with the brake.
+    if (r.goal && !t.air && !t.fx.hover && t.speed > 9) for (const s of [.3, .6]) if (T.surface(t.x + t.vx * s, t.y + t.vy * s) === 'lava') return { steer, gas: 0, brake: Math.abs(steer) < .4 || t.speed < 11 ? 1 : 0 };
     return { steer, gas: off > 1.6 && t.speed > 12 ? .2 : 1, brake: m === 0 && t.speed > 14 ? 1 : 0 };
+  }
+
+  // In the circle: turn towards whoever is near, and stay in.
+  stand(g) {
+    const t = this.t, d = hypot(g.x - t.x, g.y - t.y); let x = g.x, y = g.y; if (d < g.stay * .5) { let b = 26; for (const o of this.race.trucks) if (o !== t && !o.out && !ally(o, t)) { const q = hypot(o.x - t.x, o.y - t.y); if (q < b) { b = q; x = o.x; y = o.y; } } }
+    const fast = d < g.stay * .5 ? 5 : 9, out = (t.vx * (t.x - g.x) + t.vy * (t.y - g.y)) / (d || 1); return { steer: this.aimAt(x, y), gas: t.speed < fast ? .7 : 0, brake: t.speed > fast + 3 && (out > 0 || t.speed > 14) ? 1 : 0 };
   }
 
   // ---- Using things.

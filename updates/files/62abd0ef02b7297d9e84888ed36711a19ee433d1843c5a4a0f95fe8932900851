@@ -37,7 +37,7 @@ class Truck {
     this.mine = false;            // this tablet moves it
     this.vx = this.vy = this.vz = this.w = 0; this.air = false; this.airTime = 0;
     this.steer = 0; this.spin = 0; this.pitch = this.roll = 0; this.susp = [0, 0, 0, 0]; this.suspV = 0; this.sq = 1;
-    this.hull = this.stats.hull; this.energy = this.stats.energy * .5; this.charge = .35; this.cool = [0, 0]; this.fired = [99, 99]; this.specialAge = 99;
+    this.hull = this.stats.hull; this.energy = 0; this.charge = 0; this.warm = 0; this.cool = [0, 0]; this.fired = [99, 99]; this.specialAge = 99;
     this.fx = {}; this.immune = 0; this.crate = null; this.rolling = 0; this.coins = 0; this.wrecks = 0; this.slid = 0; this.stuck = 0;
     this.idx = -1; this.lap = 0; this.dist = 0; this.place = k + 1; this.done = null; this.far = 0; this.wrong = 0; this.lastBy = -1; this.spinWay = 1; this.spinRate = 6.3; this.repairs = 1; this.dip = 0;
     const s = track.spawns[k % track.spawns.length]; this.put(s.x, s.y, s.h);
@@ -137,7 +137,7 @@ class Truck {
     if (this.rolling > 0) this.rolling -= dt;
     for (const i of [0, 1]) { if (this.cool[i] > 0) this.cool[i] -= dt; this.fired[i] += dt; }
     this.specialAge += dt;
-    this.energy = Math.min(S.energy, this.energy + S.charge * (this.near ? 1.5 : 1) * dt); this.charge = Math.min(1, this.charge + dt / S.special);
+    this.energy = Math.min(S.energy, this.energy + S.charge * (this.near ? 1.5 : 1) * Math.min(1, .3 + (this.warm += dt) / 15) * dt); this.charge = Math.min(1, this.charge + dt / S.special);
     if (fx.repair) this.hull = Math.min(S.hull, this.hull + dt * GEAR.repair.heal * this.repairs);
     if (S.chip === 'medic') this.hull = Math.min(S.hull, this.hull + dt * 1.2);
   }

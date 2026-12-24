@@ -202,9 +202,9 @@ class Sound {
 
 Sound.HOME = document.currentScript ? document.currentScript.src.replace(/[^/]*$/, '') : 'js/'; Sound.got = {};
 // Names that share a recording, how soon a sound may come again (secs), and the ones that must keep their exact pitch.
-Sound.SAME = { 'hit-tomato': 'splat', 'hit-pop': 'hit-jack', 'hit-rocket': 'boom', 'hit-melon': 'splash', 'hit-spin': 'hit-oil', 'hit-stomp': 'boom', 'hit-duck': 'duck', 'hit-piano': 'pianosmash', 'hit-thunder': 'thunder', 'hit-meteor': 'meteor', 'hit-ride': 'boom', 'hit-disco': 'disco' };
-Sound.OFTEN = { 'own-goose': .6, 'own-couch': .5, grr: 3, bump: .1, wall: .13, land: .1, coin: .05, splat: .06, boom: .07, clank: .2, flap: .25, firebreath: .12, ablaze: .3, dragon: 3 };
-Sound.TUNED = new Set(['tap', 'no', 'buy', 'open', 'star', 'count', 'go', 'lap', 'finish', 'trophy', 'got-crate', 'got-cell', 'battery', 'wrench']);
+Sound.SAME = { 'got-gold': 'got-coin', 'hit-tomato': 'splat', 'hit-pop': 'hit-jack', 'hit-rocket': 'boom', 'hit-melon': 'splash', 'hit-spin': 'hit-oil', 'hit-stomp': 'boom', 'hit-duck': 'duck', 'hit-piano': 'pianosmash', 'hit-thunder': 'thunder', 'hit-meteor': 'meteor', 'hit-ride': 'boom', 'hit-disco': 'disco' };
+Sound.OFTEN = { 'hit-burn': .4, crown: 1, squawk: .7, slide: .5, coinspill: .2, goldrain: 2, hillmove: 1, 'own-goose': .6, 'own-couch': .5, grr: 3, bump: .1, wall: .13, land: .1, coin: .05, splat: .06, boom: .07, clank: .2, flap: .25, firebreath: .12, ablaze: .3, dragon: 3 };
+Sound.TUNED = new Set(['tap', 'no', 'buy', 'open', 'star', 'count', 'go', 'lap', 'finish', 'trophy', 'got-crate', 'got-cell', 'battery', 'wrench', 'crown', 'hillmove']);
 
 Sound.BANK = {
   // menus

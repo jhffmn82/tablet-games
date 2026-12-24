@@ -128,10 +128,10 @@ const App = {
   launch() { if (!this.race_ || this.live) return; this.live = true; UI.go('race', { cfg: this.race_.cfg, loading: false }); Snd.music(cupOf(this.race_.cfg.track).id); Snd.tell('race', this.race_.cfg.track); },
 
   // Everything a tablet needs to drop into a race that's already going.
-  snapshot() { const r = this.race_; return { time: r.time, paused: this.paused && { by: this.paused.by || this.me.name }, trucks: r.trucks.map(packTruck), more: r.trucks.map(t => [t.coins, t.wrecks, t.score || 0, t.done, t.crate]), off: r.pickups.map(p => (p.off > r.time ? Math.round((p.off - r.time) * 10) : 0)), drops: r.drops.map(d => ({ ...d, last: undefined })), id: r.nextId }; },
+  snapshot() { const r = this.race_; return { time: r.time, paused: this.paused && { by: this.paused.by || this.me.name }, trucks: r.trucks.map(packTruck), more: r.trucks.map(t => [t.coins, t.wrecks, t.score || 0, t.done, t.crate, t.kills]), goal: r.saveGoal(), off: r.pickups.map(p => (p.off > r.time ? Math.round((p.off - r.time) * 10) : 0)), drops: r.drops.map(d => ({ ...d, last: undefined })), id: r.nextId }; },
   catchUp(s) {
-    const r = this.race_; r.time = s.time; s.trucks.forEach((a, k) => { const t = r.trucks[k]; t.seen = false; unpackTruck(t, a, 0); const [c, w, n, d, cr] = s.more[k]; Object.assign(t, { coins: c, wrecks: w, score: n, done: d, crate: cr }); if (t.k === r.me) { Object.assign(t, { x: a[1] / 100, y: a[2] / 100, h: a[4] / 1000 }); t.z = r.track.height(t.x, t.y); if (r.track.line) t.idx = r.track.near(t.x, t.y, -1); t.rx = null; t.immune = 2; } });
-    s.off.forEach((v, i) => { if (v) r.pickups[i].off = r.time + v / 10; }); r.drops = s.drops; r.nextId = s.id + 50000; this.counted = 0; this.launch(); if (s.paused) this.setPause({ ...s.paused, mine: false });
+    const r = this.race_; r.time = s.time; s.trucks.forEach((a, k) => { const t = r.trucks[k]; t.seen = false; unpackTruck(t, a, 0); const [c, w, n, d, cr, kl] = s.more[k]; Object.assign(t, { coins: c, wrecks: w, score: n, done: d, crate: cr, kills: kl }); if (t.k === r.me) { Object.assign(t, { x: a[1] / 100, y: a[2] / 100, h: a[4] / 1000 }); t.z = r.track.height(t.x, t.y); if (r.track.line) t.idx = r.track.near(t.x, t.y, -1); t.rx = null; t.immune = 2; } });
+    s.off.forEach((v, i) => { if (v) r.pickups[i].off = r.time + v / 10; }); r.loadGoal(s.goal); r.drops = s.drops; r.nextId = s.id + 50000; this.counted = 0; this.launch(); if (s.paused) this.setPause({ ...s.paused, mine: false });
   },
   returned(p) { const r = this.race_; if (!r || r.over || !r.trucks.some(t => t.who.key === p.pid)) { if (this.asked) this.net.say(p, { t: 'ask', cfg: this.asked }); return; } const t = r.trucks.find(t => t.who.key === p.pid); r.own(t.k, false); t.seen = false; this.net.say(p, { t: 'race', cfg: r.cfg, now: this.snapshot() }); },
   release(pid) { const r = this.race_, t = r && r.trucks.find(t => t.who.key === pid); if (t && !t.mine) r.own(t.k, true); },
@@ -155,9 +155,9 @@ const App = {
     const cfg = r.cfg, cup = cupOf(cfg.track), order = r.order.map(k => r.trucks[k]), teams = r.teams(), people = order.filter(t => t.human);
     const place = teams && teams.find(q => q.members.some(t => t.human)) ? teams.findIndex(q => q.members.some(t => t.human)) + 1 : Math.min(...people.map(t => order.indexOf(t) + 1));
     const camp = { best: {}, tries: {} }; if (cfg.mode === 'campaign') { camp.tries[cfg.track] = (this.save.camp.tries[cfg.track] || 0) + 1; if (place <= 3) camp.best[cfg.track] = place; }
-    const feats = {}; for (const t of people) feats[t.who.key] = { ...(cfg.mode !== 'battle' ? { coins: t.coins } : { wrecks: t.score || 0 }), hits: t.hits || 0, ...(teams && teams[0].members.includes(t) ? { team: 1 } : {}) };
-    const awards = {}; for (const t of people) { const i = order.indexOf(t), k = cup.prize * (cfg.mode === 'campaign' ? 1 : .7), tp = teams ? teams.findIndex(q => q.members.includes(t)) : -1; const prize = Math.round((teams ? [115, 80, 55][tp] : PRIZE[i]) * k), found = t.coins, bonus = (t.score || 0) * 6 + (t.stats.chip === 'greedy' ? Math.round((prize + found) * .25) : 0); awards[t.who.key] = { found, prize, bonus, xp: Math.round((teams ? [60, 48, 36][tp] : PRIZE_XP[i]) * (cfg.mode === 'campaign' ? cup.prize : cup.prize * .7)) }; }
-    const res = { cfg: { mode: cfg.mode, track: cfg.track, laps: cfg.laps, skill: cfg.skill, teams: !!cfg.teams, rivals: cfg.rivals, fair: cfg.fair }, seed: cfg.seed, camp, place, awards, feats, order: order.map(t => ({ key: t.who.key, name: t.name, truck: t.kind, paint: t.own.paint, color: t.who.color, time: t.done, wrecks: t.score || 0, human: t.human })), teams: teams && teams.map(q => ({ name: TEAMS[q.team].name, color: TEAMS[q.team].color, points: q.points, members: q.members.map(t => t.name), keys: q.members.map(t => t.who.key) })) };
+    const feats = {}; for (const t of people) feats[t.who.key] = { ...(cfg.mode !== 'battle' ? { coins: t.coins } : { wrecks: t.kills }), hits: t.hits || 0, ...(teams && teams[0].members.includes(t) ? { team: 1 } : {}) };
+    const awards = {}; for (const t of people) { const i = order.indexOf(t), k = cup.prize * (cfg.mode === 'campaign' ? 1 : .7), tp = teams ? teams.findIndex(q => q.members.includes(t)) : -1; const prize = Math.round((teams ? [115, 80, 55][tp] : PRIZE[i]) * k), found = t.coins, bonus = t.kills * 6 + (t.stats.chip === 'greedy' ? Math.round((prize + found) * .25) : 0); awards[t.who.key] = { found, prize, bonus, xp: Math.round((teams ? [60, 48, 36][tp] : PRIZE_XP[i]) * (cfg.mode === 'campaign' ? cup.prize : cup.prize * .7)) }; }
+    const res = { cfg: { mode: cfg.mode, track: cfg.track, laps: cfg.laps, skill: cfg.skill, teams: !!cfg.teams, rivals: cfg.rivals, fair: cfg.fair }, goal: r.goal, seed: cfg.seed, camp, place, awards, feats, order: order.map(t => ({ key: t.who.key, name: t.name, truck: t.kind, paint: t.own.paint, color: t.who.color, time: t.done, score: t.score, wrecks: t.kills, human: t.human })), teams: teams && teams.map(q => ({ name: TEAMS[q.team].name, color: TEAMS[q.team].color, points: q.points, members: q.members.map(t => t.name), keys: q.members.map(t => t.who.key) })) };
     this.net.tell({ t: 'results', r: res }); this.settle(res);
   },
   settle(res) {
@@ -172,7 +172,7 @@ const App = {
     un.unshift(...this.prizes().map(t => 'prize:' + t));
     const newCup = CUPS.find(c => this.cupDone(c.id) && !cups.includes(c.id)); this.changed();
     const me = q => q.key === this.me.id;
-    UI.go('results', { mode: res.cfg.mode, track: res.cfg.track, order: res.order.map(q => ({ ...q, me: me(q) })), teams: res.teams && res.teams.map(q => ({ ...q, me: q.keys.includes(this.me.id) })), coins: { found: a.found, prize: a.prize, bonus: a.bonus }, xp: a.xp, level: [before, after], unlocked: un, stars: res.cfg.mode === 'campaign' ? this.stars(res.cfg.track) : 0, won: res.place <= 3 ? 4 - res.place : 0, cup: newCup ? newCup.id : null, ending: newCup && newCup.id === 'melt', host: this.boss, cfg: res.cfg });
+    UI.go('results', { mode: res.cfg.mode, goal: res.goal || null, track: res.cfg.track, order: res.order.map(q => ({ ...q, me: me(q) })), teams: res.teams && res.teams.map(q => ({ ...q, me: q.keys.includes(this.me.id) })), coins: { found: a.found, prize: a.prize, bonus: a.bonus }, xp: a.xp, level: [before, after], unlocked: un, stars: res.cfg.mode === 'campaign' ? this.stars(res.cfg.track) : 0, won: res.place <= 3 ? 4 - res.place : 0, cup: newCup ? newCup.id : null, ending: newCup && newCup.id === 'melt', host: this.boss, cfg: res.cfg });
     const prize = un.find(u => u.startsWith('prize:')); // the announcer has room for three things: the biggest first
     if (newCup) Snd.tell('cup', newCup.id); if (newCup && newCup.id === 'melt') Snd.tell('end'); if (prize) Snd.tell('prize', prize.slice(6)); if (after > before) Snd.tell('level'); else if (un.length && !prize) Snd.tell('unlock');
     this.live = false; Snd.engines([], false);
@@ -208,7 +208,7 @@ const App = {
     if (r.outbox.length) { this.net.tell({ t: 'ev', list: r.outbox.splice(0) }); }
     this.tickNet = (this.tickNet || 0) + dt; if (this.tickNet < .05) return; this.tickNet = 0;
     const T = Math.round(r.time * 1000);
-    for (const p of this.net.peers) this.net.wave(p, { T, s: this.net.isHost ? r.trucks.filter(t => t.who.key !== p.pid || t.mine).map(packTruck) : r.trucks.filter(t => t.mine).map(packTruck), ...(this.net.isHost ? { c: r.trucks.map(t => [t.coins, t.place, t.score || 0]) } : {}) });
+    for (const p of this.net.peers) this.net.wave(p, { T, s: this.net.isHost ? r.trucks.filter(t => t.who.key !== p.pid || t.mine).map(packTruck) : r.trucks.filter(t => t.mine).map(packTruck), ...(this.net.isHost ? { c: r.trucks.map(t => [t.coins, t.place, t.score || 0]), g: r.tellGoal() } : {}) });
   },
   waved(p, u) {
     const r = this.race_; if (!r || !u || !u.s || !this.live) return; const lag = p.rtt / 2000;
@@ -217,6 +217,7 @@ const App = {
       const now = performance.now() / 1000, o = u.T / 1000 - now, c = this.clockIs; if (!c || c.race !== r || o > c.best || c.off > 12) this.clockIs = { race: r, best: o, at: now, off: 0 }; else { c.best -= (now - c.at) * .01; c.at = now; c.off = o < c.best - .5 ? c.off + 1 : 0; }
       const want = now + this.clockIs.best + lag, off = want - r.time; if (Math.abs(off) > .5) r.time = want; else r.time += off * .06; u.c && u.c.forEach(([c, pl, n], k) => { const t = r.trucks[k]; t.coins = c; t.place = pl; t.score = n; });
     }
+    if (u.g) r.hearGoal(u.g, clamp(r.time - u.T / 1000, 0, .3));
     for (const a of u.s) { const t = r.trucks[a[0]]; if (t && !t.mine) unpackTruck(t, a, clamp(r.time - u.T / 1000, 0, .3)); }
   },
 

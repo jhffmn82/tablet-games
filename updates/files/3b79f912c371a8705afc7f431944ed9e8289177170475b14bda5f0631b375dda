@@ -91,5 +91,35 @@ void main() {
   }
   burst(n, x, y, z, speed, o) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = speed * (.4 + Math.random() * .8); this.add(x, y, z, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: v * (.3 + Math.random()), ...(typeof o === 'function' ? o(i) : o) }); } }
 }
+// A glowing circle on the ground that follows every bump, with a low curtain of light round it and a column that shows from far off.
+// at(x, y, r, height) builds it, only when the place changes; show({ ... }) draws it for one picture.
+class Halo {
+  constructor(eng) {
+    this.eng = eng; const gl = eng.gl; Halo.prog = Halo.prog && Halo.prog.gl === gl ? Halo.prog : Object.assign(eng.program(`
+layout(location=0) in vec3 aP; layout(location=1) in vec4 aU; uniform vec3 uSide; uniform vec4 uSize; out vec2 q; flat out float k; out float far; // aU: round 0..1, up or out 0..1, kind, across (the column). uSize: curtain height, column height and half width, how open 0..1
+uniform vec3 uMid;
+void main() { q = aU.xy; k = aU.z; vec3 p = vec3(mix(uMid.xy, aP.xy, uSize.w), aP.z); if (k > 1.5) p = uMid + uSide * aU.w * uSize.z + vec3(0., 0., aU.y * uSize.y); else if (k > .5) p.z += aU.y * uSize.x; q.x = k > 1.5 ? aU.w : aU.x; gl_Position = uVP * vec4(p, 1.); far = gl_Position.w; }`, `
+in vec2 q; flat in float k; in float far; uniform vec4 uTint, uHow; out vec4 o; // uHow: gaps in the edge 0 or 1, turning speed, column strength, floor strength
+void main() { float a, t = uFogRange.w, w = 0., dark = 0.; float gap = mix(1., smoothstep(.0, .06, abs(fract(q.x * 14. + t * uHow.y) - .5) - .2), uHow.x);
+  if (k > 1.5) { float e = 1. - q.x * q.x; a = smoothstep(0., .5, e) * pow(1. - q.y, 1.1) * smoothstep(0., .04, q.y) * uHow.z; w = smoothstep(.55, 1., e) * .75; }
+  else if (k > .5) { a = pow(1. - q.y, 2.2) * (.5 + .16 * sin(q.x * 125.66 + t * 3.)) * gap; w = .35 * (1. - q.y); }
+  else { float edge = smoothstep(.845, .865, q.y) * smoothstep(.965, .95, q.y); dark = smoothstep(.815, .83, q.y) * smoothstep(1., .985, q.y) * (1. - edge) * gap * .6; float wash = .1 + .2 * smoothstep(.3, .87, q.y) + .1 * smoothstep(.12, 0., abs(fract(q.y * 1.5 + t * .35) - .5)); a = max(edge * gap, wash * uHow.w); w = edge * .45; }
+  a *= uTint.a * smoothstep(5., 14., far); dark *= uTint.a * smoothstep(5., 14., far); if (max(a, dark) < .01) discard; o = vec4(mix(mix(uTint.rgb, vec3(1.), w) * a, vec3(.1, .05, .12) * dark, step(.001, dark)), mix(a * .88, dark, step(.001, dark))); }`), { gl });
+    this.vao = gl.createVertexArray(); this.buf = gl.createBuffer(); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.bindVertexArray(null); this.n = 0;
+  }
+  at(x, y, r, height) {
+    if (x === this.x && y === this.y && r === this.r) return this; Object.assign(this, { x, y, r }); const v = [], N = 56, F = [0, .22, .42, .6, .76, .88, 1], P = [];
+    for (let i = 0; i <= N; i++) { const c = Math.cos(i / N * TAU), s = Math.sin(i / N * TAU); P.push(F.map(f => { const X = x + c * r * f, Y = y + s * r * f; return [X, Y, height(X, Y) + .2]; })); } this.z = P[0][0][2];
+    const quad = (a, b, c, d, ua, ub, uc, ud, k) => { for (const [p, u] of [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]]) v.push(...p, u[0], u[1], k, u[2] || 0); };
+    for (let i = 0; i < N; i++) { const a = i / N, b = (i + 1) / N, p = P[i], q = P[i + 1]; for (let j = 0; j < F.length - 1; j++) quad(p[j], q[j], q[j + 1], p[j + 1], [a, F[j]], [b, F[j]], [b, F[j + 1]], [a, F[j + 1]], 0); const e = p[F.length - 1], f = q[F.length - 1]; quad(e, f, f, e, [a, 0], [b, 0], [b, 1], [a, 1], 1); }
+    const m = [x, y, this.z]; quad(m, m, m, m, [0, 0, -1], [0, 0, 1], [0, 1, 1], [0, 1, -1], 2); const gl = this.eng.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); this.n = v.length / 7; return this;
+  }
+  // o: { color, a (strength), wall (metres), beam (strength), open 0..1, gaps, turn, floor }
+  show(o) {
+    const eng = this.eng, gl = eng.gl, u = Halo.prog.u, c = rgb(o.color); if (!this.n || !(o.a > .01)) return;
+    eng.custom(pass => { if (pass !== 'glass') return; eng.use(Halo.prog); const v = eng.view; gl.uniform3f(u.uSide, v[0], v[4], v[8]); gl.uniform3f(u.uMid, this.x, this.y, this.z); gl.uniform4f(u.uSize, o.wall === undefined ? 1.8 : o.wall, 34, 1.7, o.open === undefined ? 1 : o.open); gl.uniform4f(u.uTint, c[0], c[1], c[2], o.a); gl.uniform4f(u.uHow, o.gaps ? 1 : 0, o.turn || 0, o.beam || 0, o.floor === undefined ? 1 : o.floor);
+      gl.disable(gl.CULL_FACE); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(this.vao); gl.drawArrays(gl.TRIANGLES, 0, this.n); gl.bindVertexArray(null); gl.enable(gl.CULL_FACE); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); });
+  }
+}
 Puffs.KIND = { puff: 0, chip: 1, spark: 2, ring: 3, star: 4, splat: 5, pillar: 6, flame: 7, plus: 8, ball: 9, wave: 10, impact: 11, bolt: 12, streak: 13 };
 Puffs.SOFT = { puff: [.72, .84, .72, .75], ball: [.95, 1.04, .9, .85], wave: [1, 1, .7, 1], ring: [1, .85, .7, .9], impact: [1, .84, 1, .85], spark: [.85, .85, .75, .9], star: [.65, .75, .9, .8], splat: [.75, .85, .95, .85], chip: [.75, .9, 1, .85], streak: [.7, .9, .9, .85], bolt: [1, .75, .8, 1], plus: [1, .8, .9, .85] };

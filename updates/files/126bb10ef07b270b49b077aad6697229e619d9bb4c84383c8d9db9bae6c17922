@@ -25,14 +25,14 @@ var UIX = window.UIX || {};
         <div class="mates" hidden><div class="sums"></div><div class="mate"><span class="link">${X.img('n-link')}</span><b class="t"></b><div class="bar"><i></i></div></div></div>
         <div class="fxs">${'<div class="fx"><svg viewBox="0 0 66 66"><circle class="bed" cx="33" cy="33" r="28"/><circle class="left" cx="33" cy="33" r="28" pathLength="100"/></svg><img class="i" alt=""></div>'.repeat(4)}</div></div>
       <div class="pill coins">${X.img('coin')}<span class="t">0</span></div>
-      <div class="clock pill"><span class="t"></span></div><div class="board"></div>
-      <div class="chart"><canvas width="300" height="188"></canvas><div class="dots"></div></div>
+      <div class="clock pill"><span class="t"></span></div><div class="mine"><img class="i" alt=""></div><div class="board"></div>
+      <div class="chart"><canvas width="300" height="188"></canvas><img class="spot" alt="" hidden><div class="dots"></div></div>
       <div class="btn blue round pausebtn" data-do="pause"><svg class="arrow" viewBox="0 0 100 100"><path d="M26 16h14q6 0 6 6v56q0 6-6 6H26q-6 0-6-6V22q0-6 6-6ZM60 16h14q6 0 6 6v56q0 6-6 6H60q-6 0-6-6V22q0-6 6-6Z"/></svg></div>
       <div class="wrongway" hidden><svg class="arrow" viewBox="0 0 100 100"><path d="M8 40 40 12q5-4 5 3v12h20q28 0 28 28t-28 29H44q-6 0-6-6v-8q0-6 6-6h20q9 0 9-9t-9-9H45v13q0 7-5 3Z"/></svg><span class="t">TURN AROUND!</span></div>
       <div class="shouts"></div><div class="countdown"></div><div class="nameplate"></div>`;
     root.appendChild(R);
     const q = s => R.querySelector(s);
-    H = { num: q('.num'), ord: q('.ord'), place: q('.place'), lap: q('.lap .t'), time: q('.time .t'), warn: q('.warn'), warnI: q('.warn .i'), warnT: q('.warn .t'), fxs: [...R.querySelectorAll('.fx')].map(d => ({ d, i: d.querySelector('.i'), c: d.querySelector('.left'), id: null, max: 0 })), hull: q('.hull'), hullBar: q('.hull i'), coins: q('.coins .t'), coinPill: q('.coins'), clock: q('.clock'), clockT: q('.clock .t'), board: q('.board'), dots: q('.dots'), chart: q('.chart'), canvas: q('.chart canvas'),
+    H = { num: q('.num'), ord: q('.ord'), place: q('.place'), lap: q('.lap .t'), time: q('.time .t'), warn: q('.warn'), warnI: q('.warn .i'), warnT: q('.warn .t'), fxs: [...R.querySelectorAll('.fx')].map(d => ({ d, i: d.querySelector('.i'), c: d.querySelector('.left'), id: null, max: 0 })), hull: q('.hull'), hullBar: q('.hull i'), coins: q('.coins .t'), coinPill: q('.coins'), clock: q('.clock'), clockT: q('.clock .t'), board: q('.board'), mine: q('.mine'), mineI: q('.mine .i'), spot: q('.spot'), dots: q('.dots'), chart: q('.chart'), canvas: q('.chart canvas'),
       cells: [...R.querySelectorAll('.cell')], gear: [0, 1].map(i => { const b = q('.g' + i); return { b, img: b.querySelector('.i'), shade: b.querySelector('.shade'), }; }), energy: q('.energy'),
       sp: q('.sp'), spImg: q('.sp .face>.i'), spShade: q('.sp .shade'), cr: q('.cr'), roll: q('.roll'), wrong: q('.wrongway'), shouts: q('.shouts'), mates: q('.mates'), sums: q('.sums'), mate: q('.mate'), mateName: q('.mate b'), mateBar: q('.mate .bar i'), count: q('.countdown'), name: q('.nameplate') };
     H.roll.innerHTML = Object.keys(CRATES).map(c => X.img(X.crateImg(c))).join(''); H.rolls = [...H.roll.children]; H.ids = Object.keys(CRATES);
@@ -49,18 +49,19 @@ var UIX = window.UIX || {};
   };
   X.raceOn = (on, data = {}) => {
     live = on; R.hidden = !on; if (glass) glass.hidden = !on; if (!on) { X.inputOn(false); return; }
-    const track = data.track || (data.cfg && data.cfg.track); was = {}; H.mates.hidden = true; H.energy.classList.remove('near'); crateNow = undefined; dots = []; H.dots.textContent = ''; X.glassOff(); H.shouts.textContent = ''; H.count.textContent = ''; H.name.innerHTML = ''; H.board.textContent = ''; H.wrong.hidden = true;
-    for (const f of H.fxs) chip(f, null); warned = null; H.warn.classList.remove('on'); R.classList.toggle('battle', ARENAS.includes(track));
+    const track = data.track || (data.cfg && data.cfg.track); was = {}; H.mates.hidden = true; H.energy.classList.remove('near'); crateNow = undefined; dots = []; H.dots.textContent = ''; X.glassOff(); H.shouts.textContent = ''; H.count.textContent = ''; H.name.innerHTML = ''; H.board.textContent = ''; H.mine.classList.remove('on'); H.spot.hidden = true; H.wrong.hidden = true;
+    for (const f of H.fxs) chip(f, null); warned = null; H.warn.classList.remove('on'); R.classList.toggle('battle', ARENAS.includes(track)); R.classList.toggle('golden', X.goal(track) === X.GOALS.gold); // there the gold is the score: a second count of coins would only confuse
     if (track) X.nameplate(track); if (App.race_) X.chart(App.race_.track);
     R.querySelector('.slide').classList.toggle('idle', App.me.help.steer !== 2); X.inputOn(true); // until the first push the arrow says where to
   };
-  X.nameplate = track => { const cup = cupOf(track); H.name.innerHTML = `<div class="slam">${X.gold(TRACK_NAMES[track])}<div class="pill"><span class="t">${ARENAS.includes(track) ? 'BATTLE!' : cup.name}</span></div></div>`; clearTimeout(X.nameTimer); X.nameTimer = setTimeout(() => { H.name.innerHTML = ''; }, 2600); };
+  X.nameplate = track => { const cup = cupOf(track); H.name.innerHTML = `<div class="slam${ARENAS.includes(track) ? ' arena' : ''}">${X.gold(X.place(track))}<div class="pill">${ARENAS.includes(track) ? X.img(X.goal(track).icon) : ''}<span class="t">${ARENAS.includes(track) ? X.goal(track).line : cup.name}</span></div></div>`; clearTimeout(X.nameTimer); X.nameTimer = setTimeout(() => { H.name.innerHTML = ''; }, 2600); };
 
   X.hud = h => {
     if (!live) return;
     if (h.battle) {
       const s = Math.max(0, Math.ceil(h.battle.left)); if (s !== was.left) { was.left = s; text(H.clockT, `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`); H.clock.classList.toggle('hot', s <= 10); }
-      const sig = h.battle.score.map(p => p.name + p.n).join(); if (sig !== was.score) { was.score = sig; X.draw(H.board, h.battle.score.slice().sort((a, b) => b.n - a.n).slice(0, 6).map(p => `<div class="${p.me ? 'me' : ''}"><i style="background:${p.color}"></i><span>${X.esc(p.name)}</span><b class="t">${p.n}</b></div>`).join('')); }
+      const G = X.GOALS[goalNow(h)], top = G ? holder(h) : -1, mineNow = h.battle.mine === undefined ? top >= 0 && !!h.battle.score[top] && !!h.battle.score[top].me : !!h.battle.mine; if (mineNow !== was.mine) { was.mine = mineNow; if (mineNow) H.mineI.src = `img/${G ? G.icon : 'star'}.webp`; H.mine.classList.toggle('on', mineNow); }
+      const sig = top + h.battle.score.map(p => p.name + p.n).join(); if (sig !== was.score) { was.score = sig; X.draw(H.board, h.battle.score.map((p, i) => ({ ...p, has: i === top })).sort((a, b) => b.n - a.n).slice(0, 6).map(p => `<div class="${p.me ? 'me' : ''}">${p.has ? X.img(G.icon) : `<i style="background:${p.color}"></i>`}<span>${X.esc(p.name)}</span><b class="t">${p.n}</b></div>`).join('')); }
     } else {
       if (h.place !== was.place) { gold(H.num, h.place); gold(H.ord, X.ORD[h.place] || 'TH'); if (was.place) pop(H.place); was.place = h.place; }
       if (h.lap !== was.lap || h.laps !== was.laps) { was.lap = h.lap; was.laps = h.laps; text(H.lap, `LAP ${clamp(h.lap, 1, h.laps)}/${h.laps}`); }
@@ -85,7 +86,7 @@ var UIX = window.UIX || {};
     if (h.crate !== crateNow) { crateNow = h.crate; const roll = h.crate === 'rolling'; H.cr.className = `pad btn round cr purple ${h.crate ? (roll ? 'rolling' : 'got') : 'gone'}`; if (h.crate && !roll) { show(H.ids.indexOf(h.crate)); } }
     if (h.crate === 'rolling') { const t = performance.now(); if (t - rollAt > 90) { rollAt = t; rollI = (rollI + 1) % H.rolls.length; show(rollI); } }
     if (!!h.wrong !== was.wrong) { was.wrong = !!h.wrong; H.wrong.hidden = !h.wrong; }
-    marks(h.dots); names(h.tags); effects(h.fx); warning(h.warn);
+    marks(h.dots); names(h.tags); seek(h); effects(h.fx); warning(h.warn);
   };
   // The race itself knows what is on my truck and what is coming for it; h.fx and h.warn, if given, win.
   const race = () => (typeof Race === 'undefined' ? null : App.race_), mine = () => { const r = race(); return r && r.player && !r.player.done && !r.player.out ? r.player : null; };
@@ -96,6 +97,26 @@ var UIX = window.UIX || {};
     for (const id in fx) if (EFFECTS[id] && has(id) && !H.fxs.some(f => f.id === id)) {
       const f = H.fxs.find(f => !f.id) || (EFFECTS[id][1] ? null : H.fxs.find(f => EFFECTS[f.id][1])); if (!f || fx[id] < .35) continue; f.max = 0; chip(f, id); } // bad news goes before good
     for (const f of H.fxs) if (f.id) { const s = fx[f.id]; if (s > f.last + .05 || s > f.max) f.max = s; f.last = s; const k = Math.ceil(s / f.max * 25) * 4; if (k !== f.k) { f.k = k; f.c.style.strokeDasharray = `${k} 100`; f.d.classList.toggle('end', s < 1 && f.max > 2); } }
+  }
+  // --- the arenas' games: whose it is now (a place in the score list, -1 nobody) and where to go for it
+  const goalNow = h => (h.battle && h.battle.goal !== undefined ? h.battle.goal : race() && race().goal) || null;
+  const holder = h => { if (h.battle.holder !== undefined) return h.battle.holder; const r = race(), k = r && (r.goal === 'hill' && r.hill ? r.hill.king : r.goal === 'penguin' && r.penguin ? r.penguin.k : -1); return k >= 0 ? k : -1; };
+  function target(h) { // { x, y, icon, there: no need to point }
+    const r = race(), t = mine(), g = goalNow(h); if (!r || !t || !g) return null;
+    if (g === 'hill' && r.hill) { const q = r.hill.next || r.hill; return { x: q.x, y: q.y, icon: 'a-hill', there: Math.hypot(q.x - t.x, q.y - t.y) < r.hill.r }; }
+    if (g === 'penguin' && r.penguin) { const q = r.trucks[r.penguin.k] || r.penguin; return { x: q.x, y: q.y, icon: 'a-penguin', there: r.penguin.k === t.k }; }
+    return g === 'gold' && r.shower ? { x: r.shower.x, y: r.shower.y, icon: 'a-gold' } : null;
+  }
+  // One small round pointer beside the edge while the place to go is out of sight, and the same picture on the little map.
+  function seek(h) {
+    const q = h.battle ? target(h) : null, r = race(), s = H.seek, spot = q && r.track.mapXY ? r.track.mapXY(q.x, q.y) : null;
+    if (!!spot !== !H.spot.hidden) H.spot.hidden = !spot; if (spot) { if (H.spot.pic !== q.icon) { H.spot.pic = q.icon; H.spot.src = `img/${q.icon}.webp`; } const x = Math.round(spot[0] * mw), y = Math.round(spot[1] * mh), at = `translate(${x}px,${y}px)`; if (at !== H.spot.at) { H.spot.at = at; H.spot.style.transform = at; } }
+    let on = !!q && !q.there && typeof Eng !== 'undefined' && !!Eng.vp; if (!W) sizes(); const u = rem;
+    if (on) { const p = Eng.toScreen([q.x, q.y, r.track.height(q.x, q.y) + 1.5]); if (p && p[0] > 2 * u && p[0] < W - 2 * u && p[1] > 2 * u && p[1] < Hh - 4 * u && !(p[0] > W - 31 * u && p[1] > Hh - 31 * u) && !(p[0] < 32 * u && (p[1] < 37 * u || p[1] > Hh - 24 * u))) on = false; }
+    if (on !== s.on) { s.on = on; s.d.classList.toggle('on', on); } if (!on) return; if (s.pic !== q.icon) { s.pic = q.icon; s.i.src = `img/${q.icon}.webp`; }
+    const t = mine(), c = App.view && App.view.cam, a = Math.atan2(q.y - t.y, q.x - t.x) - (c ? c.h : t.h), dx = -Math.sin(a), dy = -Math.cos(a), L = 37 * u, E = W - 5.5 * u, T = (was.mine ? 21 : 13) * u, B = Hh - 12 * u, cx = W / 2, cy = Hh * .5;
+    const k = Math.min(dx < 0 ? (cx - L) / -dx : dx > 0 ? (E - cx) / dx : 1e9, dy < 0 ? (cy - T) / -dy : dy > 0 ? (B - cy) / dy : 1e9); let x = cx + dx * k, y = cy + dy * k; if (x > W - 36 * u && y > Hh - 36 * u) { if (x - (W - 36 * u) > y - (Hh - 36 * u)) y = Hh - 36 * u; else x = W - 36 * u; } if (x > W - 33 * u && y < 18 * u) y = 18 * u;
+    const at = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px)`, turn = `rotate(${Math.round(Math.atan2(dx, -dy) * 180 / Math.PI)}deg)`; if (at !== s.at) { s.at = at; s.d.style.transform = at; } if (turn !== s.turn) { s.turn = turn; s.a.style.transform = turn; }
   }
   let warned = null, warnAt = 0, warnP = 0, lookAt = 0;
   function danger() { // the most pressing thing on its way to me: { id, from }
@@ -134,7 +155,7 @@ var UIX = window.UIX || {};
     glass = X.el('div', 'glass', `<div class="speed">${wedges()}</div><div class="shine"></div><div class="tags"></div><div class="bursts"></div>`); glass.hidden = true; root.insertBefore(glass, R);
     const q = s => glass.querySelector(s); H.tags = q('.tags'); lines = q('.speed'); shine = q('.shine');
     for (let i = 0; i < 3; i++) { const d = X.el('div', 'burst2', `${STARS[i]}<b class="t"></b>`); q('.bursts').appendChild(d); bursts.push({ d, t: d.lastChild, run: null }); }
-    for (let i = 0; i < 3; i++) { const d = X.el('div', 'flag', `<b class="t"></b><svg viewBox="0 0 40 40"><path d="M34 20 9 34q-4 2-3-3l4-11L6 9Q5 4 9 6Z"/></svg>`); d.hidden = true; H.tags.appendChild(d); flags.push({ d, b: d.firstChild, a: d.lastChild, s: '' }); }
+    for (let i = 0; i < 3; i++) { const d = X.el('div', 'flag', `<b class="t"></b><svg viewBox="0 0 40 40"><path d="M34 20 9 34q-4 2-3-3l4-11L6 9Q5 4 9 6Z"/></svg>`); d.hidden = true; H.tags.appendChild(d); if (!i) { const s = X.el('div', 'seek', '<svg viewBox="-50 -50 100 100"><path d="M0-48 17-31H-17Z"/></svg><img class="i" alt="">'); H.tags.appendChild(s); H.seek = { d: s, a: s.firstChild, i: s.lastChild, on: false }; } flags.push({ d, b: d.firstChild, a: d.lastChild, s: '' }); }
   };
   const sizes = () => { W = innerWidth; Hh = innerHeight; rem = Math.min(W / 128, Hh / 80); };
   // Nobody's name goes over my own numbers, at the top left.
@@ -164,7 +185,7 @@ var UIX = window.UIX || {};
     if (on && rank === 1 && t - now1.from < 350 && size < now1.size + .3) return false; hushWord(); Object.assign(now1, { w, rank, till: t + ms, from: t, size }); return true;
   }
   // A comic-book burst, near page pixels x, y but always up in the top third. o: { color, size .6..2, spin (radians) }
-  X.glassOff = () => { hushWord(); for (const o of flags) { o.on = false; o.d.hidden = true; } if (lines) { lineV = 0; lines.style.visibility = 'hidden'; } R.style.transform = ''; shook = false; };
+  X.glassOff = () => { hushWord(); for (const o of flags) { o.on = false; o.d.hidden = true; } if (H.seek) { H.seek.on = false; H.seek.d.classList.remove('on'); } if (lines) { lineV = 0; lines.style.visibility = 'hidden'; } R.style.transform = ''; shook = false; };
   X.pow = (words, x, y, o = {}) => {
     if (!live || !bursts.length) return; if (!W) sizes(); const k = clamp(o.size || 1, .5, 1.6) * .56, a = o.spin === undefined ? (Math.random() - .5) * .3 : o.spin, w = String(words).slice(0, 14);
     if (!turn(w, 1, 500, k)) return; const b = bursts[burstI = (burstI + 1) % bursts.length], bw = 19 * rem * k, bh = 14.2 * rem * k, l = 33 * rem + bw, r = W - 2 * rem - bw, t = (R.classList.contains('battle') ? 15 : 11.5) * rem + bh; x = l < r ? clamp(x, l, r) : W / 2; y = clamp(y, t, Math.max(t, 27 * rem));

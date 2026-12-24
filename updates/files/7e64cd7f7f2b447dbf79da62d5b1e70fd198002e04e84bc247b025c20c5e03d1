@@ -12,12 +12,17 @@ var UIX = window.UIX || {};
   // --- pictures: www/img/<name>.webp
   X.img = (name, cls = '') => `<img class="i ${cls}" src="img/${name}.webp" alt="" draggable="false">`;
   X.truckImg = (id, cls = '') => X.img('v-' + id, cls);
+  // --- what wins in each arena: said once, here, and shown everywhere. An arena goes by the name of its game.
+  X.GOALS = { hill: { icon: 'a-hill', name: 'KING OF THE HILL', line: 'Stay in the circle!' }, penguin: { icon: 'a-penguin', name: 'PENGUIN KEEP-AWAY', line: 'Keep the penguin!' }, gold: { icon: 'a-gold', name: 'GOLD RUSH', line: 'Hold the most gold!' } };
+  X.goal = track => X.GOALS[typeof ARENA_GOAL === 'undefined' ? '' : ARENA_GOAL[track]] || { icon: 'n-battle', name: '', line: 'Most wrecks wins!' };
+  X.place = track => (ARENAS.includes(track) && X.goal(track).name) || TRACK_NAMES[track];
+  X.goalLine = track => { const g = X.goal(track); return `<p class="goal">${X.img(g.icon)}<span>${g.line}</span></p>`; };
   X.KIND_IMG = { weapon: 'rocket', defense: 'p-hull', utility: 'magnet' };
   X.CRATE_IMG = { battery: 'p-core', wrench: 'wrench', coins: 'coins' };
   X.crateImg = id => X.NEW_CRATES.includes(id) ? 'k-' + id : X.CRATE_IMG[id] || id;
   X.NEW_CRATES = 'dragon ride duck piano ufo meteors twister thunder disco mega tiny gold charge'.split(' ');
   X.PICS = () => ['logo', 'crate', 'star', 'coin', 'coins', 'lock', 'bolt', 'wrench', 'm-gold', 'm-silver', 'm-bronze', 't-dust', 't-frost', 't-melt', 'n-gear', 'map', 'tracks', 'n-robot', 'n-helmet', 'n-weight', 'n-watch', 'n-home', 'heart', ...Object.keys(CRATES).map(c => X.crateImg(c)),
-    ...'truck parts paint set link flags map garage camera wheel stick sound music battle look chip'.split(' ').map(n => 'n-' + n),
+    'a-hill', 'a-penguin', 'a-gold', ...'truck parts paint set link flags map garage camera wheel stick sound music battle look chip'.split(' ').map(n => 'n-' + n),
     ...Object.keys(GEAR), ...Object.keys(PARTS).map(p => 'p-' + p), ...Object.keys(CHIPS).map(c => 'c-' + c), ...Object.keys(SPECIALS).map(s => 's-' + s), ...Object.keys(TRUCKS).map(t => 'v-' + t)];
 
   // --- words

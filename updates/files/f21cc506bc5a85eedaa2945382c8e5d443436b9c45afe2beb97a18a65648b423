@@ -6,7 +6,7 @@
 // wave(): the newest positions; if one is late or lost the next is better, and when the radio is slow, fewer are sent.
 // Two tablets must play by the same rules. Raise this when a change to the rules, the trucks, the tracks or the messages would make an old
 // and a new version drift apart (data, sim, race, tracks, net); leave it alone for looks, sounds and words, so tablets that updated on different days can still play.
-const LINK_VERSION = 2;
+const LINK_VERSION = 3;
 class Net {
   constructor(on) { this.on = on; this.peers = []; this.state = 'off'; this.isHost = false; this.found = []; this.asks = []; this.trouble = null; }
 

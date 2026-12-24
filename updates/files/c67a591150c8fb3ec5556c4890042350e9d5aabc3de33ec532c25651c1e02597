@@ -219,6 +219,16 @@ const TRACK_NAMES = {
   pit: 'THE DUST PIT', rink: 'THE ICE RINK', caldera: 'THE CALDERA',
 };
 const ALL_TRACKS = CUPS.flatMap(c => c.tracks), ARENAS = CUPS.map(c => c.arena);
+// What each arena is about. An arena that isn't here is won by the most wrecks (race.goal is null).
+const ARENA_GOAL = { pit: 'hill', rink: 'penguin', caldera: 'gold' };
+const GOALS = { // places are counted from the middle of the arena
+  // pay: points a second for the king. r: how big the circle is; leave: this far outside he's no king any more; stay: seconds in one place; warn: seconds of warning before it moves.
+  hill: { pay: 2, r: 8.5, leave: 1.5, stay: 25, warn: 3, spots: [[0, 0], [0, 30], [30, -17], [-33, -11], [31, 9], [0, -30], [-33, 15]] },
+  // pay: points a second for whoever has it. reach: from a truck's middle; shy: seconds it won't go back to who lost it; safe: seconds nobody can knock it off; slow: the carrier's top speed; knock: a bump this hard pops it off; bored: seconds before it goes home.
+  penguin: { pay: 2, reach: 3.1, shy: 1.5, safe: 1.5, slow: .92, knock: 13, pop: 10, bored: 8, homes: [[0, 13], [0, -13]] },
+  // What you hold is your score. loose: how many can lie about; back: seconds till what always lies there is back; hit, rich, wreck: a hit spills this many and this share, a wreck this share; again: not twice within; heavy: slower for every piece, up to slow; magnet: arms: how far a COIN MAGNET and the squid reach here; lies: seconds; first, every, warn, many, wide: the showers.
+  gold: { loose: 60, back: 30, hit: 2, rich: .12, wreck: .5, most: 20, again: 2, heavy: .003, slow: .15, magnet: 6.5, arms: 3.6, lies: 25, first: 15, every: 30, warn: 3, many: 20, wide: 8, spots: [[0, 0], [0, 32], [-35, 11], [-22, -27], [22, -27], [35, 11]] },
+};
 const cupOf = track => CUPS.find(c => c.tracks.includes(track) || c.arena === track);
 
 const RIVALS = {

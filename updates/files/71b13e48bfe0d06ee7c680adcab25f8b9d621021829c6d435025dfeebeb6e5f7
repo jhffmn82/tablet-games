@@ -80,6 +80,11 @@ Sound.LINES = {
   // --- battle and teams
   battle: ['BATTLE TIME!', 'SMASH! BASH! CRASH!', 'Release the BUMPERS!'], minute: ['One minute left! PANIC!'], ten: ['TEN SECONDS! AAAH!'], time: ["TIME'S UP!", 'Ding ding! No more BONKING!'], top: ['TOP BONKER!', 'Boss of the BONK!'],
   team: ['TEAM UP!', 'Truck BUDDIES!', 'Double TROUBLE!'], together: ['Best buddies! AWW!', 'Hold hands! Hold BUMPERS!'],
+  // --- the arenas, each with its own way to win: what to do, then what happens
+  'goal-hill': ['Get in the circle! STAY in the circle! Be the KING!'], 'goal-penguin': ['Grab the PENGUIN! Then run like CRAZY!'], 'goal-gold': ['Grab the GOLD! Most gold WINS!'],
+  king: ['NEW KING! Kiss my BUMPER!', 'All hail King STINKY!', 'Nice crown, your MAJESTY!'], unking: ['Hey! That is MY chair!', 'The king fell on his BUTT!'], hillmove: ['The circle is MOVING! GO!', 'New throne! Move your BUNS!'],
+  birdie: ['Penguin on the ROOF! Haha!', 'You got the PENGUIN! RUN!', 'He smells like FISH!'], slip: ['PENGUIN OVERBOARD!', 'Come back, BIRDIE!', 'Slippery little STINKER!'], thief: ['PENGUIN THIEF! Get him!', 'He stole our BIRD!'],
+  raining: ['It is raining GOLD!', 'Gold from the SKY! GO!', 'Money storm! Open your MOUTH!'], spill: ['BUTTERFINGERS! My gold!', 'There goes my LUNCH money!', 'Hole in your POCKET!'], loot: ['Loose change! GRAB IT!', 'Finders KEEPERS!'],
   // --- trucks
   'truck-rusty': ['RUSTY! Creaky and SNEAKY!', 'RUSTY! He smells like SOCKS!'], 'truck-dunebug': ['DUNE BUG! Bzzz! ZOOM!', 'DUNE BUG! Tiny but SPICY!'], 'truck-scoop': ['BIG SCOOP! Extra SPRINKLES!', 'BIG SCOOP! Lick THIS!'], 'truck-trex': ['T-WRECKS! Tiny arms! BIG TOOTS!', 'T-WRECKS! ROAAAR!'], 'truck-recess': ['RECESS! No HOMEWORK!', 'RECESS! Honk HONK!'], 'truck-king': ['KING CRUSH! Kiss the TIRES!', 'KING CRUSH! Royal PAIN!'],
   'truck-couch': ['COUCH CRUSHER! Take a SEAT!'], 'truck-goose': ['THE HONKER! HONK HONK!'], 'truck-cow': ['MOO WAGON! MOOOO!'], 'truck-squid': ['FISH TANK! Blub BLUB!'], 'truck-yeti': ['SNOW BEAST! Hairy and SCARY!'], 'truck-boom': ['THE KABOOM! Uh-oh! LIT FUSE!'],
@@ -101,6 +106,7 @@ Sound.LINES = {
 };
 // A gag straight after a certain line: 'moment.number' (from 0).
 Sound.AFTER = {
+  'birdie.2': 'squawk', 'slip.1': 'squawk', 'unking.1': 'joke-toot', 'king.1': 'joke-toot', 'spill.1': 'joke-trombone', 'raining.2': 'joke-burp',
   'use-thunder.0': 'joke-toot', 'use-duck.1': 'duck', 'use-gold.0': 'joke-giggle', 'use-twister.1': 'horn-cow', 'hit-piano.1': 'joke-rimshot', 'hit-twister.0': 'joke-burp', 'hit-duck.1': 'duck', 'hit-tnt.0': 'joke-toot', 'hit-ufo.1': 'joke-giggle', 'ouch-twister.0': 'joke-burp', 'use-poof.0': 'cluck', 'hit-disco.1': 'joke-toot',
   'chat.4': 'joke-chicken', 'chat.6': 'joke-toot', 'chat.7': 'joke-burp', 'chat.8': 'joke-duck', 'chat.11': 'joke-giggle', 'use-smoke.0': 'joke-toot', 'use-smoke.2': 'joke-toot', 'use-smoke.3': 'joke-toot', 'hit-chomp.3': 'joke-burp', 'hit-chomp.2': 'joke-chicken', 'hit.4': 'joke-toot', 'hit.19': 'joke-honk',
   'hit-tomato.0': 'joke-rimshot', 'hit-bale.0': 'joke-rimshot', 'hit-bale.1': 'horn-cow', 'hit-gloves.0': 'joke-rimshot', 'hit-hook.2': 'joke-rimshot', 'hit-oil.2': 'joke-giggle', 'hit-shrink.2': 'joke-duck', 'hit-tacks.2': 'joke-toot', 'wreck.9': 'joke-rimshot', 'wreck.8': 'joke-toot', 'ouch.8': 'joke-honk', 'ouch.11': 'joke-scream', 'wrong.3': 'horn-goose', 'last.4': 'joke-trombone',

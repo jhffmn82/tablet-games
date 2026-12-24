@@ -135,14 +135,25 @@ var Learn = (() => {
   function pow(w, x, y, color, size) { const box = UIX.q('.s-learn .ln-win'); if (!box) return; const r = box.getBoundingClientRect(), e = UIX.el('b', 't ln-pow', UIX.esc(w)); if (x < r.left + 20 || x > r.right - 20 || y < r.top + 10 || y > r.bottom) return; e.style.cssText = `left:${clamp(x - r.left, r.width * .18, r.width * .82)}px;top:${Math.max(y - r.top, 30)}px;color:${color || '#ffd21f'};font-size:${(3.6 + size * 2).toFixed(1)}rem`; e.dataset.keep = ''; let l = box.querySelector('.ln-pows'); if (l) { l.appendChild(e); setTimeout(() => e.remove(), 800); } }
 
   // ---- The screen.
-  const TABS = [['weapon', 'rocket'], ['defense', 'p-hull'], ['utility', 'magnet'], ['special', 's-chomp'], ['crate', 'crate']];
-  const groupOf = id => (GEAR[id] ? GEAR[id].kind : SPECIALS[id] ? 'special' : 'crate'), seen = { weapon: 'tomato', defense: 'bubble', utility: 'nitro', special: 'wind', crate: 'dragon' }, pic = id => (GEAR[id] ? id : SPECIALS[id] ? 's-' + id : UIX.crateImg(id));
+  const TABS = [['weapon', 'rocket'], ['defense', 'p-hull'], ['utility', 'magnet'], ['special', 's-chomp'], ['crate', 'crate'], ['arena', 'n-battle']];
+  // The arenas' games: a still picture each, no demo. Their names and lines are UIX.GOALS. rows: [picture (null: a hit), a few words]
+  const pay = goal => '+' + (typeof GOALS !== 'undefined' && GOALS[goal] && GOALS[goal].pay || 1); // points a second, straight from the rules
+  const ARENA = { 'a-hill': { goal: 'hill', rows: [['n-watch', pay('hill') + ' a second'], [null, 'Wrecked? New king!'], ['n-look', 'The circle moves']] }, 'a-penguin': { goal: 'penguin', rows: [['n-watch', pay('penguin') + ' a second'], [null, 'Hit? It flies off!'], ['n-weight', 'It slows you down']] }, 'a-gold': { goal: 'gold', rows: [['a-gold', '+1 each'], [null, 'Hit? You drop some!'], ['k-gold', 'Gold rains down']] } };
+  const listOf = tab => (tab === 'arena' ? Object.keys(ARENA) : L.order[tab]());
+  const groupOf = id => (ARENA[id] ? 'arena' : GEAR[id] ? GEAR[id].kind : SPECIALS[id] ? 'special' : 'crate'), seen = { weapon: 'tomato', defense: 'bubble', utility: 'nitro', special: 'wind', crate: 'dragon', arena: 'a-hill' }, pic = id => (ARENA[id] || GEAR[id] ? id : SPECIALS[id] ? 's-' + id : UIX.crateImg(id));
   const ARROWS = { ahead: 'M20 5 34 21H26V34H14V21H6Z', back: 'M20 35 34 19H26V6H14V19H6Z', sides: 'M3 20 14 8V15H26V8L37 20 26 32V25H14V32Z', round: 'M20 2 27 11H13ZM20 38 27 29H13ZM2 20 11 13V27ZM38 20 29 13V27ZM20 14a6 6 0 1 0 .1 0Z', you: 'M20 4 25 15 37 16 28 24 31 36 20 29 9 36 12 24 3 16 15 15Z', sky: 'M23 2 9 22H18L14 38 31 16H21L27 2Z' };
   const arrow = w => `<svg class="ln-way" viewBox="0 0 40 40"><path d="${ARROWS[w]}"/></svg>`;
   const S = { tab: 'weapon', id: null, from: 'title' };
   const stats = () => buildStats(App.me.truck, App.me.trucks[App.me.truck], App.me.gear);
   const POW = '<svg class="i" viewBox="0 0 100 100"><path d="M50 5 60 27 80 12 77 35 97 40 79 54 93 74 69 73 66 95 50 78 34 95 31 73 7 74 21 54 3 40 23 35 20 12 40 27Z" fill="#ff4a2b" stroke="#0b1533" stroke-width="6" stroke-linejoin="round"/><path d="M50 30 56 43 69 42 60 53 66 67 50 60 34 67 40 53 31 42 44 43Z" fill="#ffd21f"/></svg>';
   // Every row has its own place, so nothing moves from one item to the next.
+  function arenaPanel(id) {
+    const X = UIX, a = ARENA[id], G = X.GOALS[a.goal]; return `<div class="ln-panel"><div class="ln-top">${X.img(id)}<h2 class="t" style="font-size:${Math.min(4, 40 / G.name.length).toFixed(2)}rem">${G.name}</h2></div><p class="ln-say">${G.line}</p>
+      ${a.rows.map(([i, w]) => `<div class="ln-row">${i ? X.img(i) : POW}<b class="t">${w}</b></div>`).join('')}</div>`;
+  }
+  function scene(id) { // my truck doing it, two others wanting it
+    const X = UIX, goal = ARENA[id].goal, track = ARENAS.find(t => typeof ARENA_GOAL !== 'undefined' && ARENA_GOAL[t] === goal) || ARENAS[Object.keys(ARENA).indexOf(id)], others = PLAYER_TRUCKS.filter(t => t !== App.me.truck); return `<div class="ln-scene g-${goal}">${X.thumb(track)}<div class="ring"></div><div class="who w1">${X.truckImg(others[1])}</div><div class="who w2">${X.truckImg(others[2])}</div><div class="who me">${X.truckImg(App.me.truck)}${X.img(id, 'on')}<b class="t">${pay(goal)}</b></div></div>`;
+  }
   function panel(id) {
     const X = UIX, me = App.me, st = stats(), f = facts(id, { plus: GEAR[id] && me.gear[id] || 0, max: st.energy }), g = GEAR[id], owner = SPECIALS[id] && Object.keys(TRUCKS).find(t => TRUCKS[t].special === id), secs = owner && (owner === me.truck ? Math.round(st.special) : f.secs), row = (icon, body) => `<div class="ln-row"${body ? '' : ' style="visibility:hidden"'}>${icon}${body || ''}</div>`;
     return `<div class="ln-panel"><div class="ln-top">${X.img(pic(id))}<h2 class="t" style="font-size:${Math.min(4, 40 / f.name.length).toFixed(2)}rem">${f.name}</h2></div>
@@ -153,9 +164,9 @@ var Learn = (() => {
       ${row(X.img('p-hull'), f.beaten.length && `<div class="ln-beat">${f.beaten.map(b => X.img(b)).join('')}</div>`)}</div>`;
   }
   const html = () => {
-    const X = UIX, list = L.order[S.tab]();
+    const X = UIX, list = listOf(S.tab), arena = !!ARENA[S.id];
     return `${X.back('back')}<div class="ln-tabs">${TABS.map(([k, i]) => `<div class="btn ${k === S.tab ? 'yellow on' : 'blue'}" data-do="learnTab" data-a="${k}">${X.img(i)}</div>`).join('')}</div>
-      <div class="ln-win"><div class="ln-pows" data-keep></div>${App.linked ? '' : `<div class="btn green big ln-try" data-do="learnTry" data-main>${X.ON}</div>`}</div>${panel(S.id)}<div class="ln-strip">${list.map(i => `<div class="card${i === S.id ? ' on' : ''}" data-do="learnPick" data-a="${i}">${X.img(pic(i))}</div>`).join('')}</div>`;
+      <div class="ln-win"><div class="ln-pows" data-keep></div>${arena ? scene(S.id) : ''}${App.linked || arena ? '' : `<div class="btn green big ln-try" data-do="learnTry" data-main>${X.ON}</div>`}</div>${arena ? arenaPanel(S.id) : panel(S.id)}<div class="ln-strip">${list.map(i => `<div class="card${i === S.id ? ' on' : ''}" data-do="learnPick" data-a="${i}">${X.img(pic(i))}</div>`).join('')}</div>`;
   };
   const CSS = `.s-learn .ln-tabs{position:absolute;left:12.4rem;right:1.8rem;top:1.8rem;display:flex;gap:.8rem;z-index:1}.ln-tabs .btn{flex:1 1 0;min-width:0;height:8.6rem;min-height:0;padding:0;border-radius:2rem}.ln-tabs .i{width:6.8rem;height:6.8rem}
 .ln-win{position:absolute;left:1.8rem;top:12rem;width:77rem;height:53.4rem;border:.6rem solid var(--navy);border-radius:3rem;box-shadow:0 0 0 60rem #1546a8;pointer-events:none;box-sizing:border-box}.ln-win::after{content:'';position:absolute;inset:0;border-radius:2.4rem;box-shadow:inset 0 0 0 .5rem rgba(255,255,255,.85)}.ln-pows{position:absolute;inset:0;overflow:hidden;border-radius:2.4rem}
@@ -165,19 +176,22 @@ var Learn = (() => {
 .ln-way{width:4rem;height:4rem;flex:none}.ln-way path{fill:#fff;stroke:var(--navy);stroke-width:3;paint-order:stroke fill;stroke-linejoin:round}.ln-panel .ln-say{margin:2.4rem 0 .6rem;font:700 3.6rem/4.4rem RumbleText,sans-serif;color:#fff;white-space:nowrap}.ln-row{display:flex;align-items:center;height:5.4rem;margin-top:2.2rem;font-size:2.2rem}.ln-row .i{width:5rem;height:5rem;flex:none}.ln-row>.i:first-child{margin-right:1.6rem}.ln-row b{font-size:3.2rem;font-weight:400}.ln-row .bar{flex:1;height:2.8rem;box-sizing:border-box}.ln-row .bar i{background:linear-gradient(#ff8a5c,#f0262b)}.ln-cells{display:flex;gap:.4rem}.ln-cells i{width:2.8rem;height:3.6rem;border-radius:.7rem;border:.35rem solid var(--navy);background:#18e6ff;box-sizing:border-box}.ln-beat{display:flex;gap:.3rem}
 .ln-strip{position:absolute;left:1.8rem;right:1.8rem;bottom:1.6rem;height:11rem;display:flex;gap:.8rem;justify-content:center}.ln-strip .card{flex:1 1 0;max-width:13rem;min-width:0;border-radius:2rem;padding:0;justify-content:center;align-items:center;display:flex}.ln-strip .card .i{width:100%;max-width:8.4rem;height:auto;max-height:8.4rem;margin:0}
 .s-learn{z-index:0}
+.ln-scene{position:absolute;inset:0;overflow:hidden;border-radius:2.4rem}.ln-scene .thumb{position:absolute;inset:0;border:0;border-radius:0}.ln-scene::after{content:'';position:absolute;inset:0;border-radius:2.4rem;box-shadow:inset 0 0 0 .5rem rgba(255,255,255,.85)}.ln-scene .who{position:absolute}.ln-scene .who>.i:first-child{width:100%;height:auto;display:block}.ln-scene .me{left:22rem;top:20rem;width:32rem}.ln-scene .w1{left:2rem;top:9rem;width:18rem}.ln-scene .w2{right:2rem;top:8rem;width:18rem;transform:scaleX(-1)}
+.ln-scene .on{position:absolute;left:50%;top:-9rem;width:13rem;height:13rem;margin-left:-6.5rem;animation:ln-bob .5s infinite alternate ease-in-out}@keyframes ln-bob{to{transform:translateY(-1rem) rotate(4deg)}}.ln-scene .me .t{position:absolute;right:.6rem;top:-6.5rem;font-size:6rem;color:#a4ff3d;animation:ln-plus 1s infinite}@keyframes ln-plus{0%{transform:translateY(3rem) scale(.5);opacity:0}25%,65%{transform:none;opacity:1}100%{transform:translateY(-3rem);opacity:0}}
+.ln-scene .ring{display:none}.g-hill .ring{display:block;position:absolute;left:14rem;top:30rem;width:48rem;height:18rem;box-sizing:border-box;border-radius:50%;border:1rem solid #ffd21f;background:rgba(255,210,31,.35);box-shadow:0 0 3rem #ffd21f}
 .ln-bar{position:absolute;left:1.6rem;top:1.4rem;width:64rem;height:9.6rem;display:flex;align-items:center;gap:1.2rem;z-index:4}.ln-bar .btn{height:9.6rem;min-height:0;width:9.6rem;padding:0;flex:none}.ln-bar .btn.done{width:15rem;font-size:3.2rem}.ln-now{flex:1;min-width:0;height:9.6rem;box-sizing:border-box;border-radius:2.4rem;border:.45rem solid var(--navy);background:rgba(10,28,85,.9);display:flex;align-items:center;gap:.6rem;padding:0 1rem}.ln-now .i{width:7.6rem;height:7.6rem;flex:none}.ln-now .t{white-space:normal;line-height:1.1;font-size:2.3rem}
 #ui.trying .rank,#ui.trying .coins,#ui.trying .chart{visibility:hidden}
 .ln-tv{position:absolute;left:1.8rem;top:35rem;width:30rem;height:23rem;pointer-events:none;visibility:hidden;z-index:1}.ln-tv.on{visibility:visible;animation:pop .22s}.ln-tv i{position:absolute;left:0;top:0;right:0;height:18.6rem;border-radius:2rem;border:.7rem solid #ffd21f;box-shadow:0 0 0 .4rem var(--navy),inset 0 0 0 .35rem var(--navy);box-sizing:border-box}.ln-tv.low{top:37.6rem}.ln-tv .t{position:absolute;left:1.4rem;right:1.4rem;text-align:center;top:12.9rem;line-height:3.8rem;white-space:nowrap;font-size:3.5rem;color:#a4ff3d}.ln-tv.bad i{border-color:#ff3b30}.ln-tv.bad .t{color:#ff7a62}`;
 
   let on = false, view = null, bar = null, tv = null, home = 'title';
   const windowAt = () => { const b = UIX.q('.s-learn .ln-win'); if (!b) return; const r = b.getBoundingClientRect(); L.window = [(r.left + r.width / 2) / innerWidth, (r.top + r.height * .43) / innerHeight]; };
-  const show = id => { if (id) { S.id = id; S.tab = groupOf(id); seen[S.tab] = id; } else S.id = L.order[S.tab]()[0]; L.range = null; }; // nothing picked: the first one of the tab
+  const show = id => { if (id) { S.id = id; S.tab = groupOf(id); seen[S.tab] = id; } else S.id = listOf(S.tab)[0]; L.range = null; }; // nothing picked: the first one of the tab
   L.open = (id, from) => { if (from) home = from; if (id && ruleOf(id)) show(id); if (!id && (from || !S.id)) { S.tab = 'weapon'; show(null); } UI.go('learn', { id, from: home }); };
   L.back = () => { if (App.race_ && App.race_.practice && !App.paused) { leave(); return true; } return false; };
   // One frame behind the screen: the demo's race.
   function frame(dt, attract) {
     if (!App.demo || !App.demo.track.line || App.demo.track.id !== 'ranch') { App.endDemo(); const own = Object.prototype.hasOwnProperty.call(App, 'isOpen'), was = App.isOpen; App.isOpen = t => t === 'ranch'; try { attract.call(App, .001); } finally { if (own) App.isOpen = was; else delete App.isOpen; } L.range = null; return; }
-    if (!S.id) { attract.call(App, dt); return; }
+    if (!S.id || ARENA[S.id]) { L.range = null; attract.call(App, dt); return; }
     if (!view) view = new Stage(Eng); if (!L.range) { L.range = new Range(App.demo.track, S.id); view.open(L.range); windowAt(); }
     L.range.update(Math.min(dt, .033), null); L.range.outbox.length = 0; view.frame(dt, null);
   }
