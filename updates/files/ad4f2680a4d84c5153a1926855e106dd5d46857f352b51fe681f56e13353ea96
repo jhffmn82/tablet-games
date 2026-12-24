@@ -14,7 +14,7 @@ const HITS = {
   // from the track (the hazard gives its own hurt)
   spin:     { hurt: 8,  stun: 'spin',   secs: 1.0, say: 'WHOA!' },
   pop:      { hurt: 8,  stun: 'pop',    secs: 1.0, push: 14, say: 'WHEE!' },
-  burn:     { hurt: 10, stun: 'hop',    secs: .7,  push: 9, say: 'HOT HOT HOT!' },
+  burn:     { hurt: 14, stun: 'hop',    secs: .7,  push: 9, say: 'HOT HOT HOT!' },
   fling:    { hurt: 0,  stun: 'fling',  secs: .1, say: 'WHEEE!' },
   bump:     { hurt: 4,  stun: 'shove',  secs: .3,  push: 8, say: 'BONK!' },
 };
@@ -241,6 +241,7 @@ class Truck {
       if (H.stun === 'stall') { this.vx *= .55; this.vy *= .55; }
       if (H.stun === 'freeze') { this.vx *= .75; this.vy *= .75; }
       if (H.stun === 'squash') { this.vx *= .4; this.vy *= .4; }
+      if (H.spins) { fx.spin = Math.max(fx.spin || 0, H.spins); this.spinRate = TAU * Math.max(1, Math.round(H.spins * 1.45)) / H.spins; this.spinWay = Math.sin(this.x * 7 + this.y * 5) > 0 ? 1 : -1; } // a piano on the head: flat, and round and round
       if (H.stun !== 'shove') { fx[H.stun] = Math.max(fx[H.stun] || 0, secs); if (hard || H.stun === 'stuck' || H.stun === 'tiny') this.heldBy = kind; }
       if (hard) { this.immune = secs + RULES.safe; delete fx.nitro; delete fx.jet; delete fx.pad; }
     }

@@ -558,7 +558,7 @@ class Track {
       case 'vent': case 'cannon': case 'spring': case 'launch': if (m.row) return { on: true, x: m.x, y: m.y, z: H(m.row[3][0], m.row[3][1]), h: 1.6, hit: 'fling', up: m.up, spots: m.row }; return { on: true, x: m.x, y: m.y, z: H(m.x, m.y), h: 1.6, hit: 'fling', up: m.up, vx: m.vx, vy: m.vy };
       case 'train': { // engine first, then the cars; only what's in the open gulch counts
         const L0 = m.way > 0 ? m.from : m.to, len = m.to - m.from + 6.6 * m.cars, go = t * m.speed; if (go > len) return null; const cars = [], spots = []; for (let k = 0; k < m.cars; k++) { const l = L0 + m.way * (go - k * 6.6); if (l < m.from - 3 || l > m.to + 3) continue; const p = m.mid(l), q = m.mid(l + m.way * 2), h = Math.atan2(q[1] - p[1], q[0] - p[0]); cars.push([p[0], p[1], h, k]); if (Math.abs(l) < m.full + 3) for (const d of [-1.6, 1.6]) spots.push([p[0] + Math.cos(h) * d, p[1] + Math.sin(h) * d, Math.cos(h) * m.speed, Math.sin(h) * m.speed]); }
-        return { on: spots.length > 0, x: 0, y: 0, z: m.z, h: 3.4, hit: 'bump', hurt: 4, spots, cars };
+        return { on: spots.length > 0, x: 0, y: 0, z: m.z, h: 3.4, hit: 'pop', hurt: 38, spots, cars };
       }
       case 'tornado': { // wanders up and down a stretch; whoever it catches flies on along the road
         const T = time + m.phase * 40, L = this.line, q = L ? this.place(m.s + Math.sin(T * .19) * m.span / 2 / L.step, Math.sin(T * .53) * m.wide) : { x: m.x + Math.cos(T * .16) * m.span + Math.cos(T * .57) * 6, y: m.y + Math.sin(T * .16) * m.span * .84 + Math.sin(T * .71) * 6 }; let v;
@@ -566,12 +566,12 @@ class Track {
         return { on: true, x: q.x, y: q.y, z: H(q.x, q.y), h: 12, hit: 'fling', up: m.up, vx: v.vx, vy: v.vy };
       }
       case 'belt': return { on: true, x: m.x, y: m.y, z: H(m.x, m.y), h: 1, hit: 'push', spots: m.spots };
-      case 'hole': { const a = time - m.from, open = m.from ? smooth(0, 1.6, a) : 1; return a < -3.5 ? null : { on: open > .55, x: m.x, y: m.y, z: H(m.x, m.y), h: 1.1, r: m.r * open * .82, open, warn: a < 0 && m.from ? 1 + a / 3.5 : 0, hit: 'pop', hurt: 4 }; }
-      case 'tide': { const e = m.every, hi = smooth(e * .44, e * .56, t) * smooth(e, e * .88, t), warn = t > e * .44 - 1.6 && t < e * .5 ? 1 : 0; return { on: hi > .45, x: m.x, y: m.y, z: m.z, h: .7, hit: 'burn', hurt: 8, up: hi, warn, spots: m.spots }; }
+      case 'hole': { const a = time - m.from, open = m.from ? smooth(0, 1.6, a) : 1; return a < -3.5 ? null : { on: open > .55, x: m.x, y: m.y, z: H(m.x, m.y), h: 1.1, r: m.r * open * .82, open, warn: a < 0 && m.from ? 1 + a / 3.5 : 0, hit: 'pop', hurt: 6 }; }
+      case 'tide': { const e = m.every, hi = smooth(e * .44, e * .56, t) * smooth(e, e * .88, t), warn = t > e * .44 - 1.6 && t < e * .5 ? 1 : 0; return { on: hi > .45, x: m.x, y: m.y, z: m.z, h: .7, hit: 'burn', hurt: 16, up: hi, warn, spots: m.spots }; }
       case 'cow': case 'toad': {
         const mid = m.len / 2, stop = m.stop || 0; let go = t * m.speed; if (go > mid) go = Math.max(mid, go - stop * m.speed); if (go > m.len) return null; const still = stop && go === mid; let hop = 0;
         if (m.kind === 'toad') { const b = go / 3.6, f = b - Math.floor(b), u = clamp((f - .35) / .65, 0, 1); go = (Math.floor(b) + smooth(0, 1, u)) * 3.6; hop = Math.sin(u * Math.PI) * 1.9; if (go > m.len) return null; }
-        const x = m.x0 + m.dx * go, y = m.y0 + m.dy * go; return { on: this.edge(x, y) > -1.5, x, y, z: H(x, y) + hop, h: m.kind === 'cow' ? 2.6 : 1.7, hit: 'bump', hurt: m.kind === 'cow' ? 0 : 3, vx: still ? 0 : m.dx * m.speed, vy: still ? 0 : m.dy * m.speed, go, still, hop, dir: Math.atan2(m.dy, m.dx) };
+        const x = m.x0 + m.dx * go, y = m.y0 + m.dy * go; return { on: this.edge(x, y) > -1.5, x, y, z: H(x, y) + hop, h: m.kind === 'cow' ? 2.6 : 1.7, hit: 'bump', hurt: m.kind === 'cow' ? 0 : 5, vx: still ? 0 : m.dx * m.speed, vy: still ? 0 : m.dy * m.speed, go, still, hop, dir: Math.atan2(m.dy, m.dx) };
       }
       case 'sled': {
         const go = t * m.speed / this.line.step; if (go > m.len) return null; const q = this.place(m.s + go, m.lat + Math.sin(go * .09 + m.id) * .5), g = H(q.x, q.y), d = (go - m.lip) * this.line.step, z = d > 0 ? Math.max(g, m.zl + d * .42 - 11 * (d / m.speed) ** 2) : g;
@@ -580,25 +580,25 @@ class Track {
       case 'tumble': case 'boulder': case 'penguin': {
         const go = (t - (m.late || 0) - (m.kind === 'boulder' ? 1.6 : 0)) * m.speed; if (go < 0 || go > m.len) return m.kind === 'boulder' && go < 0 ? { warn: 1 + go / (1.6 * m.speed), x: m.x0, y: m.y0, z: H(m.x0, m.y0) } : null;
         const x = m.x0 + m.dx * go, y = m.y0 + m.dy * go, g = H(x, y), hop = m.kind === 'tumble' ? Math.abs(Math.sin(go / m.len * Math.PI * 5)) * 1.5 : m.kind === 'boulder' ? Math.abs(Math.cos(go / m.len * Math.PI * 2)) ** 3 * 2.2 * smooth(m.len * .4, 0, Math.abs(go - m.len / 2) < m.len * .3 ? m.len : 0) + 2.6 * smooth(6, 0, Math.min(go, m.len - go)) : m.len / 2 - Math.abs(go - m.len / 2) < 6.5 ? .9 * Math.sin(Math.PI * clamp((m.len / 2 - Math.abs(go - m.len / 2) - 3) / 3.5, 0, 1)) : 0;
-        const k = { tumble: ['bump', 3, 2.4], boulder: ['squash', 16, 4], penguin: ['bump', 2, 1.8] }[m.kind];
+        const k = { tumble: ['bump', 5, 2.4], boulder: ['squash', 36, 4], penguin: ['bump', 4, 1.8] }[m.kind];
         return { on: this.edge(x, y) > -1.5, x, y, z: g + hop, h: k[2], hit: k[0], hurt: k[1], vx: m.dx * m.speed, vy: m.dy * m.speed, go };
       }
       case 'chaser': {
         const go = (t - 1.8) * m.speed / this.line.step; if (go < 0) return { warn: t / 1.8, x: 0, y: 0, z: 0, wait: true };
         if (go > m.len + 6) return null;
         const f = go / m.len, q = this.place(m.s + go, m.lat + Math.sin(go * .06 + m.id) * 2.2), r = m.r * lerp(.62, 1.12, Math.min(1, f)); if (f > 1) return { burst: (go - m.len) / 6, x: q.x, y: q.y, z: H(q.x, q.y), r };
-        return { on: true, x: q.x, y: q.y, z: H(q.x, q.y) + 3 * smooth(7, 0, go), r, h: r * 2, hit: 'squash', hurt: 14, vx: Math.cos(q.h) * m.speed, vy: Math.sin(q.h) * m.speed, go, dir: q.h };
+        return { on: true, x: q.x, y: q.y, z: H(q.x, q.y) + 3 * smooth(7, 0, go), r, h: r * 2, hit: 'squash', hurt: 32, vx: Math.cos(q.h) * m.speed, vy: Math.sin(q.h) * m.speed, go, dir: q.h };
       }
-      case 'geyser': { const up = 1.35, z = H(m.x, m.y), on = t < up; return { on: on && t > .06, x: m.x, y: m.y, z, h: 9, hit: 'pop', hurt: 7, blast: on ? Math.sin(Math.PI * Math.min(1, t / up)) ** .4 : 0, warn: t > m.every - 1.3 ? (t - m.every + 1.3) / 1.3 : 0 }; }
+      case 'geyser': { const up = 1.35, z = H(m.x, m.y), on = t < up; return { on: on && t > .06, x: m.x, y: m.y, z, h: 9, hit: 'pop', hurt: 16, blast: on ? Math.sin(Math.PI * Math.min(1, t / up)) ** .4 : 0, warn: t > m.every - 1.3 ? (t - m.every + 1.3) / 1.3 : 0 }; }
       case 'stomper': { // up, shake, slam, hold, lift
         const z = H(m.x, m.y), e = m.every, top = 7.2; let hi, warn = 0, on = false, hit = 'squash';
         if (t < .16) { hi = top * (1 - (t / .16) ** 2); on = hi < 3; } else if (t < .75) { hi = 0; on = true; hit = t < .3 ? 'squash' : 'bump'; } else if (t < 2) { hi = top * smooth(0, 1, (t - .75) / 1.25); on = hi < 1.2; hit = 'bump'; } else { hi = top; warn = clamp((t - e + 1.1) / 1.1, 0, 1); }
-        return { on, x: m.x, y: m.y, z, up: hi, h: 3, hit, hurt: hit === 'squash' ? 16 : 0, warn };
+        return { on, x: m.x, y: m.y, z, up: hi, h: 3, hit, hurt: hit === 'squash' ? 38 : 0, warn };
       }
       case 'fireball': { // its shadow first, then the ball, then a burning patch
-        const [x, y] = m.spots[(turn % 7 + 7) % 7], z = H(x, y), land = 1.9; return t < land ? { x, y, z, warn: t / land, up: (land - t) * 26, lean: (land - t) * 9 } : t < land + .9 ? { on: true, x, y, z, h: 2.4, hit: 'burn', hurt: 12, blast: (t - land) / .9 } : null;
+        const [x, y] = m.spots[(turn % 7 + 7) % 7], z = H(x, y), land = 1.9; return t < land ? { x, y, z, warn: t / land, up: (land - t) * 26, lean: (land - t) * 9 } : t < land + .9 ? { on: true, x, y, z, h: 2.4, hit: 'burn', hurt: 26, blast: (t - land) / .9 } : null;
       }
-      case 'roller': { const a = m.way * time * m.speed / m.R + m.phase * TAU, x = m.x + Math.cos(a) * m.R, y = m.y + Math.sin(a) * m.R * (m.sq || 1), vx = -Math.sin(a) * m.speed * m.way, vy = Math.cos(a) * m.speed * m.way * (m.sq || 1); return { on: true, x, y, z: H(x, y), h: m.r * 2, hit: 'squash', hurt: 14, vx, vy, go: time * m.speed, dir: Math.atan2(vy, vx) }; }
+      case 'roller': { const a = m.way * time * m.speed / m.R + m.phase * TAU, x = m.x + Math.cos(a) * m.R, y = m.y + Math.sin(a) * m.R * (m.sq || 1), vx = -Math.sin(a) * m.speed * m.way, vy = Math.cos(a) * m.speed * m.way * (m.sq || 1); return { on: true, x, y, z: H(x, y), h: m.r * 2, hit: 'squash', hurt: 26, vx, vy, go: time * m.speed, dir: Math.atan2(vy, vx) }; }
     }
     return null;
   }

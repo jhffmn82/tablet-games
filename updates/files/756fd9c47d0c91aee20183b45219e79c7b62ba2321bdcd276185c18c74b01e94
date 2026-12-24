@@ -117,11 +117,11 @@ const GEAR = {
   decoy:    { kind: 'defense', size: 'M', name: 'BALLOON BUDDY',    line: 'A fake you for them to shoot at.',    weight: 6,  cost: 32, wait: 2,   mount: 'back',  level: 5, price: 200,
               trap: { r: 2, secs: 14 }, lure: 32, hit: { hurt: 12, stun: 'pop', secs: .9, tow: .8, push: 10, say: 'BANG!' } },
   dome:     { kind: 'defense', size: 'L', name: 'FORCE DOME',       line: 'Nothing gets in. Trucks bounce off.', weight: 11, cost: 92, wait: 3,   mount: 'roof',  level: 6, price: 340, stars: 27,
-              lasts: 3.4, shove: 9 },
+              lasts: 3, shove: 9 },
   iron:     { kind: 'defense', size: 'L', name: 'IRON HIDE',        line: 'Hits charge you up.',              weight: 12, cost: 66, wait: 3,   mount: 'sides', level: 7, price: 350, stars: 22,
-              lasts: 4.5, tough: .35, mass: 3, soak: 14 },
+              lasts: 3.6, tough: .35, mass: 3, soak: 14 },
   tennis:   { kind: 'defense', size: 'L', name: 'TENNIS BOT',       line: 'Hits every shot right back.',         weight: 7,  cost: 24, wait: 2,   mount: 'roof',  level: 5, price: 310,
-              lasts: 8.5, reach: 6.5 },
+              lasts: 11, reach: 6.5 },
   // --- utility
   nitro:    { kind: 'utility', size: 'S', name: 'NITRO',            line: 'A kick up the tailpipe.',             weight: 4,  cost: 52, wait: 1,   mount: 'back',  level: 1, price: 0,
               lasts: 1.15, boost: .34 },
@@ -181,27 +181,27 @@ const PAINT_STARS = { gold: 36 }; // solid gold: every track won on hard
 // What a crate can hold: free, one use. back: how much likelier for trucks at the back.
 const CRATES = {
   dragon:  { name: 'DRAGON!',       back: .9,
-              shot: { v: 41, life: 10.5, r: 5 }, hit: { hurt: 14, stun: 'ablaze', secs: 2.6, say: 'TOASTED!' } },   // flies up the road and sets everyone in front on fire
+              shot: { v: 41, life: 10.5, r: 5 }, hit: { hurt: 40, stun: 'ablaze', secs: 3.2, say: 'TOASTED!' } },   // flies up the road and sets everyone in front on fire
   ride:    { name: 'ROCKET RIDE',   back: 1,
-              lasts: 3.2, boost: .65, pull: 4, grip: 2.4, tough: .2, hit: { hurt: 16, stun: 'pop', secs: 1.0, push: 14, say: 'WHAM!' } },    // strapped to a rocket: it steers itself and nothing stops it
+              lasts: 3.2, boost: .65, pull: 4, grip: 2.4, tough: .2, hit: { hurt: 32, stun: 'pop', secs: 1.0, push: 14, say: 'WHAM!' } },    // strapped to a rocket: it steers itself and nothing stops it
   thunder: { name: 'THUNDERSTORM',  back: .95,
-              delay: .45, gap: .22, hit: { hurt: 12, stun: 'stall', secs: 1.1, say: 'KRAKOOM!' } },  // lightning for everyone in front
+              delay: .45, gap: .22, hit: { hurt: 26, stun: 'stall', secs: 1.1, say: 'KRAKOOM!' } },  // lightning for everyone in front
   tiny:    { name: 'TINY TOWN',     back: .8,
               like: 'shrink', reach: 90, delay: .15, gap: .1 },   // everyone else shrinks
   piano:   { name: 'PIANO DROP',    back: .7,
-              delay: 1.9, locks: .45, blast: { r: 4.4 }, hit: { hurt: 26, stun: 'squash', secs: 1.5, say: 'PLONK!' } },   // on the leader's head
+              delay: 1.9, locks: .45, blast: { r: 4.4 }, hit: { hurt: 55, stun: 'squash', secs: 1.5, spins: 1.2, say: 'PLONK!' } },   // on the leader's head
   mega:    { name: 'MEGA SIZE',     back: .65,
               like: 'mega' },
   meteors: { name: 'METEOR SHOWER', back: .6,
-              many: 8, delay: 1.05, gap: .09, blast: { r: 4.6 }, hit: { hurt: 18, stun: 'pop', secs: 1.0, push: 14, say: 'KABLAM!' } },   // eight of them, up the road
+              many: 8, delay: 1.05, gap: .09, blast: { r: 4.6 }, hit: { hurt: 30, stun: 'pop', secs: 1.0, push: 14, say: 'KABLAM!' } },   // eight of them, up the road
   ufo:     { name: 'UFO',           back: .5,
-              delay: .5, coins: 5, hit: { hurt: 5, stun: 'lift', secs: 2.1, say: 'BEAM ME UP!' } },   // beams up whoever is next in front, coins and all
+              delay: .5, coins: 5, hit: { hurt: 16, stun: 'lift', secs: 2.1, say: 'BEAM ME UP!' } },   // beams up whoever is next in front, coins and all
   twister: { name: 'TORNADO',       back: .4,
-              shot: { v: 23, life: 6, r: 3.4 }, hit: { hurt: 10, stun: 'pop', secs: 1.3, push: 19, say: 'WHOOOSH!' } },   // wanders up the road throwing trucks about
+              shot: { v: 23, life: 6, r: 3.4 }, hit: { hurt: 24, stun: 'pop', secs: 1.3, push: 19, say: 'WHOOOSH!' } },   // wanders up the road throwing trucks about
   duck:    { name: 'GIANT DUCK',    back: .2,
-              trap: { r: 2.9, secs: 16 }, hit: { hurt: 16, stun: 'squash', secs: 1.3, say: 'QUACK!' } },   // swells up bigger than a truck and sits there; everyone bounces off
+              trap: { r: 2.9, secs: 16 }, hit: { hurt: 30, stun: 'squash', secs: 1.3, say: 'QUACK!' } },   // swells up bigger than a truck and sits there; everyone bounces off
   disco:   { name: 'DISCO FEVER',   back: .2,
-              reach: 30, lasts: 2.6, hit: { hurt: 4, stun: 'spin', secs: 1.7, say: 'BOOGIE!' } },   // everyone near you has to dance
+              reach: 30, lasts: 2.6, hit: { hurt: 14, stun: 'spin', secs: 1.7, say: 'BOOGIE!' } },   // everyone near you has to dance
   charge:  { name: 'SUPER CHARGE',  back: .15,
               lasts: 6, rate: .5 },  // mended, and gear costs nothing for a while
   gold:    { name: 'GOLD RUSH',     back: 0,
