@@ -6,21 +6,38 @@
 // tosses and Toasty. After that only the guesses cross, each sent by the tablet whose turn it is, so
 // a slow connection delays a turn but never changes it. Everything sent is numbered and kept, and
 // when a dropped connection comes back each side repeats what the other missed.
+//
+// Two tablets that have fought remember each other (the "pal"). On the title each quietly takes its old part
+// again, host or guest, so opening the game on both is enough. The host lets the pal in without asking, and knows
+// it by an id that only the guest sends: the key is no proof, because the host shows it to everyone who looks.
+//
+// Once connected, a tablet that starts afresh says "hi" and one that is in the middle of a fight says "sync". If
+// either one is fresh (its game was closed and opened again), both go back to choosing fighters.
 
 // Raise this whenever a change to the fight, the words' rules or the messages would make two tablets with
 // different versions play different fights. They compare it when they meet.
-const LINK_VERSION = 1;
+const LINK_VERSION = 2;
 const LINK_WORDS = 40; // sent for each match, more than one can use
+
+const LINK_OFF = ['bluetooth', 'permission', 'location', 'play']; // trying again soon won't help, and may bring up Android's questions
+const newKey = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
 
 const Link = {
   on: !!window.AndroidLink,
   role: null,        // 'host' (player 1) or 'guest' (player 2) once a screen has asked for one
   peer: null,        // the other player's name, while there is one
+  who: '',           // the guest's id, on the host
   key: null,         // tells this match's tablets apart from any others around
   down: false,       // connected before, looking for each other again now
+  asking: null,      // the tablet we asked, or that asked us and got a yes
+  met: false,        // both have said hi
+  auto: false,       // looking for the pal without having been asked to
+  left: false,       // someone left on purpose: leave each other alone until a tap, or the next time the game is opened
   theirPick: null,
   theirPause: false,
   moves: [],         // their guesses, waiting for this tablet's fight to reach that turn
+  sent: [],
+  got: 0,
 
   get me() {
     return this.role === 'host' ? 0 : 1;
@@ -28,29 +45,75 @@ const Link = {
   get name() {
     return Saved.get('name', '');
   },
-
-  begin(role) {
-    this.role = role;
-    this.key = role === 'host' ? Math.random().toString(36).slice(2, 8) : null;
-    this.peer = null;
-    this.down = false;
-    this.search();
+  get pal() {
+    return Saved.get('pal', null);
+  },
+  get id() {
+    let id = Saved.get('id', '');
+    if (!id) Saved.set('id', id = newKey() + newKey());
+    return id;
   },
 
+  begin(role) {
+    const { pal } = this;
+    this.start({ role, key: role === 'guest' ? null : pal && pal.role === 'host' ? pal.key : newKey() });
+  },
+  // From the title and the lobby. Forced by a tap on 2 TABLETS.
+  seek(forced) {
+    const { pal } = this;
+    if (forced) { this.left = false; Saved.set('quiet', false); }
+    if (!this.on || !pal || this.role || this.left || Saved.get('quiet', false)) return;
+    this.start({ role: pal.role, key: pal.key, auto: true });
+    this.until = setTimeout(() => this.rest(), 300000);
+  },
+  start(o) {
+    clearTimeout(this.until);
+    Object.assign(this, { peer: null, who: '', down: false, asking: null, met: false, auto: false }, o);
+    this.search();
+  },
+  // Stop looking for the pal: the player is doing something else.
+  rest() {
+    if (!this.auto) return;
+    if (this.peer) return this.end();
+    this.role = this.asking = null;
+    this.auto = false;
+    clearTimeout(this.again);
+    clearTimeout(this.until);
+    AndroidLink.stop();
+  },
+
+  get tag() {
+    return `${this.name}|${this.key}|${LINK_VERSION}${this.role === 'guest' ? '|' + this.id : ''}`;
+  },
   search() {
     this.trying = false;
-    if (this.role === 'host') AndroidLink.host(`${this.name}|${this.key}|${LINK_VERSION}`);
+    if (this.role === 'host') AndroidLink.host(this.tag);
     else AndroidLink.join();
+    if (this.down || this.auto) this.retry(this.down ? 30000 : this.role === 'host' ? 75000 : 45000); // got nowhere: start over
+  },
+  retry(ms) {
     clearTimeout(this.again);
-    if (this.down) this.again = setTimeout(() => { if (this.down) this.search(); }, 30000); // got nowhere: start over
+    this.again = setTimeout(() => { if (this.down || (this.auto && !this.peer)) this.search(); }, ms);
+  },
+  connect(who) { // the guest picked a tablet
+    this.asking = who;
+    this.key = who.key;
+    AndroidLink.connect(who.id, this.tag);
+  },
+  accept(who) { // the host said yes
+    this.asking = who;
+    AndroidLink.accept(who.id);
   },
 
   // Leave: tell the other tablet, give that a moment to go out, and stop.
   end() {
     if (!this.role) return;
     if (this.peer && !this.down) this.send({ t: 'bye' });
-    this.role = this.peer = this.key = null;
-    this.down = false;
+    if (this.met) this.left = true;
+    this.role = this.peer = this.key = this.asking = null;
+    this.down = this.auto = this.met = false;
+    clearTimeout(this.again);
+    clearTimeout(this.until);
     const stop = this.stopping = {};
     setTimeout(() => { if (this.stopping === stop && !this.role) AndroidLink.stop(); }, 400);
   },
@@ -66,57 +129,101 @@ const Link = {
   // Everything Link.java has to say comes through here.
   event(e) {
     if (!this.role) return;
-    const [name, key, version] = String(e.name || '').split('|');
-    const scene = Game.scene;
+    const [name, key, version, id] = String(e.name || '').split('|');
+    const same = +version === LINK_VERSION;
+    const { pal } = this;
+    const { scene } = Game;
     if (e.e === 'found') {
-      if (this.down) {
-        if (key !== this.key || this.trying) return;
-        this.trying = true;
-        AndroidLink.connect(e.id, `${this.name}|${key}|${LINK_VERSION}`);
+      if (!key || (this.peer && !this.down)) return;
+      if (!this.down && !this.auto) {
+        if (scene.found) scene.found({ id: e.id, name, key, same, pal: same && !!pal && pal.role === 'guest' && key === pal.key });
+        return;
       }
-      else if (key && scene.found) scene.found({ id: e.id, name, key, version: +version });
+      if (key !== this.key || this.trying) return;
+      if (!same) {
+        if (this.auto) scene.note = `${name} HAS A DIFFERENT VERSION. OPEN BOTH WITH WI-FI ON.`;
+        return;
+      }
+      this.trying = true;
+      if (this.auto) this.asking = { id: e.id, name, key };
+      AndroidLink.connect(e.id, this.tag);
     } else if (e.e === 'gone') {
       if (scene.lostSight) scene.lostSight(e.id);
     } else if (e.e === 'ask') {
-      if (this.down) { if (key === this.key) AndroidLink.accept(e.id); else AndroidLink.reject(e.id); }
-      else if (scene.asked && key === this.key && +version === LINK_VERSION) scene.asked({ id: e.id, name });
-      else AndroidLink.reject(e.id);
+      const ours = key === this.key && same;
+      const who = { id: e.id, name, who: id };
+      if (this.down && ours && id === this.who) AndroidLink.accept(e.id);
+      else if (this.down || !ours || this.asking || this.peer) AndroidLink.reject(e.id);
+      else if (id && pal && pal.role === 'host' && id === pal.id) this.accept(who);
+      else if (scene.asked) scene.asked(who);
+      else { // someone new, while looking for the pal: the host's screen asks about them
+        this.auto = false;
+        clearTimeout(this.again);
+        clearTimeout(this.until);
+        Game.show(new HostScreen(scene.opts, who));
+      }
     } else if (e.e === 'linked') {
       if (this.down) {
         this.raw({ t: 'sync', got: this.got });
         this.down = false;
         clearTimeout(this.again);
         Game.showPause();
-      } else if (scene.pending) {
-        Object.assign(this, { peer: scene.pending.name, sent: [], got: 0, moves: [], theirPick: null, theirPause: false });
-        if (this.role === 'guest') this.key = scene.pending.key;
-        Sound.play('select');
-        Game.show(new Select({ ...scene.opts, players: 2, link: true }));
+      } else if (this.asking) {
+        Object.assign(this, { peer: this.asking.name, who: this.asking.who || '', sent: [], got: 0, asking: null });
+        this.raw({ t: 'hi' });
       }
     } else if (e.e === 'lost') {
       if (!this.peer) return;
-      this.down = true;
-      Game.showPause();
-      this.search();
+      if (this.met) {
+        this.down = true;
+        Game.showPause();
+        this.search();
+      } else {
+        this.peer = null;
+        if (this.auto) this.search();
+        else if (scene.failed) scene.failed('other');
+      }
     } else if (e.e === 'msg') {
       this.receive(JSON.parse(e.d));
     } else if (e.e === 'refused' || e.e === 'error') {
-      if (this.down) { clearTimeout(this.again); this.again = setTimeout(() => { if (this.down) this.search(); }, 1500); }
-      else if (scene.failed) scene.failed(e.why || 'refused', e.code);
+      const off = LINK_OFF.includes(e.why);
+      this.asking = null;
+      if (this.auto && off) { // asked once; from now on only after a tap
+        Saved.set('quiet', true);
+        this.rest();
+      } else if (this.down || this.auto) {
+        this.trying = false;
+        this.retry(off ? 20000 : this.down ? 1500 : 3000);
+      } else if (scene.failed) scene.failed(e.why || 'refused', e.code);
     }
   },
 
+  // Both are here: choose fighters.
+  linked() {
+    Object.assign(this, { met: true, auto: false, left: false, sent: [], got: 0, moves: [], theirPick: null, theirPause: false });
+    clearTimeout(this.again);
+    clearTimeout(this.until);
+    Saved.set('pal', { role: this.role, name: this.peer, key: this.key, id: this.who });
+    Saved.set('quiet', false);
+    Game.myPause = false;
+    Sound.stopMusic();
+    Sound.play('select');
+    const { words, level } = Game.scene.opts;
+    Game.show(new Select({ words, level, players: 2, link: true }));
+  },
+
   receive(m) {
+    if (!this.peer) return;
+    if (m.t === 'hi' || (m.t === 'sync' && !this.met)) return this.linked();
     if (m.t === 'sync') {
       for (const old of this.sent.slice(m.got)) this.raw(old);
       return;
     }
-    if (!this.peer || m.s !== this.got + 1) return; // a repeat; or a gap, which the next sync fills
+    if (!this.met || m.s !== this.got + 1) return; // a repeat; or a gap, which the next sync fills
     this.got = m.s;
     const scene = Game.scene;
     if (m.t === 'bye') {
       const name = this.peer;
-      this.peer = null;
       Game.toTitle(`${name} LEFT THE FIGHT`);
     } else if (m.t === 'pause') {
       this.theirPause = m.on;
@@ -130,8 +237,6 @@ const Link = {
       this.moves.push(m);
     }
   },
-  sent: [],
-  got: 0,
 };
 window.__link = e => Link.event(e);
 
@@ -264,7 +369,9 @@ class Lobby extends LinkScene {
     Game.toTitle();
   }
   body(ctx) {
-    text(ctx, 'ONE STARTS, THE OTHER JOINS. NO INTERNET NEEDED.', W / 2, 60, { size: 7.5, align: 'center', color: '#e0cfae' });
+    const { pal } = Link;
+    const line = this.note || (Link.auto && pal ? `LOOKING FOR ${pal.name}. THE FIGHT STARTS WHEN BOTH TABLETS ARE HERE.` : 'ONE STARTS, THE OTHER JOINS. NO INTERNET NEEDED.');
+    text(ctx, line, W / 2, 60, { size: 7.5, align: 'center', color: this.note ? '#ffb0a0' : '#e0cfae' });
     text(ctx, 'ON A PLANE, TURN BLUETOOTH BACK ON AFTER AIRPLANE MODE.', W / 2, 238, { size: 6.5, align: 'center', color: '#a08a68' });
   }
 }
@@ -288,6 +395,7 @@ class SearchScreen extends LinkScene {
   look() {
     this.trouble = null;
     this.pending = null;
+    this.picked = false;
     Link.begin(this.role);
   }
   failed(why, code) {
@@ -314,11 +422,16 @@ class SearchScreen extends LinkScene {
 }
 
 class HostScreen extends SearchScreen {
-  constructor(opts) {
+  constructor(opts, guest = null) {
     super(opts);
     this.title = 'START A FIGHT';
     this.role = 'host';
-    this.guest = null;
+    this.guest = guest;
+  }
+  enter() {
+    if (!this.guest) return super.enter();
+    Keyboard.show(false); // someone is asking already
+    Sound.play('reveal');
   }
   look() {
     this.guest = null;
@@ -341,7 +454,7 @@ class HostScreen extends SearchScreen {
     const { guest } = this;
     return [
       { r: { x: 60, y: 130, w: 132, h: 46 }, label: 'NO', dim: true, size: 18, go: () => { this.guest = null; AndroidLink.reject(guest.id); } },
-      { r: { x: 208, y: 130, w: 132, h: 46 }, label: 'YES', size: 18, go: () => { this.pending = guest; AndroidLink.accept(guest.id); } },
+      { r: { x: 208, y: 130, w: 132, h: 46 }, label: 'YES', size: 18, go: () => { this.pending = guest; Link.accept(guest); } },
     ];
   }
   waiting(ctx) {
@@ -367,6 +480,12 @@ class JoinScreen extends SearchScreen {
   found(h) {
     this.hosts = [...this.hosts.filter(o => o.id !== h.id && o.key !== h.key), h].slice(-3);
     Sound.play('reveal');
+    if (h.pal && !this.picked && !this.pending) this.pick(h); // knows us: nothing to choose
+  }
+  pick(h) {
+    this.picked = true;
+    this.pending = h;
+    Link.connect(h);
   }
   lostSight(id) {
     this.hosts = this.hosts.filter(h => h.id !== id);
@@ -375,9 +494,8 @@ class JoinScreen extends SearchScreen {
     if (this.pending) return [];
     return this.hosts.map((h, i) => ({ r: { x: 70, y: 82 + i * 48, w: 260, h: 40 }, label: `FIGHT ${h.name}`, size: 17,
       go: () => {
-        if (h.version !== LINK_VERSION) return this.failed('version');
-        this.pending = h;
-        AndroidLink.connect(h.id, `${Link.name}|${h.key}|${LINK_VERSION}`);
+        if (!h.same) return this.failed('version');
+        this.pick(h);
       } }));
   }
   waiting(ctx) {

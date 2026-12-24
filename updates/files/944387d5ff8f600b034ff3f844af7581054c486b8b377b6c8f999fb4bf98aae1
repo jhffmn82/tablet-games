@@ -1,0 +1,187 @@
+// The other tablet. The Android app finds it over Bluetooth or Wi-Fi with no internet (Link.java) and gives the page
+// window.AndroidLink. Everything sent is numbered and kept, so when a dropped connection comes back each side repeats
+// what the other missed. Raise LINK_VERSION when a change would make an old and a new tablet misunderstand each other.
+//
+// Two tablets that have played remember each other (the "pal"). On the home screen each quietly takes its old part again,
+// host or guest, so opening the game on both is enough. The host lets the pal in without asking, and knows it by an id
+// that only the guest sends: the key is no proof, because the host shows it to everyone who looks.
+//
+// Once connected, a tablet that starts afresh says "hi" and one that is in the middle of a game says "sync". If either
+// one is fresh (its game was closed and opened again), both start a new game.
+const LINK_VERSION = 2;
+const LINK_OFF = ['bluetooth', 'permission', 'location', 'play'];     // trying again soon won't help, and may bring up Android's questions
+const newKey = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+
+const Link = {
+  on: !!window.AndroidLink,
+  role: null,        // 'host' or 'guest', from when a tablet starts looking
+  peer: null,        // the other player's name, while there is one
+  who: '',           // the guest's id, on the host
+  key: null,         // tells these two tablets apart from any others around
+  down: false,       // connected before, looking for each other again now
+  asking: null,      // the tablet we asked, or that asked us
+  met: false,        // both have said hi
+  auto: false,       // looking for the pal without having been asked to
+  left: false,       // someone left on purpose: leave each other alone until a tap, or the next time the game is opened
+  sent: [], got: 0,
+
+  get pal() { return Saved.get('pal', null); },
+  get id() {
+    let id = Saved.get('id', '');
+    if (!id) Saved.set('id', id = newKey() + newKey());
+    return id;
+  },
+
+  begin(role, name) {
+    const { pal } = this;
+    this.start({ role, name, key: role === 'guest' ? null : pal && pal.role === 'host' ? pal.key : newKey() });
+  },
+  // From the home screen. Forced by a tap on the pal's name.
+  seek(forced) {
+    const { pal } = this;
+    if (forced) { this.left = false; Saved.set('quiet', false); }
+    if (!this.on || !pal || this.role || this.left || Saved.get('quiet', false)) return;
+    this.start({ role: pal.role, name: Saved.get('name', ''), key: pal.key, auto: true });
+    this.until = setTimeout(() => this.rest(), 300000);
+  },
+  start(o) {
+    clearTimeout(this.until);
+    Object.assign(this, { peer: null, who: '', down: false, asking: null, met: false, auto: false }, o);
+    this.search();
+  },
+  // Stop looking for the pal: the player is doing something else.
+  rest() {
+    if (!this.auto) return;
+    if (this.peer) this.end();
+    else {
+      this.role = this.asking = null;
+      this.auto = false;
+      clearTimeout(this.again);
+      clearTimeout(this.until);
+      AndroidLink.stop();
+    }
+    App.looking();
+  },
+  get tag() {
+    return `${this.name}|${this.key}|${LINK_VERSION}${this.role === 'guest' ? '|' + this.id : ''}`;
+  },
+  search() {
+    this.trying = false;
+    if (this.role === 'host') AndroidLink.host(this.tag);
+    else AndroidLink.join();
+    if (this.down || this.auto) this.retry(this.down ? 30000 : this.role === 'host' ? 75000 : 45000);   // got nowhere: start over
+  },
+  retry(ms) {
+    clearTimeout(this.again);
+    this.again = setTimeout(() => { if (this.down || (this.auto && !this.peer)) this.search(); }, ms);
+  },
+  connect(who) {     // the guest picked a tablet
+    this.asking = who;
+    this.key = who.key;
+    AndroidLink.connect(who.id, this.tag);
+  },
+  answer(yes) {      // the host says who may play
+    const who = this.asking;
+    if (!who) return;
+    if (yes) AndroidLink.accept(who.id);
+    else { AndroidLink.reject(who.id); this.asking = null; }
+  },
+  end() {
+    if (!this.role) return;
+    if (this.peer && !this.down) this.send({ t: 'bye' });
+    if (this.met) this.left = true;
+    this.role = this.peer = this.asking = null;
+    this.down = this.auto = this.met = false;
+    clearTimeout(this.again);
+    clearTimeout(this.until);
+    const stop = this.stopping = {};
+    setTimeout(() => { if (this.stopping === stop && !this.role) AndroidLink.stop(); }, 400);
+  },
+
+  send(m) {
+    m = { ...m, s: this.sent.length + 1 };
+    this.sent.push(m);
+    if (!this.down) this.raw(m);
+  },
+  raw(m) {           // for what soon goes stale, like the clock: not kept
+    if (this.peer && !this.down) this.put(m);
+  },
+  put(m) {
+    AndroidLink.send(JSON.stringify(m));
+  },
+
+  // From Link.java. What the screens need to know goes on to App: found, gone, asked, linked, trouble, lost, back, message.
+  event(e) {
+    if (!this.role) return;
+    const [name, key, version, id] = String(e.name || '').split('|'), same = +version === LINK_VERSION, { pal } = this;
+    if (e.e === 'found') {
+      if (!key || this.peer && !this.down) return;
+      if (!this.down && !this.auto) return App.found({ id: e.id, name, key, same, pal: same && !!pal && pal.role === 'guest' && key === pal.key });
+      if (key !== this.key || this.trying) return;
+      if (!same) { if (this.auto) App.old(name); return; }
+      this.trying = true;
+      if (this.auto) this.asking = { id: e.id, name, key };
+      AndroidLink.connect(e.id, this.tag);
+    } else if (e.e === 'gone') App.gone(e.id);
+    else if (e.e === 'ask') {
+      const ours = key === this.key && same;
+      if (this.down && ours && id === this.who) AndroidLink.accept(e.id);
+      else if (this.down || !ours || this.asking || this.peer) AndroidLink.reject(e.id);
+      else {
+        this.asking = { id: e.id, name, who: id };
+        if (id && pal && pal.role === 'host' && id === pal.id) AndroidLink.accept(e.id);
+        else App.asked(name);
+      }
+    } else if (e.e === 'linked') {
+      if (this.down) {
+        this.down = false;
+        clearTimeout(this.again);
+        this.put({ t: 'sync', got: this.got });
+        App.back();
+      } else if (this.asking) {
+        Object.assign(this, { peer: this.asking.name, who: this.asking.who || '', sent: [], got: 0, asking: null });
+        this.put({ t: 'hi' });
+      }
+    } else if (e.e === 'lost') {
+      if (!this.peer) return;
+      if (this.met) {
+        this.down = true;
+        App.lost();
+        this.search();
+      } else {
+        this.peer = null;
+        if (this.auto) this.search();
+        else App.trouble('other');
+      }
+    } else if (e.e === 'msg') this.receive(JSON.parse(e.d));
+    else if (e.e === 'refused' || e.e === 'error') {
+      const off = LINK_OFF.includes(e.why);
+      this.asking = null;
+      if (this.auto && off) { Saved.set('quiet', true); this.rest(); }       // asked once; from now on only after a tap
+      else if (this.down || this.auto) { this.trying = false; this.retry(off ? 20000 : this.down ? 1500 : 3000); }
+      else App.trouble(e.why || 'refused', e.code);
+    }
+  },
+  receive(m) {
+    if (!this.peer) return;
+    if (m.t === 'hi' || (m.t === 'sync' && !this.met)) {
+      Object.assign(this, { met: true, auto: false, left: false, sent: [], got: 0 });
+      clearTimeout(this.again);
+      clearTimeout(this.until);
+      Saved.set('pal', { role: this.role, name: this.peer, key: this.key, id: this.who });
+      Saved.set('quiet', false);
+      return App.linked();
+    }
+    if (m.t === 'sync') {
+      for (const old of this.sent.slice(m.got)) this.put(old);     // even if this side hasn't noticed yet that they're back
+      return;
+    }
+    if (!this.met) return;
+    if (m.s) {
+      if (m.s !== this.got + 1) return;      // a repeat; or a gap, which the next sync fills
+      this.got = m.s;
+    }
+    App.message(m);
+  },
+};
+window.__link = e => Link.event(e);

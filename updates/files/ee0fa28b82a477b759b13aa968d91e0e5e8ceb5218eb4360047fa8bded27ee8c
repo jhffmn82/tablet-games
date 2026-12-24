@@ -51,10 +51,12 @@ const Game = {
     Clock.reset();
     this.scene = scene;
     this.pause(false);
+    if (!(scene instanceof Title || scene instanceof Lobby)) Link.rest();
     byId('menuBtn').hidden = scene instanceof Title;
     document.body.classList.toggle('nokeys', !(scene instanceof Fight || scene.keys));
     this.resize();
     if (scene.enter) scene.enter();
+    if (scene instanceof Title || scene instanceof Lobby) Link.seek(scene instanceof Lobby); // the tablet we fought last
   },
 
   pause(on) {
@@ -185,10 +187,17 @@ async function boot() {
   byId('resumeBtn').addEventListener('click', () => Game.pause(false));
   byId('quitBtn').addEventListener('click', () => Game.toTitle());
   window.addEventListener('contextmenu', e => e.preventDefault());
+  let hidden = 0;
   // Switching apps or locking the screen pauses the fight and silences it.
   document.addEventListener('visibilitychange', () => {
     Sound.sleep(document.hidden);
     if (document.hidden && Game.scene instanceof Fight && Game.scene.state !== 'over') Game.pause(true);
+    if (!(Game.scene instanceof Title || Game.scene instanceof Lobby)) return;
+    if (document.hidden) { hidden = Date.now(); Link.rest(); }
+    else {
+      if (Date.now() - hidden > 300000) Link.left = false; // away for a while counts as opening the game again
+      Link.seek();
+    }
   });
 
   Game.show(new Title());

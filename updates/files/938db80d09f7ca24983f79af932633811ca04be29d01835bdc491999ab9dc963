@@ -48,6 +48,7 @@ const App = {
 
   show(name, html) {
     this.screen = name;
+    if (name !== 'home') Link.rest();
     app.innerHTML = html;
     over.hidden = true;
     over.innerHTML = '';
@@ -81,6 +82,7 @@ const App = {
       ${Link.on ? `<div class="two"><button class="btn sun big" id="host"><span>Start a game<small>The other tablet joins</small></span></button>
         <button class="btn cold big" id="join"><span>Join a game<small>After the other one starts</small></span></button></div>`
     : '<p class="soft">This game needs two Android tablets with the app.</p>'}
+      <div class="pal"></div>
       <div class="setup"><span>Words for me to draw</span>${this.choice('level', LEVELS.map(l => [l.id, l.name]), level)}<span class="like">${like(level)}</span></div>
     </div><footer><button class="btn" id="rename">I'm ${esc(name)}</button><span class="voice"><span id="voice">${VOICE[Voice.state]}</span> <button class="btn" id="try" ${window.AndroidEars ? '' : 'hidden'}>${this.voiceButton()}</button></span><button class="btn" id="wall">Our drawings</button></footer></div>`);
     this.on('#host', () => this.host());
@@ -89,11 +91,27 @@ const App = {
     this.on('#wall', () => this.wall());
     this.on('#try', () => Voice.state === 'get' ? Voice.get() : this.tryVoice());
     this.choose('level', v => { Saved.set('level', v); $('.like').textContent = like(v); });
+    Link.seek();
+    this.looking();
+  },
+  // The tablet we played with last: the game starts by itself once both are on this screen.
+  looking() {
+    const box = $('.pal'), { pal } = Link;
+    if (!box || !pal || !Link.on) return;
+    box.innerHTML = Link.auto ? `<span class="dots">Looking for ${esc(pal.name)}'s tablet</span><small>${esc(pal.name)} needs to have Doodle Heat open too.</small>` : `<button class="btn" id="pal">Play with ${esc(pal.name)}</button>`;
+    this.on('#pal', () => { Link.seek(true); this.looking(); });
+  },
+  old(name) {
+    const el = $('.news');
+    if (this.screen !== 'home' || !el) return;
+    el.textContent = `${name}'s tablet has a different version. Open the game on both with Wi-Fi on.`;
+    el.hidden = false;
   },
 
   // For at home, before a trip: does it hear, and may it use the microphone?
   tryVoice() {
-    const close = () => { Voice.stop(); over.hidden = true; };
+    const close = () => { Voice.stop(); over.hidden = true; Link.seek(); this.looking(); };
+    Link.rest();
     this.pop(`<h2>Test voice</h2><p class="soft" id="heard">Tap the microphone and say a word, like "strawberry".</p><div class="speak" style="display:block"><button class="btn sun big mic">${svg('mic')}<span>Listen</span></button></div><button class="btn" id="ok">Done</button>`, close);
     const say = t => { if ($('#heard')) { $('#heard').textContent = t; $('.mic').classList.toggle('hear', Voice.listening); $('.mic span').textContent = Voice.listening ? 'Listening' : 'Listen'; } };
     this.on('.mic', () => {
@@ -146,6 +164,7 @@ const App = {
   },
   look(role) {
     this.near = [];
+    this.picked = false;
     if (role === 'guest') this.showNear();
     this.state(role === 'host' ? 'Waiting for the other tablet to join' : 'Looking for a game on the other tablet', true);
     $('#again').hidden = true;
@@ -164,15 +183,19 @@ const App = {
     this.on('.found button', b => {
       const t = this.near[b.dataset.i];
       if (!t.same) return this.trouble('version');
-      box.innerHTML = '';
-      this.state(`Asking ${t.name}`, true);
-      Link.connect(t);
+      this.pick(t);
     });
+  },
+  pick(t) {
+    $('.found').innerHTML = '';
+    this.state(`Asking ${t.name}`, true);
+    Link.connect(t);
   },
 
   // From Link.
   found(t) {
     if (this.screen !== 'join' || Link.asking) return;
+    if (t.pal && !this.picked) { this.picked = true; return this.pick(t); }      // knows us: nothing to choose
     this.near = [...this.near.filter(q => q.id !== t.id && q.key !== t.key), t];
     this.showNear();
     this.state('');
@@ -661,10 +684,18 @@ function confetti() {
 }
 
 // The rest of the tablet.
+let hidden = 0;
 document.addEventListener('visibilitychange', () => {
   if (Game.on && Link.peer) Link.send({ t: 'away', on: document.hidden });
   if (document.hidden) { if (Game.on && !Game.drawing) Game.hush(); else Voice.stop(); }
   else if (Voice.state !== 'ready') Voice.check();
+  if (App.screen !== 'home') return;
+  if (document.hidden) { hidden = Date.now(); Link.rest(); }
+  else if (over.hidden) {
+    if (Date.now() - hidden > 300000) Link.left = false;       // away for a while counts as opening the game again
+    Link.seek();
+    App.looking();
+  }
 });
 window.__back = () => {
   if (!over.hidden && App.closeOver) App.closeOver();

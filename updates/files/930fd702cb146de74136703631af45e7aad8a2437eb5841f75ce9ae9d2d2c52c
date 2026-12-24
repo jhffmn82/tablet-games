@@ -88,7 +88,8 @@ class Title {
       ctx.fillRect(W / 2 - 105, y - 13, 210, rows.h - 2.5);
       text(ctx, label, W / 2, y, { size: 11, align: 'center', color: sel ? 'gold' : '#b8a888' });
     });
-    if (this.news && this.t < 8) text(ctx, this.news, W / 2, 239, { size: 8, align: 'center', color: '#ffb0a0' });
+    if (this.note || (this.news && this.t < 8)) text(ctx, this.note || this.news, W / 2, 239, { size: 8, align: 'center', color: '#ffb0a0' });
+    else if (Link.auto && Link.pal) text(ctx, `LOOKING FOR ${Link.pal.name}. OPEN MORTAL HANGMAN ON BOTH TABLETS TO FIGHT.`, W / 2, 238, { size: 6.5, align: 'center', color: '#e0cfae' });
     else if (Math.floor(this.t * 2) % 2 === 0) text(ctx, TOUCH ? 'TAP ONE' : 'PRESS ENTER', W / 2, 238, { size: 7, align: 'center', color: '#fff' });
     text(ctx, 'Sprites and sounds: Mortal Kombat II (Midway, 1993) via MK Warehouse', W / 2, 249, { size: 5, align: 'center', color: '#666', shadow: false });
   }
