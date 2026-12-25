@@ -160,7 +160,7 @@ const App = {
     this.on('#ok', close);
   },
   unheard(why) {
-    return { permission: 'Allow the microphone to guess out loud, or type guesses.', language: 'Voice guessing needs Wi-Fi once. Type guesses for now.', busy: 'The microphone is busy. Try again.', slow: "Voice isn't ready yet. Try again in a minute, or type." }[why] || "I didn't hear a word. Tap and try again.";
+    return { permission: 'Allow the microphone to guess out loud, or type guesses.', language: 'Voice guessing needs Wi-Fi once. Type guesses for now.', busy: 'The microphone is busy. Try again.', deaf: "I can't hear anything at all. Swipe down from the top and check that the microphone is on.", slow: "Voice isn't ready yet. Try again in a minute, or type." }[why] || "I didn't hear a word. Tap and try again.";
   },
 
   name() {
@@ -726,7 +726,7 @@ function confetti() {
 let hidden = 0;
 document.addEventListener('visibilitychange', () => {
   if (Game.on && Link.peer) Link.send({ t: 'away', on: document.hidden });
-  if (document.hidden) { if (Game.on && !Game.drawing) Game.hush(); else Voice.stop(); }
+  if (document.hidden && !Voice.asking) { if (Game.on && !Game.drawing) Game.hush(); else Voice.stop(); }
   else if (Voice.state !== 'ready') Voice.check();
   if (App.screen === 'find' && !Invite.busy) { if (document.hidden) Invite.stop(); else Invite.find(); }
   if (App.screen !== 'home') return;

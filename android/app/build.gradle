@@ -9,8 +9,8 @@ android {
     defaultConfig {
         minSdk 24
         targetSdk 34
-        versionCode 2       // a game with a versionCode of its own below has had a newer app since
-        versionName '1.1'
+        versionCode 3       // a game with a versionCode of its own below has had a newer app since
+        versionName '1.2'
         resValue 'string', 'site', 'https://jhffmn82.github.io/tablet-games/'     // where updates come from
     }
     signingConfigs {
@@ -26,10 +26,10 @@ android {
 
     flavorDimensions 'game'
     productFlavors {
-        hangman { versionCode 3; versionName '1.2'; applicationId 'com.hoffman.mortalhangman';     manifestPlaceholders = [label: 'Mortal Hangman', turn: 'fullUser']; resValue 'string', 'game', 'hangman' }
+        hangman { versionCode 4; versionName '1.3'; applicationId 'com.hoffman.mortalhangman';     manifestPlaceholders = [label: 'Mortal Hangman', turn: 'fullUser']; resValue 'string', 'game', 'hangman' }
         pelts   { applicationId 'com.hoffman.cozypelts';         manifestPlaceholders = [label: 'Cozy Pelts', turn: 'fullUser']; resValue 'string', 'game', 'pelts' }
         canada  { applicationId 'com.hoffman.canadianhealthcare'; manifestPlaceholders = [label: 'Canadian Healthcare', turn: 'sensorLandscape']; resValue 'string', 'game', 'canada' }
-        doodle  { versionCode 3; versionName '1.2'; applicationId 'com.hoffman.doodleheat';        manifestPlaceholders = [label: 'Doodle Heat', turn: 'sensorLandscape']; resValue 'string', 'game', 'doodle' }
+        doodle  { versionCode 4; versionName '1.3'; applicationId 'com.hoffman.doodleheat';        manifestPlaceholders = [label: 'Doodle Heat', turn: 'sensorLandscape']; resValue 'string', 'game', 'doodle' }
         math    { applicationId 'com.hoffman.shouldalistened';   manifestPlaceholders = [label: 'Shoulda Listened', turn: 'fullUser']; resValue 'string', 'game', 'math' }
     }
     // Hangman and Doodle Heat link two tablets (src/hangman, src/doodle); the other games play alone.

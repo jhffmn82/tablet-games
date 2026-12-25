@@ -13,6 +13,8 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
@@ -41,6 +43,7 @@ public class MainActivity extends Activity {
 
     private static final long LOOK = 3000;          // how long the game may be held up by looking for a newer version,
     private static final long DOWNLOAD = 25000;     // and by downloading one. After that it goes on behind the game.
+    private static final long SHORT = 60000;        // back after this long: check the permissions again (Needs.java)
     private static final long AWAY = 30 * 60000;    // coming back after this long counts as opening it again
 
     private static final ExecutorService BACKGROUND = Executors.newSingleThreadExecutor();
@@ -57,6 +60,7 @@ public class MainActivity extends Activity {
     private Speech speech;
     private Link link;
     private long lastBack;
+    private final Runnable bars = () -> { if (hasWindowFocus()) hideBars(); };
 
     @Override
     protected void onCreate(Bundle state) {
@@ -64,7 +68,9 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams p = getWindow().getAttributes();
-            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            // Around a camera hole too, wherever it is: otherwise there's a black strip beside it.
+            p.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(p);
         }
         try {
@@ -78,6 +84,14 @@ public class MainActivity extends Activity {
         root.addView(cover);
         setContentView(root);
         hideBars();
+        if (Build.VERSION.SDK_INT >= 30) {
+            // The keyboard, a question or a notification can bring the bars back.
+            root.setOnApplyWindowInsetsListener((v, in) -> {
+                main.removeCallbacks(bars);
+                if (in.isVisible(WindowInsets.Type.statusBars()) || in.isVisible(WindowInsets.Type.navigationBars())) main.postDelayed(bars, 800);
+                return v.onApplyWindowInsets(in);
+            });
+        }
         refresh();
     }
 
@@ -99,7 +113,7 @@ public class MainActivity extends Activity {
                     open();
                 }
                 cover.setVisibility(View.GONE);
-                offerApp();
+                if (!offerApp()) link.check();
             }
         };
         start = go;
@@ -131,14 +145,14 @@ public class MainActivity extends Activity {
     }
 
     /** The app around the game can't replace itself. When there's a newer one, offer the page that has it. */
-    private void offerApp() {
+    private boolean offerApp() {
         int mine;
         try {
             mine = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
         } catch (android.content.pm.PackageManager.NameNotFoundException e) {
-            return;
+            return false;
         }
-        if (asked || updates.newestApp() <= mine) return;
+        if (asked || updates.newestApp() <= mine) return false;
         asked = true;
         new AlertDialog.Builder(this)
                 .setTitle("There's a new version of this app")
@@ -151,7 +165,9 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("Later", null)
+                .setOnDismissListener(d -> { if (!isDestroyed()) link.check(); })
                 .show();
+        return true;
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -225,6 +241,12 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c == null) return;
+            c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            c.hide(WindowInsets.Type.systemBars());
+        }
     }
 
     @Override
@@ -242,6 +264,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onRestart() {
+        super.onRestart();
+        long away = SystemClock.elapsedRealtime() - left;
+        if (web != null && start == null && away > SHORT && away <= AWAY) link.check();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
@@ -252,11 +281,14 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
-        if (link != null) link.answered();
+        if (link == null) return;
+        link.answered();
+        if (code == 3) link.asked(results.length > 0);      // Needs.CODE
     }
 
     @Override
     protected void onDestroy() {
+        main.removeCallbacks(bars);
         close();
         super.onDestroy();
     }

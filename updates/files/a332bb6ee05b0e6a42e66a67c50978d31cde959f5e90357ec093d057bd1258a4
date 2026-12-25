@@ -3,6 +3,7 @@
 const Voice = {
   state: window.AndroidEars ? 'checking' : 'none',   // checking, ready, unsure (may only work online), get (its English can be fetched), loading (fetching it), wifi (needs it to fetch that), none
   listening: false,
+  asking: false,     // Android is asking whether the microphone may be used: the page is hidden behind that, but still waiting
 
   check() {
     if (window.AndroidEars) AndroidEars.check();
@@ -23,6 +24,8 @@ const Voice = {
     AndroidEars.stop();
   },
   event(e) {
+    this.asking = e.e === 'asking';
+    if (this.asking) return;
     if (e.e === 'state') {
       this.state = e.state === 'unsure' && Saved.get('offline', false) ? 'ready' : e.state;     // it has worked without internet here
       App.voiceState();

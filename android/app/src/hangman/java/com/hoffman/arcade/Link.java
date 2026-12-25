@@ -60,6 +60,7 @@ final class Link {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private final Invites invites;  // finding players and inviting them
+    private final Needs needs;      // the permissions, checked each time the game is opened
     private Runnable waiting;       // what to start once the permission question is answered
     private String peer;            // the endpoint we're connected to
     private boolean hosting, shut;
@@ -72,6 +73,7 @@ final class Link {
         nearby = Nearby.getConnectionsClient(activity.getApplicationContext());
         web.addJavascriptInterface(new Page(), "AndroidLink");
         invites = new Invites(activity, web);
+        needs = new Needs(activity);
     }
 
     /** What the page can call. These arrive on another thread. */
@@ -105,7 +107,15 @@ final class Link {
     /** The game was opened, perhaps by tapping an invitation. */
     void opened(Intent i) { invites.opened(i); }
 
+    void check() { needs.check(); }
+
+    void asked(boolean answered) {
+        needs.asked(answered);
+        invites.told();
+    }
+
     void answered() {
+        if (waiting != null || invites.waits()) needs.refused();
         invites.answered();
         Runnable start = waiting;
         waiting = null;
@@ -270,6 +280,7 @@ final class Link {
     void shutdown() {
         if (shut) return;
         invites.shutdown();
+        needs.shutdown();
         reset();
         shut = true;
     }

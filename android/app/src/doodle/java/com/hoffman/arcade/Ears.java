@@ -42,6 +42,7 @@ final class Ears {
 
     private final Activity activity;
     private final WebView web;
+    private final Needs needs;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private SpeechRecognizer ears;      // the one listening now
@@ -51,6 +52,7 @@ final class Ears {
     private final Runnable again = this::check0;
     private Runnable quiet;             // for when it says nothing for too long
     private boolean ready;              // it has begun to listen
+    private float low, high;            // the quietest and loudest it has been
     private String sofar;               // what it has heard up to now
     private Runnable waiting;           // what to do once the microphone question is answered
     private boolean onTablet = true;    // use the recognizer that never needs internet, while it works
@@ -58,8 +60,9 @@ final class Ears {
     private boolean shut;
 
     @SuppressLint({"AddJavascriptInterface", "JavascriptInterface"})
-    Ears(Activity activity, WebView web) {
+    Ears(Activity activity, WebView web, Needs needs) {
         this.activity = activity;
+        this.needs = needs;
         this.web = web;
         web.addJavascriptInterface(new Page(), "AndroidEars");
     }
@@ -178,6 +181,7 @@ final class Ears {
         if (allowed()) start.run();
         else {
             waiting = start;
+            tell("asking");
             activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 2);
         }
     }
@@ -195,6 +199,7 @@ final class Ears {
             check0();           // some only say what they know once they may listen
         } else {
             failed("permission");
+            needs.refusedMicrophone();
         }
     }
 
@@ -234,6 +239,8 @@ final class Ears {
             @Override public void onReadyForSpeech(Bundle b) {
                 if (ears != r) return;
                 ready = true;
+                low = Float.MAX_VALUE;
+                high = -Float.MAX_VALUE;
                 patience(10000);
             }
             @Override public void onBeginningOfSpeech() { }
@@ -242,7 +249,10 @@ final class Ears {
             @Override public void onEvent(int type, Bundle b) { }
 
             @Override public void onRmsChanged(float db) {
-                if (ears == r) tell("level", "v", Math.max(0, Math.min(1, (db + 2) / 12)));
+                if (ears != r) return;
+                low = Math.min(low, db);
+                high = Math.max(high, db);
+                tell("level", "v", Math.max(0, Math.min(1, (db + 2) / 12)));
             }
             @Override public void onPartialResults(Bundle b) {
                 List<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -261,6 +271,7 @@ final class Ears {
             }
             @Override public void onError(int error) {
                 if (ears != r) return;
+                boolean deaf = deaf();
                 stop0();
                 Log.w("Ears", (local ? "on the tablet: " : "the usual one: ") + error);
                 if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) {
@@ -272,10 +283,15 @@ final class Ears {
                     }
                 } else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || error == SpeechRecognizer.ERROR_SERVER) {
                     failed("language");
+                } else if (local && !allowedOnly(error) && SpeechRecognizer.isRecognitionAvailable(activity)) {
+                    onTablet = false;               // this one can't use the microphone now, the usual one perhaps can
+                    listen0(words);
                 } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                     failed("permission");
+                    if (allowed()) needs.helper(usual());
+                    else needs.refusedMicrophone();
                 } else if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    failed("nothing");
+                    failed(deaf ? "deaf" : "nothing");
                 } else {
                     failed("busy");
                 }
@@ -286,6 +302,21 @@ final class Ears {
         patience(local ? 3000 : 6000);
     }
 
+    /** Errors that say nothing about whether the recognizer works: there was no word in it. */
+    private static boolean allowedOnly(int error) {
+        return error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+    }
+
+    /** It listened and there was no sound at all, not even a rustle: Android gives that when the tablet's microphone switch is off. */
+    private boolean deaf() { return ready && high >= low && high - low < 0.05f; }
+
+    /** The app that is the tablet's usual recognizer. */
+    private String usual() {
+        String s = android.provider.Settings.Secure.getString(activity.getContentResolver(), "voice_recognition_service");
+        android.content.ComponentName c = s == null ? null : android.content.ComponentName.unflattenFromString(s);
+        return c == null ? "" : c.getPackageName();
+    }
+
     private void patience(int ms) {
         main.removeCallbacks(quiet);
         main.postDelayed(quiet, ms);
@@ -294,7 +325,7 @@ final class Ears {
     private void gaveUp(boolean local, String words) {
         if (ears == null) return;
         String heard = sofar;
-        boolean began = ready;
+        boolean began = ready, deaf = deaf();
         stop0();
         Log.w("Ears", "no answer, " + (began ? "listening" : "never began"));
         if (local && !began && SpeechRecognizer.isRecognitionAvailable(activity)) {
@@ -302,7 +333,7 @@ final class Ears {
             onTablet = false;
             listen0(words);
         } else if (heard != null) tell("heard", "alts", new JSONArray().put(heard), "offline", !online());
-        else failed(began ? "nothing" : "slow");
+        else failed(deaf ? "deaf" : began ? "nothing" : "slow");
     }
 
     private void stop0() {

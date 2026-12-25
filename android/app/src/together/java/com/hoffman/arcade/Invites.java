@@ -51,6 +51,7 @@ final class Invites {
     private int number = new Random().nextInt(256);     // of the last invitation
     private Runnable waiting;               // what to do once the permission question is answered
     private ScanCallback listening;
+    private int asked, askedNumber;         // whom we invited last, as long as they haven't said yes or no
     private JSONObject joining;             // an accepted invitation the page hasn't collected yet
     private boolean shut;
 
@@ -83,13 +84,20 @@ final class Invites {
         }
         @JavascriptInterface public void find() { main.post(() -> whenAllowed(Invites.this::search)); }
         @JavascriptInterface public void invite(String id) { main.post(() -> invite0(id)); }
-        @JavascriptInterface public void stop() { main.post(Invites.this::stop0); }
+        @JavascriptInterface public void stop() { main.post(() -> { stop0(); takeBack(); }); }
         /** An invitation that opened the game, once; or nothing. */
         @JavascriptInterface public synchronized String opened() {
             JSONObject j = joining;
             joining = null;
             return j == null ? "" : j.toString();
         }
+    }
+
+    /** We stop waiting: the invitation comes down on the other tablet. */
+    private void takeBack() {
+        if (asked == 0) return;
+        Air.say(activity, Air.note(activity, Air.CANCEL, asked, askedNumber, 0), 8000);
+        asked = 0;
     }
 
     private void whenAllowed(Runnable then) {
@@ -111,6 +119,11 @@ final class Invites {
         waiting = then;
         activity.requestPermissions(need.toArray(new String[0]), 2);
     }
+
+    boolean waits() { return waiting != null; }
+
+    /** The permissions may have changed (Needs): the page wants to know. */
+    void told() { if (!shut) tellReady(); }
 
     /** The questions are answered, ours or Link's. Without notifications, finding others still works. */
     void answered() {
@@ -165,7 +178,10 @@ final class Invites {
     private void heard(Air.Note n) {
         if (n == null) return;
         if (n.kind == Air.HERE || n.kind == Air.CALL) tell("near", "id", Air.hex(n.from), "name", n.name);
-        else if (n.kind == Air.ANSWER && n.to == Air.me(activity)) tell("answer", "id", Air.hex(n.from), "what", n.answer);
+        else if (n.kind == Air.ANSWER && n.to == Air.me(activity)) {
+            if (n.from == asked && (n.answer == Air.COMING || n.answer == Air.NOT_NOW)) asked = 0;
+            tell("answer", "id", Air.hex(n.from), "what", n.answer);
+        }
     }
 
     private void invite0(String id) {
@@ -177,6 +193,8 @@ final class Invites {
             return;
         }
         number = number + 1 & 255;
+        asked = to;
+        askedNumber = number;
         Air.say(activity, Air.note(activity, Air.INVITE, to, number, 0), WAIT);
         tell("inviting", "id", id, "key", Air.hex(Air.me(activity)));
     }
@@ -205,6 +223,7 @@ final class Invites {
         if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;       // an old one, from the list of recent apps
         Invited.clear(activity);
         stop0();
+        asked = 0;
         Air.say(activity, Air.note(activity, Air.ANSWER, from, number, Air.COMING), 10000);
         try {
             synchronized (this) { joining = new JSONObject().put("e", "join").put("key", key).put("name", name); }
@@ -228,6 +247,7 @@ final class Invites {
     void shutdown() {
         if (shut) return;
         stop0();
+        takeBack();
         shut = true;
         activity.unregisterReceiver(bluetooth);
     }

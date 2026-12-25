@@ -47,7 +47,7 @@ import java.util.Locale;
  */
 final class Air {
 
-    static final int CALL = 0x81, INVITE = 0x82;    // these wake a tablet: the top bit is what Android looks for
+    static final int CALL = 0x81, INVITE = 0x82, CANCEL = 0x83;    // these wake a tablet: the top bit is what Android looks for
     static final int HERE = 0x01, ANSWER = 0x02;
     static final int GOT = 1, COMING = 2, NOT_NOW = 3;
 

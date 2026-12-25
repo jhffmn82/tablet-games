@@ -9,5 +9,7 @@ final class Link {
     Link(Activity activity, WebView web) { }
     void opened(Intent i) { }
     void answered() { }
+    void check() { }
+    void asked(boolean answered) { }
     void shutdown() { }
 }
