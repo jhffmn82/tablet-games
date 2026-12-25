@@ -270,7 +270,7 @@ const App = {
   back() { Game.stopped(); },
   message(m) { Game.message(m); },
   voiceButton() { return Voice.state === 'get' ? 'Get voice' : 'Test voice'; },
-  voiceState() { if ($('#voice')) { $('#voice').textContent = VOICE[Voice.state]; $('#try').textContent = this.voiceButton(); } },
+  voiceState() { if ($('#voice')) { $('#voice').textContent = VOICE[Voice.state]; $('#try').textContent = this.voiceButton(); } if (Game.on && !Voice.listening) Game.mic(); },
 
   leave(news) {
     Voice.stop();
@@ -348,6 +348,7 @@ const Game = {
 
   round(n) {
     Voice.stop();
+    Voice.deaf = false;
     clearTimeout(this.sending);
     Object.assign(this, { n, state: 'word', left: this.secs, guesses: [], talking: false, late: 0, told: false, ink: [], tool: 'brush', color: COLORS[0], size: 1 });
     this.screen();
@@ -373,7 +374,7 @@ const Game = {
       return;
     }
     if (this.state === 'word') {
-      App.pop(`<h2>${esc(this.them)} is getting a word</h2><p class="soft">Watch the drawing, then ${Voice.state === 'none' || Voice.state === 'wifi' ? 'type' : 'say'} what it is. Fewer guesses, more points. ${svgRow('fire', 1)} means close, ${svgRow('ice', 1)} means way off.</p>`, () => { this.asking = true; this.cover(); });
+      App.pop(`<h2>${esc(this.them)} is getting a word</h2><p class="soft">Watch the drawing, then ${Voice.typing ? 'type' : 'say'} what it is. Fewer guesses, more points. ${svgRow('fire', 1)} means close, ${svgRow('ice', 1)} means way off.</p>`, () => { this.asking = true; this.cover(); });
       return;
     }
     if (this.state === 'over') return this.result();
@@ -503,7 +504,7 @@ const Game = {
   mic(text) {
     const b = $('.mic');
     if (!b) return;
-    const typing = Voice.state === 'none' || Voice.state === 'wifi';
+    const typing = Voice.typing;
     b.classList.toggle('hear', Voice.listening);
     $('span', b).textContent = text || (Voice.listening ? 'Listening' : typing ? 'Type a guess' : 'Guess');
     $('use', b).setAttribute('href', typing ? '#s-keys' : '#s-mic');
@@ -532,7 +533,7 @@ const Game = {
   },
   speak() {
     if (this.state !== 'on' || this.sending) return;
-    if (Voice.state === 'none' || Voice.state === 'wifi') return this.type();
+    if (Voice.typing) return this.type();
     if (Voice.listening) return this.hush();
     const n = this.n, live = () => this.on && this.n === n && this.state === 'on';
     Voice.listen({
@@ -750,5 +751,6 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 
 App.home();
 Voice.check();
+addEventListener('online', () => { if (Voice.state !== 'ready') Voice.check(); });
 Invite.ready(false);
 Invite.opened();
