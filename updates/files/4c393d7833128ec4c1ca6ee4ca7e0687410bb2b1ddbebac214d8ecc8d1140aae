@@ -245,3 +245,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #150d26; ove
 .s-map .hint { left: 2.4rem; transform: none; z-index: 5; } .dock .btn.big { font-size: 3.6rem; padding: 0 2.6rem; }
 .endrow .still { font-size: 2.6rem; gap: 1rem; padding: 0; } .endrow .still ~ .btn.big { min-width: 28rem; font-size: 3.8rem; }
 .fight .busy .pickfor { pointer-events: auto; }
+/* words for somebody who sees the game for the first time (25 December) */
+@keyframes slide-l { from { transform: translateX(-3rem); } } @keyframes slide-r { from { transform: translateX(3rem); } } .enter .slabL { animation-name: slide-l; } .enter .slabR { animation-name: slide-r; } /* no fading: a browser may keep the faded picture for a second */
+.clue { position: absolute; left: 50%; top: 4.4rem; transform: translateX(-50%); margin: 0; font-size: 2.8rem; line-height: 1.1; color: #ffe07a; white-space: nowrap; } .lesson .clue.under { left: 0; right: 0; top: auto; bottom: 14rem; transform: none; font-size: 3.4rem; text-align: center; }
+.btn.tile .t { text-align: left; } .btn.tile .t small { display: block; font: 900 2.1rem/1.1 RumbleText, sans-serif; color: #ffe07a; white-space: nowrap; } #ui .btn.tile { padding: 0 .4rem; gap: .5rem; font-size: 2.8rem; } #ui .btn.tile .i { width: 5.6rem; height: 5.6rem; }
+.art small { font-size: 2.4rem; color: var(--gold); margin-bottom: -.4rem; } .next .goal { margin: 0 0 1.2rem; font-size: 2.7rem; line-height: 1.15; text-align: center; max-width: 35rem; color: #ffe07a; }
+.room.shut > .paint { filter: brightness(.5); } .room.shut .pic, .room.shut .txt { opacity: .55; } .room.shut .lk { position: absolute; right: .8rem; bottom: .5rem; width: 5rem; height: 5rem; } #ui .lots .room h3 { font-size: 2.5rem !important; }
+.info .words { margin: 0 !important; font-size: 2.4rem; line-height: 1.15; color: #ffe07a; } .page:not(.got) b { opacity: .8; } .page .pic { filter: brightness(.3); }
+.tri .win .kd { font-size: 2.3rem; line-height: 1; } .tri .win.pair .kd { font-size: 1.7rem; } #ui .tri .win span:has(.kd) .i { width: 10rem; height: 10rem; } #ui .tri .win.pair span:has(.kd) .i { width: 8rem; height: 8rem; }
+.btn.only.worded { flex-direction: column; justify-content: center; gap: 0; height: 11rem; min-width: 11rem; padding: .2rem 1.4rem .6rem; font-size: 2.3rem; line-height: 1; } #ui .btn.only.worded .i { width: 6.6rem; height: 6.6rem; }
+.choose .head .one { position: relative; font-size: 4rem; margin-left: 1rem; } .info h2.long { font-size: 3.7rem; } .card .kind.what2 { left: 3.6rem; top: 1.4rem; } .foot .side .t small { display: block; font: 900 2.1rem/1.1 RumbleText, sans-serif; color: #ffe07a; } .foot .side .t { text-align: left; }
+.gap3 { width: 5rem; } .info.thin.nopts .pname + .ppic .i { width: 5.4rem; height: 5.4rem; } .info.thin.nopts .ppic { margin-top: 0; } .info.thin.nopts .mlv p { font-size: 2.3rem; line-height: 1.1; margin-top: .2rem !important; }
+/* a wide phone: the rem is small there and the sides are empty */
+@media (max-height: 480px) and (min-aspect-ratio: 17/10) {
+  #ui .lots .room h3 { font-size: 3.1rem !important; } .clue { font-size: 3.2rem; } #ui .btn.tile { font-size: 3.4rem; } .btn.tile .t small { font-size: 2.8rem; }
+  .pages { width: auto; right: 43rem; } .page b { font-size: 2.8rem; } .page b.long { font-size: 2.6rem; } .mrgs .page b { font-size: 2.6rem; } .stab > b:not(.dot) { font-size: 2.6rem; } .stab small { font-size: 2.4rem; }
+  .info .words, .mlv p { font-size: 2.7rem; } .info .lead { font-size: 3rem; } .btn.only.worded { font-size: 2.7rem; min-width: 13rem; } .what p { font-size: 3.1rem; } .tri .win .kd { font-size: 2.6rem; } .foot .side .t small { font-size: 2.6rem; } .card .low p { font-size: 2.9rem; }
+}
