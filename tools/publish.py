@@ -109,9 +109,9 @@ def main():
         page = HERE / 'index.html'
         html = page.read_text(encoding='utf-8')
         for g in names if first else []:
-            if g in OWN: shutil.copy(REPOS / GAMES[g][0] / 'icons' / f'{g}-432.png', HERE / 'icons' / f'{g}.png')
-            html = html.replace('<div class="games">\n', '<div class="games">\n' + CARD[g], 1)
-            html = html.replace('<h2>Updates</h2>\n', HOW[g] + '<h2>Updates</h2>\n', 1)
+            if g in OWN and not (HERE / 'icons' / f'{g}.png').exists(): shutil.copy(REPOS / GAMES[g][0] / 'icons' / f'{g}-432.png', HERE / 'icons' / f'{g}.png')
+            html = html.replace('<div class="games">\n', '<div class="games">\n' + CARD.get(g, ''), 1)
+            html = html.replace('<h2>Updates</h2>\n', HOW.get(g, '') + '<h2>Updates</h2>\n', 1)
         for apk in made:
             html, n = re.subn(rf'({re.escape(apk.name)}">Install <small>)\d+ MB', rf'\g<1>{max(1, round(apk.stat().st_size / 1e6))} MB', html)
             assert n == 1, apk.name

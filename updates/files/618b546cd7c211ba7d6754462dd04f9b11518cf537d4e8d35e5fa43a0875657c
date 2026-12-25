@@ -1,0 +1,35 @@
+// How hard everything is, in one place. Owned by the balance session; how it was measured: docs/balance.md.   t: seconds into the run; rank 1..3; n: players; area: its id (missing: the first one).
+const TUNE = {
+  length: 600,                                                              // seconds until the boss
+  // How much harder each area and rank is, as steps on one ladder. A ninja's own growth (dojo, mastery, pages, weapons) climbs the same ladder.
+  // The areas' own enemies and hazards already get tougher, so these steps are uneven on purpose: with them the areas come out in order.
+  steps: { bamboo: .2, festival: -.4, falls: 1.2, peak: 1.2, dunes: 2.5, marsh: 2.7, forge: 3.5, moon: 5 }, ranks: [0, 6.8, 12.5],
+  // How much of a rank's step each area takes: the early areas need more of it to press a grown ninja, the late ones less (their own foes and hazards do it).
+  weight: { bamboo: 3.6, festival: 2.3, falls: 2.2, peak: 1.8, dunes: 1.8, marsh: 1, forge: 2.4, moon: 2.8 },
+  up: (rank, area) => TUNE.ranks[rank - 1] * (TUNE.weight[area] || 1),
+  step: (rank, area) => (TUNE.steps[area] || 0) + TUNE.up(rank, area),
+  hp: (t, rank, n, area) => 1.03 * (1 + t / 60 + D.pow(t / 190, 3)) * (1 + t / 400) * TUNE.wall(t) * TUNE.last(t, rank, area) * (1 + .18 * TUNE.step(rank, area)) * TUNE.duo(t, rank, n, area),
+  // The crowd closes in from 2:30 to 5:00: that is where a new player falls. Who gets past it can win.
+  wall: t => (1 + clamp((t - 150) / 150, 0, 1)) * (1 + clamp((t - 300) / 1000, 0, .3)),
+  // Bamboo at rank 1: a little tougher again from 6:40 on, so that the first win takes some runs.
+  last: (t, rank, area) => (rank === 1 && (!area || area === 'bamboo') ? 1 + .18 * clamp((t - 400) / 120, 0, 1) : 1),
+  // Two ninjas: at first only half as many foes again; from 1:30 to 3:30 they grow much tougher (new players get about as far as one alone), and in later areas a little more.
+  duo: (t, rank, n, area) => (n > 1 ? 1.2 + 2 * clamp((t - 90) / 120, 0, 1) + .03 * TUNE.step(rank, area) : 1),
+  dive: .08, dashWait: 5, jumpWait: 4,                                                                 // how hard landings and dives hit (moves.js)
+  dmg: (t, rank, area) => (1.7 + t / 243) * (1 + t / 1500) * (1 + .11 * (TUNE.steps[area] || 0) + .035 * TUNE.up(rank, area)), // a rank adds much life but little harm
+  speed: (t, rank, area) => 1 + .01 * Math.min(14, TUNE.step(rank, area)),
+  keep: (n, rank, area, t = 0) => (n > 1 ? 1.5 + .35 * clamp((t - 240) / 300, 0, 1) : 1) * (1 + .02 * TUNE.step(rank, area)), // how many enemies at once, times what the area asks for
+  boss: (rank, n, area) => 1.6 * (1 + .12 * ((TUNE.steps[area] || 0) + .2 * TUNE.up(rank, area))) * (n > 1 ? 1.75 : 1),
+  need: lv => [5, 15, 28, 44, 62, 84, 108, 135, 166, 200, 238, 280, 328, 384][lv - 1] || Math.floor(8 + lv * 7 + lv * lv * 1.75),                        // team experience from level lv to lv + 1
+  bossSecs: 1.8,                                                              // the boss has at least the health the team takes from the crowd in so many seconds
+  tire: t => (t > 60 ? (t - 60) * .04 : 0),                                 // a boss gets tired: so much more harm it takes after t seconds of fighting
+  mostBoss: .1, // while a boss is there: this much more for each rank above the first
+  most: .35,                                                                // no single hit takes more than this share of the full health
+  bond: .15,                                                                // two ninjas close together: so much more harm
+  vetStart: 1.6,                                                            // players past their fourth run: so many more foes in the first minute and a half
+  xpShare: n => (n > 1 ? .72 : 1),                                          // two ninjas gather faster: each gem is worth this much
+  guard: .55, kiPerKill: .15, kiKills: 6, kiPerSecond: 2, kiFull: 100,
+  contact: .7,                                                              // seconds between two touches of the same enemy
+  heart: .007, coin: .018,                                                  // chance per kill
+  revive: 3, reviveHp: .45,
+};

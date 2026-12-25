@@ -1,0 +1,174 @@
+// A small WebGL2 cel renderer: two-tone light, ink outlines, flat shadows on the ground, and everything drawn in batches.
+//
+//   const eng = new Engine(canvas); const id = eng.load(model);       // once (meshes.js Model)
+//   eng.begin(cam, env);                                              // every frame
+//   eng.put(id, x, y, z, h, size, clip, t, o);                        // any number of times
+//   eng.end();
+//
+// t: seconds into the clip (once clips stop at the end). o (all may be left out; the object is read at once, so reuse one):
+//   { tint: [r, g, b, amount 0..1], paint: [r, g, b], flash 0..1 (white), glow 0..1, squash (z, 1), wide (x and y, 1), pitch, lift, fade 0..1 (1 whole, less: see-through dither),
+//     ink: 0..1 (outline), shade: false for no shadow, from: clip, fromT, mix 0..1 (melts from one clip into another), rim: [r, g, b, amount] }
+// env: { sun: [x, y, z] towards it, light: [r, g, b], dark: [r, g, b] (what shade multiplies by), fog: [r, g, b], fogNear, fogFar, shadow: [r, g, b, amount], rim: 0..1 }
+// Ground is flat, z = 0. Colours are screen colours.
+const GLSL = {
+  common: `#version 300 es
+precision highp float; precision highp int;
+uniform mat4 uVP; uniform vec3 uEye, uSun, uLight, uDark, uFog; uniform vec4 uRange; // fog near, far, time, ink width
+`,
+  // vec3 cel(base, normal, world, glow): two tones. vec3 mist(colour, world)
+  light: `
+vec3 mist(vec3 c, vec3 w) { return mix(c, uFog, smoothstep(uRange.x, uRange.y, distance(w, uEye))); }
+vec3 cel(vec3 base, vec3 n, vec3 w, float glow) { float d = smoothstep(.02, .08, dot(n, uSun)) * .82 + smoothstep(.72, .78, dot(n, uSun)) * .18; return mix(base * mix(uDark, uLight, d), base * 1.12, glow); }
+`,
+  model: `
+layout(location=0) in vec3 aPos; layout(location=1) in vec4 aNorm; layout(location=2) in vec4 aWeld; layout(location=3) in vec4 aCol; layout(location=4) in vec4 aMat;
+layout(location=5) in vec4 i0; layout(location=6) in vec4 i1; layout(location=7) in vec4 i2; layout(location=8) in vec4 i3; layout(location=9) in vec4 i4; layout(location=10) in vec4 i5;
+uniform sampler2D uPose; uniform int uBones;
+// i0 place, heading  i1 size wide squash pitch  i2 frame a, frame b, mix, fade  i3 tint  i4 paint, glow  i5 flash, ink, rim colour packed, rim amount
+mat4x3 boneAt(int f, int b) { ivec2 p = ivec2(b * 3, f); vec4 x = texelFetch(uPose, p, 0), y = texelFetch(uPose, p + ivec2(1, 0), 0), z = texelFetch(uPose, p + ivec2(2, 0), 0); return mat4x3(x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z, x.w, y.w, z.w); }
+mat4x3 pose() { int b = int(aNorm.w * 127. + .5); mat4x3 m = boneAt(int(i2.x), b); if (i2.z > .001) { mat4x3 q = boneAt(int(i2.y), b); m = m * (1. - i2.z) + q * i2.z; } return m; }
+vec3 turnIt(vec3 v) { float cp = cos(i1.w), sp = sin(i1.w); v = vec3(cp * v.x + sp * v.z, v.y, cp * v.z - sp * v.x); float c = cos(i0.w), s = sin(i0.w); return vec3(c * v.x - s * v.y, s * v.x + c * v.y, v.z); }
+vec3 placeIt(vec3 v) { return turnIt(v * i1.x * vec3(i1.y, i1.y, abs(i1.z))) + i0.xyz; }
+`,
+};
+class Engine {
+  constructor(canvas, o = {}) {
+    const gl = canvas.getContext('webgl2', { antialias: o.antialias !== false, alpha: false, stencil: true, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('This browser has no WebGL 2');
+    this.canvas = canvas; this.gl = gl; this.scale = 1; this.time = 0; this.models = []; this.customs = []; this.quality = 2; // 2 all, 1 no flat shadows for small things, 0 no outlines either
+    this.solid = this.program(GLSL.model + `
+out vec3 vW, vN; out vec4 vC, vFx, vRim; flat out vec4 vM;
+void main() {
+  mat4x3 b = pose(); vec3 p = b * vec4(aPos, 1.), w = placeIt(p); vW = w; vN = turnIt(mat3(b) * aNorm.xyz / vec3(i1.y, i1.y, abs(i1.z)));
+  vC = vec4(mix(aCol.rgb, aCol.rgb * i4.rgb, aMat.z), aMat.x); vFx = i3; vM = vec4(max(aMat.y, i4.w), i2.w, i5.x, i5.w);
+  float r = i5.z; vRim = vec4(floor(r / 65536.) / 255., mod(floor(r / 256.), 256.) / 255., mod(r, 256.) / 255., i5.w); gl_Position = uVP * vec4(w, 1.);
+}`, `
+in vec3 vW, vN; in vec4 vC, vFx, vRim; flat in vec4 vM; out vec4 o; uniform float uRimAll;
+void main() {
+  if (vM.y < .99) { vec2 q = floor(mod(gl_FragCoord.xy, 4.)); float b = mod(q.x * 2. + q.y * 3. + mod(q.x * q.y, 2.) * 5., 16.) / 16.; if (vM.y <= b + .03) discard; }
+  vec3 n = normalize(vN), v = normalize(uEye - vW), base = mix(vC.rgb, vFx.rgb, vFx.a);
+  vec3 c = cel(base, n, vW, vM.x); float h = dot(n, normalize(uSun + v)); c += vC.a * smoothstep(.9, .93, h) * uLight * .55;
+  float e = 1. - max(dot(n, v), 0.); c += uLight * uRimAll * smoothstep(.62, .68, e) * max(n.z + .3, 0.) * .35; c = mix(c, vRim.rgb * 1.25, smoothstep(.35, .75, e) * vRim.a);
+  c = mix(c, vec3(1.), vM.z); o = vec4(mist(c, vW), 1.);
+}`);
+    this.inked = this.program(GLSL.model + `
+out vec4 vC; out vec3 vW; flat out float vFade; uniform vec2 uPx;
+void main() {
+  mat4x3 b = pose(); vec3 w = placeIt(b * vec4(aPos, 1.)); vec4 p = uVP * vec4(w, 1.); vec3 n = turnIt(mat3(b) * aWeld.xyz); vec4 q = uVP * vec4(n, 0.);
+  float k = aWeld.w * i5.y; vec2 d = q.xy / uPx; float l = length(d); p.xy += (l > 1e-5 ? d / l : vec2(0.)) * uPx * uRange.w * k * clamp(26. / p.w, .55, 2.2) * p.w; p.z += .0004 * p.w; if (k < .01) p = vec4(2., 2., 2., 1.);
+  vC = vec4(mix(mix(aCol.rgb, aCol.rgb * i4.rgb, aMat.z), i3.rgb, i3.a), i5.x); vW = w; vFade = i2.w; gl_Position = p;
+}`, `
+in vec4 vC; in vec3 vW; flat in float vFade; out vec4 o;
+void main() { if (vFade < .99) { vec2 q = floor(mod(gl_FragCoord.xy, 4.)); float b = mod(q.x * 2. + q.y * 3. + mod(q.x * q.y, 2.) * 5., 16.) / 16.; if (vFade <= b + .03) discard; } vec3 c = vC.rgb * vC.rgb * .3 * uDark + vec3(.035, .02, .06); o = vec4(mist(mix(c, vec3(1.), vC.a * .7), vW), 1.); }`);
+    this.flat = this.program(GLSL.model + `
+void main() { mat4x3 b = pose(); vec3 w = placeIt(b * vec4(aPos, 1.)); float z = max(w.z, 0.); w.xy -= uSun.xy / max(uSun.z, .35) * z; w.z = .025; gl_Position = i1.z < 0. ? vec4(2., 2., 2., 1.) : uVP * vec4(w, 1.); }`, `
+uniform vec4 uShade; out vec4 o; void main() { o = uShade; }`);
+    gl.enable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST);
+  }
+  program(vs, fs) {
+    const gl = this.gl, p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, GLSL.common + vs], [gl.FRAGMENT_SHADER, GLSL.common + GLSL.light + fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + '\n' + src.split('\n').map((l, i) => `${i + 1} ${l}`).join('\n')); gl.attachShader(p, s); }
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); }
+    return { p, u };
+  }
+  // Puts a Model on the GPU once; loading it again gives the same thing back.
+  load(model) {
+    if (model.gpu && model.gpu.eng === this) return model.gpu;
+    const gl = this.gl, d = model.pack(), vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, d.verts, gl.STATIC_DRAW);
+    const attr = (l, n, type, norm, off) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, type, norm, 28, off); };
+    attr(0, 3, gl.FLOAT, false, 0); attr(1, 4, gl.BYTE, true, 12); attr(2, 4, gl.BYTE, true, 16); attr(3, 4, gl.UNSIGNED_BYTE, true, 20); attr(4, 4, gl.UNSIGNED_BYTE, true, 24);
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, d.index, gl.STATIC_DRAW);
+    const inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst); for (let k = 0; k < 6; k++) { gl.enableVertexAttribArray(5 + k); gl.vertexAttribPointer(5 + k, 4, gl.FLOAT, false, 96, k * 16); gl.vertexAttribDivisor(5 + k, 1); }
+    gl.bindVertexArray(null);
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, d.bones * 3, d.frames, 0, gl.RGBA, gl.FLOAT, d.tex); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    const g = model.gpu = { eng: this, name: model.name, vao, vb, ib, inst, tex, n: d.index.length, type: d.index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, bones: d.bones, clips: model.clips, radius: d.radius, top: d.top, data: new Float32Array(24 * 8), room: 8, count: 0, shades: 0, ink: model.o.ink !== 0, shade: model.o.shade !== false, small: !!model.o.small };
+    this.models.push(g); return g;
+  }
+  drop(model) { const g = model.gpu, gl = this.gl; if (!g) return; this.models.splice(this.models.indexOf(g), 1); gl.deleteVertexArray(g.vao); for (const b of [g.vb, g.ib, g.inst]) gl.deleteBuffer(b); gl.deleteTexture(g.tex); model.gpu = null; }
+
+  resize(dpr = window.devicePixelRatio || 1) { const c = this.canvas, w = Math.max(2, Math.round(c.clientWidth * dpr * this.scale)), h = Math.max(2, Math.round(c.clientHeight * dpr * this.scale)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
+  // cam: { eye, at, fov, near, far, up }
+  begin(cam, env) {
+    this.cam = cam; this.env = env; const w = this.canvas.width, h = this.canvas.height; this.view = M4.look(cam.eye, cam.at, cam.up || [0, 0, 1]); this.vp = M4.mul(M4.persp(cam.fov || .7, w / h, cam.near || 2, cam.far || 160), this.view); this.sun = V3.norm(env.sun || [-.5, .35, .8]);
+    const m = this.vp, P = this.planes = []; for (const i of [0, 1, 2]) for (const s of [1, -1]) { const p = [m[3] + s * m[i], m[7] + s * m[4 + i], m[11] + s * m[8 + i], m[15] + s * m[12 + i]], l = Math.hypot(p[0], p[1], p[2]) || 1; P.push(p[0] / l, p[1] / l, p[2] / l, p[3] / l); }
+    for (const g of this.models) g.count = 0; this.customs.length = 0;
+  }
+  sees(x, y, z, r) { const P = this.planes; for (let i = 0; i < 20; i += 4) if (P[i] * x + P[i + 1] * y + P[i + 2] * z + P[i + 3] < -r) return false; return true; }
+  put(g, x, y, z, h, size = 1, clip, t = 0, o) {
+    if (g.gpu) g = g.gpu; const r = g.radius * size * (o && o.wide > 1 ? o.wide : 1); if (!this.sees(x, y, z, r * 1.6)) return false;
+    if (g.count === g.room) { g.room *= 2; const d = new Float32Array(24 * g.room); d.set(g.data); g.data = d; }
+    const d = g.data, k = g.count++ * 24, c = clip ? g.clips[clip] : null; let a = 0, b = 0, m = 0;
+    if (c) { const q = c.once ? clamp(t / c.secs, 0, 1) * (c.n - 1) : (t / c.secs - Math.floor(t / c.secs)) * c.n, i = Math.floor(q); a = c.at + Math.min(i, c.n - 1); b = c.at + (c.once ? Math.min(i + 1, c.n - 1) : (i + 1) % c.n); m = q - i; }
+    d[k] = x; d[k + 1] = y; d[k + 2] = z; d[k + 3] = h; d[k + 4] = size; d[k + 5] = 1; d[k + 6] = 1; d[k + 7] = 0; d[k + 8] = a; d[k + 9] = b; d[k + 10] = m; d[k + 11] = 1; d[k + 12] = d[k + 13] = d[k + 14] = d[k + 15] = 0; d[k + 16] = d[k + 17] = d[k + 18] = 1; d[k + 19] = 0; d[k + 20] = 0; d[k + 21] = 1; d[k + 22] = 0; d[k + 23] = 0;
+    if (o) {
+      if (o.from && o.mix < 1 && g.clips[o.from]) { const f = g.clips[o.from], u = (o.fromT || 0) / f.secs; d[k + 9] = d[k + 8]; d[k + 8] = f.at + Math.min(f.n - 1, Math.floor((f.once ? clamp(u, 0, .999) : u - Math.floor(u)) * f.n)); d[k + 10] = o.mix; }
+      if (o.wide) d[k + 5] = o.wide; if (o.squash) d[k + 6] = o.squash; if (o.pitch) d[k + 7] = o.pitch; if (o.lift) d[k + 2] += o.lift; if (o.fade !== undefined) d[k + 11] = o.fade;
+      if (o.tint) { d[k + 12] = o.tint[0]; d[k + 13] = o.tint[1]; d[k + 14] = o.tint[2]; d[k + 15] = o.tint[3]; } if (o.paint) { d[k + 16] = o.paint[0]; d[k + 17] = o.paint[1]; d[k + 18] = o.paint[2]; } if (o.glow) d[k + 19] = o.glow; if (o.flash) d[k + 20] = o.flash; if (o.ink !== undefined) d[k + 21] = o.ink; if (o.shade === false) d[k + 6] = -Math.abs(d[k + 6]);
+      if (o.rim) { d[k + 22] = Math.floor(o.rim[0] * 255) * 65536 + Math.floor(o.rim[1] * 255) * 256 + Math.floor(o.rim[2] * 255); d[k + 23] = o.rim[3]; }
+    }
+    return true;
+  }
+  // fn(pass) with pass 'ground' (before everything) | 'decal' (on the ground, under the models) | 'glass' (after, see-through): draw with your own program after eng.use(program).
+  custom(fn) { this.customs.push(fn); }
+  use(prog) {
+    const gl = this.gl, u = prog.u, e = this.env, v3 = (n, v) => u[n] && gl.uniform3fv(u[n], v); gl.useProgram(prog.p); if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, this.vp);
+    v3('uEye', this.cam.eye); v3('uSun', this.sun); v3('uLight', e.light || [1, 1, 1]); v3('uDark', e.dark || [.55, .5, .72]); v3('uFog', e.fog || [.6, .7, .8]); if (u.uRange) gl.uniform4f(u.uRange, e.fogNear || 45, e.fogFar || 95, this.time, 1.7 * this.canvas.height / 800); if (u.uPx) gl.uniform2f(u.uPx, 2 / this.canvas.width, 2 / this.canvas.height); if (u.uRimAll) gl.uniform1f(u.uRimAll, e.rim === undefined ? .6 : e.rim);
+    if (u.uShade) { const s = e.shadow || [.08, .04, .2, .42]; gl.uniform4fv(u.uShade, s); }
+  }
+  run(list, prog) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0); if (prog.u.uPose) gl.uniform1i(prog.u.uPose, 0); for (const g of list) { gl.bindTexture(gl.TEXTURE_2D, g.tex); gl.bindVertexArray(g.vao); gl.drawElementsInstanced(gl.TRIANGLES, g.n, g.type, 0, g.count); this.calls++; this.tris += g.n / 3 * g.count; } gl.bindVertexArray(null); }
+  end() {
+    const gl = this.gl, all = this.models.filter(g => g.count), call = pass => { for (const f of this.customs) f(pass); }; this.calls = this.tris = 0;
+    for (const g of all) { gl.bindBuffer(gl.ARRAY_BUFFER, g.inst); gl.bufferData(gl.ARRAY_BUFFER, g.data.subarray(0, g.count * 24), gl.DYNAMIC_DRAW); }
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height); const f = this.env.fog || [.6, .7, .8]; gl.clearColor(f[0], f[1], f[2], 1); gl.disable(gl.BLEND); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    call('ground'); gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); call('decal');
+    // Flat shadows, each spot darkened once.
+    const cast = all.filter(g => g.shade && (this.quality > 1 || !g.small)); if (cast.length) { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR); gl.disable(gl.CULL_FACE); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); this.use(this.flat); this.run(cast, this.flat); gl.enable(gl.CULL_FACE); gl.disable(gl.STENCIL_TEST); }
+    gl.disable(gl.BLEND); gl.depthMask(true); this.use(this.solid); this.run(all, this.solid);
+    if (this.quality > 0) { gl.cullFace(gl.FRONT); this.use(this.inked); this.run(all.filter(g => g.ink), this.inked); gl.cullFace(gl.BACK); }
+    gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); call('glass'); gl.disable(gl.BLEND); gl.depthMask(true); this.ahead();
+  }
+  // One's own ninja once more, over everything, with a white edge: never lost under fire, waves or a crowd. front = [gpu model, which one] is set by the view for every picture.
+  ahead() {
+    const F = this.front, gl = this.gl; this.front = null; if (!F || F[1] < 0 || F[1] >= F[0].count) return; const g = F[0], d = this.aheadData = this.aheadData || new Float32Array(48), at = F[1] * 24; for (let i = 0; i < 24; i++) d[i] = d[24 + i] = g.data[at + i]; d[20] = 1.43; d[21] = 3.6; d[11] = 1;
+    const b = this.aheadBuf = this.aheadBuf || gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.tex); gl.bindVertexArray(g.vao);
+    const point = off => { for (let k = 0; k < 6; k++) gl.vertexAttribPointer(5 + k, 4, gl.FLOAT, false, 96, off + k * 16); }, one = prog => { this.use(prog); if (prog.u.uPose) gl.uniform1i(prog.u.uPose, 0); gl.drawElementsInstanced(gl.TRIANGLES, g.n, g.type, 0, 1); this.calls++; this.tris += g.n / 3; };
+    gl.depthRange(0, .01); gl.cullFace(gl.FRONT); gl.depthMask(false); point(0); one(this.inked); gl.depthMask(true); point(96); gl.cullFace(gl.BACK); one(this.solid); gl.cullFace(gl.FRONT); one(this.inked); gl.cullFace(gl.BACK); gl.depthRange(0, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.inst); point(0); gl.bindVertexArray(null);
+  }
+  // A picture for your own shaders. source: a canvas, or an image from a data: address (file:// pictures are refused by WebGL).
+  texture(source, o = {}) {
+    const gl = this.gl, t = o.into || gl.createTexture(), w = o.clamp ? gl.CLAMP_TO_EDGE : gl.REPEAT; gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!o.premultiply); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, !!o.flip); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, w); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); if (o.mip === false) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); else { gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); } return t;
+  }
+  // World point to page pixels: [x, y], or null behind the camera. And a page point to the ground.
+  toScreen(p) { const q = M4.apply(this.vp, p); return q[3] <= 0 ? null : [(q[0] / q[3] * .5 + .5) * this.canvas.clientWidth, (.5 - q[1] / q[3] * .5) * this.canvas.clientHeight]; }
+}
+
+// The ground of an area: one big square with up to four painted, repeating pictures mixed by a map of the area, in flat anime tones.
+//   const g = new Ground(eng, { size: [w, h], map: canvas (r g b a: how much of picture 0..3 at that place; alpha is ignored as a colour, use 255 - it), tex: [canvas or image x 1..4], tile: [metres per repeat x 4], tone: [[r, g, b] x 4],
+//     edge: colour outside, water: { map channel 0..3, color, foam } or null });  g.draw(eng) every frame between begin and end;  g.free()
+class Ground {
+  constructor(eng, o) {
+    this.eng = eng; this.o = o; const gl = eng.gl;
+    this.prog = Ground.prog && Ground.prog.eng === eng ? Ground.prog : (Ground.prog = Object.assign(eng.program(`
+layout(location=0) in vec2 aP; uniform vec4 uBox; out vec3 vW; void main() { vec2 p = mix(uBox.xy, uBox.zw, aP); vW = vec3(p, 0.); gl_Position = uVP * vec4(vW, 1.); }`, `
+in vec3 vW; out vec4 o; uniform sampler2D uMap, uT0, uT1, uT2, uT3; uniform vec2 uSize; uniform vec4 uTile; uniform vec3 uTone[4]; uniform vec4 uWater, uFoam; uniform vec3 uEdge;
+void main() {
+  vec2 p = vW.xy; vec4 t0 = texture(uT0, p / uTile.x), t1 = texture(uT1, p / uTile.y), t2 = texture(uT2, p / uTile.z), t3 = texture(uT3, p / uTile.w); vec2 uv = p / uSize; vec4 m = texture(uMap, uv); m.a = max(0., 1. - m.r - m.g - m.b);
+  vec4 h = m + (vec4(dot(t0.rgb, vec3(.33)), dot(t1.rgb, vec3(.33)), dot(t2.rgb, vec3(.33)), dot(t3.rgb, vec3(.33))) - .5) * .35 * step(.01, m); float top = max(max(h.x, h.y), max(h.z, h.w)); vec4 k = smoothstep(top - .09, top - .01, h); k /= k.x + k.y + k.z + k.w;
+  vec3 c = t0.rgb * uTone[0] * k.x + t1.rgb * uTone[1] * k.y + t2.rgb * uTone[2] * k.z + t3.rgb * uTone[3] * k.w;
+  if (uWater.a > 0.) { int ch = int(uWater.a - 1.); float w = m[ch], tt = uRange.z; if (w > .3) { vec2 q = p * .35 + vec2(sin(p.y * .5 + tt * .7), cos(p.x * .45 + tt * .6)) * .18; float n = ch == 0 ? texture(uT0, q).g : ch == 1 ? texture(uT1, q).g : ch == 2 ? texture(uT2, q).g : texture(uT3, q).g; float a = smoothstep(.47, .53, w + (n - .5) * .1); vec3 wc = uWater.rgb * mix(.82, 1.18, step(.5, n)); float f = smoothstep(.5, .53, w) * (1. - smoothstep(.6, .63, w + sin(tt * 1.3 + p.x * .8 + p.y * .6) * .04)); wc = mix(wc, uFoam.rgb, max(f, step(.8, n) * .5) * uFoam.a); c = mix(c, wc, a); } }
+  float out1 = max(max(-uv.x, uv.x - 1.), max(-uv.y, uv.y - 1.)); c = mix(c, uEdge, smoothstep(0., .015, out1)); o = vec4(mist(c * uLight, vW), 1.);
+}`), { eng }));
+    this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao); this.vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+    this.map = eng.texture(o.map, { clamp: true, mip: false }); this.tex = [0, 1, 2, 3].map(i => eng.texture(o.tex[i] || o.tex[0]));
+  }
+  draw(eng) {
+    eng.custom(pass => { if (pass !== 'ground') return; const gl = eng.gl, u = this.prog.u, o = this.o, T = o.tone || []; eng.use(this.prog); [this.map, ...this.tex].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u[i ? 'uT' + (i - 1) : 'uMap'], i); }); gl.activeTexture(gl.TEXTURE0);
+      const W = o.water; gl.uniform4f(u.uBox, -60, -60, o.size[0] + 60, o.size[1] + 60); gl.uniform2fv(u.uSize, o.size); gl.uniform4fv(u.uTile, [0, 1, 2, 3].map(i => (o.tile || [])[i] || 8)); gl.uniform3fv(u.uTone, [0, 1, 2, 3].flatMap(i => T[i] || [1, 1, 1])); gl.uniform4f(u.uWater, ...(W ? [...rgb(W.color), W.map + 1] : [0, 0, 0, 0])); gl.uniform4f(u.uFoam, ...(W ? [...rgb(W.foam || '#ffffff'), 1] : [0, 0, 0, 0])); gl.uniform3fv(u.uEdge, rgb(o.edge || '#101018'));
+      gl.bindVertexArray(this.vao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(null); });
+  }
+  free() { const gl = this.eng.gl; gl.deleteTexture(this.map); this.tex.forEach(t => gl.deleteTexture(t)); gl.deleteBuffer(this.vb); gl.deleteVertexArray(this.vao); }
+}

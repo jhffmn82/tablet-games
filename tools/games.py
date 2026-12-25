@@ -11,11 +11,12 @@ GAMES = {   # flavor: (repo, folder in it, what the game loads, name of the fini
     'math': ('shoulda-listened', '.', ['index.html', 'js'], 'shoulda-listened.apk'),
     'doodle': ('doodle-heat', '.', ['index.html', 'style.css', 'js', 'fonts'], 'doodle-heat.apk'),
     'trucks': ('monster-trucks', 'www', ['index.html', 'ui.css', 'js', 'img', 'fonts'], 'rumble-trucks.apk'),
+    'ninjas': ('ninja-survivors', 'www', ['index.html', 'ui.css', 'js', 'img', 'fonts'], 'spirit-ninjas.apk'),
 }
-OWN = {'trucks'}    # has its own Android project and version number, in its own folder. The others share android/ here.
-                    # It is published from inside a finished app, because its folder may be half-changed
+OWN = {'trucks', 'ninjas'}    # have their own Android project and version number, in their own folder. The others share android/ here.
+                    # They are published from inside a finished app, because their folder may be half-changed
 UNPACKED = {}       # game: (folder with the files from inside that app, the app's version number)
-# Goes on the install page the first time the game is published
+# Goes on the install page the first time the game is published. A game that isn't here is written on the page by hand first
 CARD = {'doodle': '''  <div class="game"><div class="pic"><img src="icons/doodle.png" alt=""></div><div><h3>Doodle Heat</h3><p>One draws, the other guesses out loud. Flames mean close, ice means way off. For two tablets.</p></div>
     <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/doodle-heat.apk">Install <small>1 MB</small></a></div>
 ''', 'trucks': '''  <div class="game"><div class="pic"><img src="icons/trucks.png" alt=""></div><div><h3>Rumble Trucks</h3><p>Monster truck racing with tomato cannons, a giant duck and a dragon. One to four tablets.</p></div>

@@ -1,0 +1,32 @@
+// Names and numbers everything shares. Owned by the main session. The tables below are filled in by their owners' files.
+const TICKS = 30;                       // the rules run at 30 steps a second; everything in the rules is counted in ticks
+const MAX = { enemies: 420, shots: 520, zones: 120, allies: 40, pickups: 320 };
+const STYLE_IDS = ['ember', 'tide', 'volt', 'stone', 'bloom', 'shade'];
+const WEAPON_IDS = ['kunai', 'shuriken', 'katana', 'sickle', 'staff', 'nunchaku', 'bow', 'bombs', 'caltrops', 'wheel', 'fan', 'talisman', 'drum', 'lantern', 'scroll']; // exactly 15
+const AREA_IDS = ['bamboo', 'festival', 'falls', 'peak', 'dunes', 'marsh', 'forge', 'moon']; // exactly 8, in the order they open
+const SLOTS = { weapons: 5, charms: 5 }, WEAPON_MAX = 8, CHARM_MAX = 3;
+
+// What a ninja can have more of. base: the starting value. pct: bonuses add up as a share of it (+.1 is 10% more); otherwise they are added as they are.
+const STATS = {
+  dmg: { base: 1, pct: 1, name: 'Power' }, haste: { base: 1, pct: 1, name: 'Speed of attacks' }, area: { base: 1, pct: 1, name: 'Size' }, speed: { base: 1, pct: 1, name: 'Throw speed' }, dur: { base: 1, pct: 1, name: 'Lasts longer' },
+  count: { base: 0, name: 'Extra shots' }, pierce: { base: 0, name: 'Goes through' }, crit: { base: .05, name: 'Lucky hits' }, critx: { base: 2, name: 'Lucky hit power' }, push: { base: 1, pct: 1, name: 'Push' },
+  move: { base: 5.9, pct: 1, name: 'Run speed' }, hp: { base: 100, pct: 1, name: 'Health' }, regen: { base: 0, name: 'Healing' }, armor: { base: 0, name: 'Armor' }, dodge: { base: 0, name: 'Dodge' },
+  magnet: { base: 2.6, pct: 1, name: 'Magnet' }, luck: { base: 1, pct: 1, name: 'Luck' }, greed: { base: 1, pct: 1, name: 'Coins' }, xp: { base: 1, pct: 1, name: 'Learning' }, ki: { base: 1, pct: 1, name: 'Spirit' },
+  dashes: { base: 1, name: 'Dashes' }, dashcd: { base: 1, pct: 1, name: 'Dash refill' }, lives: { base: 0, name: 'Second chances' }, rerolls: { base: 1, name: 'Rerolls' },
+  powers: { base: 1, pct: 1, name: 'Power-ups' }, powt: { base: 1, pct: 1, name: 'Power-ups last' }, crowd: { base: 1, pct: 1, name: 'More foes' }, choice: { base: 0, name: 'Fourth card' }, jumps: { base: 1, name: 'Jumps' }, jumpcd: { base: 1, pct: 1, name: 'Jump refill' },
+};
+
+const STYLES = {};    // styles.js     what a style is, its technique, its hooks
+const PERKS = {};     // styles.js     everything a ninja can learn: in a run (talent) or for ever (mastery tree)
+const TWINS = {};     // styles.js     twin arts: 'ember+tide'
+const STATUS = {};    // styles.js     burning, soaked ... what clings to an enemy
+const HEROES = {};    // heroes.js     the ninjas themselves
+const WEAPONS = {};   // weapons.js
+const CHARMS = {};    // weapons.js
+const ENEMIES = {};   // enemies.js
+const AI = {};        // enemies.js    how they move and attack
+const AREAS = {};     // areas.js
+const BIOMES = {};    // biomes.js     looks only
+const ON = {};        // functions a shot, zone or ally can name, since the state holds only plain values: ON['kunai.pop'] = (sim, b, e) => {}
+// What things look like (browser only). See view.js.
+const LOOKS = { hero: {}, enemy: {}, shot: {}, zone: {}, ally: {}, pickup: {}, event: {}, status: {} };

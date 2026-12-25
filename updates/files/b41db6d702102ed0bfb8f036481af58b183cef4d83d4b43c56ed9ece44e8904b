@@ -1,0 +1,350 @@
+// The three paths of each ninja: rules. Owned by the ninja styles session. Formats: docs/more.md, words: docs/paths.md.
+//   HEROES[id].paths = [{ id, name, say, pic, color, tags, weapons, nodes: [7 perk ids] }]        PERKS['ember1.a0' .. 'ember1.c6']: a, b, c are the paths; 0 takes 4 points, 6 is the ultimate
+//   A node is an old mastery perk of the style (`like`: its id, same picture and same effect), a gear node (makes one sort of weapon better; gear(g, tags, w)), a moving node (jumps, dives, dodges; one path of each ninja has three) or the ultimate.
+//   An ultimate comes by itself: `need` seconds at most, sooner the more you hit with weapons of the path's sorts. ULTS[key].go(sim, p, u, k): u = about one weapon hit, k = size.
+//   Harm of an ultimate is kind 'ult', proc 0; it leaves the style's own mark on whoever it hits (ON['u.touch']). Event 'ult' { p, id (perk), key, x, y }.
+const ULTS = {};
+(() => {
+  const { F, unit, later, each, along, mates, freeze, chain, venom, hold, light } = STY, min = Math.min, max = Math.max;
+  // ------------------------------------------------------------------ gear nodes: name, words, picture, what it does
+  // After some hits with one sort of weapon something big happens, at most every so many ticks (harm kind 'gear', proc 0; how it looks: 'g.' in paths-look.js).
+  const has = (t, q) => t.includes(q), G = { kind: 'gear', keep: 0 }, area = (sim, p) => min(1.6, sim.stat(p, 'area')), nth = (tag, n, rest, go) => ({ hit(sim, p, e, h) { if (!h.w || h.proc <= 0 || !tagsOf(h.w).includes(tag)) return; const m = STY.M(p), k = 'g' + tag; m[k] = (m[k] || 0) + h.proc; if (m[k] < n || sim.S.time < (m[k + 't'] || 0)) return; m[k] = 0; m[k + 't'] = sim.S.time + rest; go(sim, p, e, unit(sim, p)); } }), GEAR = {
+    throwN: ['Full Hands', 'Throw two more each time', 'an open hand full of throwing knives', (g, t) => { if (has(t, 'throw')) g.n += 2; }],
+    throwP: ['Star Burst', 'Thrown hits burst into five stars', 'a throwing star flying through three rings', (g, t) => { if (has(t, 'throw')) g.pierce += 1; }, nth('throw', 7, 20, (sim, p, e, u) => { for (let i = 0; i < 5; i++) shot(sim, p, 'g.star', '', { ...G, x: e.x, y: e.y, h: p.h + i / 5 * TAU + .3, v: 13, r: .4, life: 15, dmg: u * 1.8, pierce: 2, push: .3, i }); })],
+    closeS: ['Long Reach', 'Close weapons swing much wider', 'a very long sword with a wide bright arc', (g, t) => { if (has(t, 'close')) g.size *= 1.45; }],
+    closeD: ['Giant Swing', 'Every few close hits: one GIANT swing', 'a strong arm swinging a staff', (g, t) => { if (has(t, 'close')) g.dmg *= 1.1; }, nth('close', 9, 45, (sim, p, e, u) => zone(sim, p, 'g.sweep', '', { ...G, r: 4.4 * area(sim, p), h: D.atan2(e.y - p.y, e.x - p.x), dmg: u * 4.5, delay: 2, life: 15, push: 1.4 }))],
+    groundL: ['Stay There', 'Ground weapons are bigger and stay longer', 'an hourglass standing in cracked ground', (g, t) => { if (has(t, 'ground')) { g.life *= 1.5; g.size *= 1.1; } }],
+    groundD: ['Deep Ground', 'Ground hits make the earth burst', 'a glowing crack in the ground', (g, t) => { if (has(t, 'ground')) g.dmg *= 1.1; }, nth('ground', 9, 30, (sim, p, e, u) => zone(sim, p, 'g.burst', '', { ...G, x: e.x, y: e.y, r: 2.5 * area(sim, p), dmg: u * 4.2, delay: 5, life: 24, push: 1.4 }))],
+    spiritF: ['Eager Spirits', 'Spirit weapons work much more often', 'two little ghost flames racing', (g, t) => { if (has(t, 'spirit')) g.every /= 1.5; }],
+    spiritD: ['Ghost Flames', 'Spirit hits send out hunting ghosts', 'one big shining ghost flame', (g, t) => { if (has(t, 'spirit')) g.dmg *= 1.1; }, nth('spirit', 6, 18, (sim, p, e, u) => { for (const d of [-1, 1]) shot(sim, p, 'g.ghost', '', { ...G, mode: 'home', turn: 5, h: p.h + d * 1.9, v: 8, r: .55, life: 60, dmg: u * 2.6, pierce: 3, again: 12, push: .3 }); })],
+    bigD: ['Heavy Hit', 'Every few heavy hits: BANG!', 'a huge round iron weight cracking a stone', (g, t) => { if (has(t, 'big')) g.dmg *= 1.15; }, nth('big', 7, 40, (sim, p, e, u) => zone(sim, p, 'g.bang', '', { ...G, x: e.x, y: e.y, r: 3.1 * area(sim, p), dmg: u * 6, delay: 7, life: 23, push: 2 }))],
+    bigS: ['Giant Size', 'Heavy weapons become giant', 'a tiny ninja holding up a giant bow', (g, t) => { if (has(t, 'big')) g.size *= 1.5; }],
+    quickF: ['Quick Fingers', 'Quick weapons attack much faster', 'a hand with speed lines', (g, t) => { if (has(t, 'quick')) g.every /= 1.3; }],
+    quickC: ['Hundred Stabs', 'Quick hits end in a flurry', 'crossed fingers with a sparkle', (g, t) => { if (has(t, 'quick')) g.crit += .1; }, nth('quick', 9, 30, (sim, p, e, u) => zone(sim, p, 'g.flurry', '', { ...G, x: e.x, y: e.y, r: 2, h: D.atan2(e.y - p.y, e.x - p.x), dmg: u * 1.1, every: 3, life: 17, crit: .2, push: .1 }))],
+    bladeC: ['Flying Cuts', 'Your blades shoot flying cuts', 'a grindstone with sparks and a blade', (g, t) => { if (has(t, 'blade')) g.crit += .14; }, nth('blade', 6, 20, (sim, p, e, u) => shot(sim, p, 'g.edge', '', { ...G, h: D.atan2(e.y - p.y, e.x - p.x), v: 15, r: 1.1, size: 1, life: 22, dmg: u * 3.8, crit: .25, push: .4 }))],
+    tap: ['Lucky Paw', 'A golden paw slaps your foes', 'a giant golden cat paw with coins', null, { tick(sim, p) { if (!STY.every(p, 'tapT', 130)) return; const e = spot(sim, p, 7, 2); if (!e.none) fall(sim, p, 'gold', e.x, e.y, 2 * area(sim, p), unit(sim, p) * 2.2, 11, { ...G, push: 1.5, crit: .2 }); } }, 'shade2.b6', 4],
+    bladeS: ['Long Blades', 'Blades become huge', 'a long curved blade next to a short one', (g, t) => { if (has(t, 'blade')) g.size *= 1.28; }],
+  };
+
+  // ------------------------------------------------------------------ what the ultimates are made of
+  const zone = (sim, p, look, f, o) => sim.zone({ by: p.k, look, f, x: p.x, y: p.y, every: 0, life: 14, proc: 0, kind: 'ult', on: 'u.touch', keep: 1, ...o });
+  const shot = (sim, p, look, f, o) => sim.shot({ by: p.k, look, f, x: p.x, y: p.y, proc: 0, kind: 'ult', on: 'u.touch', wall: 0, pierce: 999, ...o });
+  const ally = (sim, p, look, f, o) => sim.ally({ by: p.k, look, f, think: look, x: p.x, y: p.y, style: p.style, ...o });
+  const fall = (sim, p, f, x, y, r, dmg, delay, o) => zone(sim, p, 'u.fall', f, { x, y, r, dmg, delay, life: delay + 16, push: 2, ...o });
+  const spot = (sim, p, r, round) => { const e = sim.crowd(p.x, p.y, r, round); if (e) return e; const a = sim.rand() * TAU, d = r * (.3 + .5 * sim.rand()); return { x: p.x + D.cos(a) * d, y: p.y + D.sin(a) * d, none: 1 }; };
+  const way = (sim, p, r = 9) => { const e = sim.crowd(p.x, p.y, r, 3); return e ? D.atan2(e.y - p.y, e.x - p.x) : p.h; };
+  const strongest = (sim, p, r) => { let b = null; sim.near(p.x, p.y, r, e => { if (!b || e.hp > b.hp) b = e; }); return b; };
+  const pull = (sim, x, y, r, v) => { sim.near(x, y, r, e => { if (e.boss) return; const dx = x - e.x, dy = y - e.y, l = D.len(dx, dy); if (l > .7) { const k = v / max(1, e.mass * .6); e.px += dx / l * k; e.py += dy / l * k; } }); };
+  // the style's own mark
+  const touch = (sim, p, e, n) => { if (e.dead) return; const s = p.style; if (s === 'ember') light(sim, p, e, n); else if (s === 'tide') sim.afflict(e, 'soak', 1, 4, p.k); else if (s === 'volt') sim.afflict(e, 'jolt', 1, 4, p.k); else if (s === 'stone') sim.afflict(e, 'crack', 1, 6, p.k); else if (s === 'bloom') venom(sim, p, e, n); else sim.afflict(e, 'mark', 1, 4, p.k); };
+  const hit = (sim, p, e, n, o) => { sim.hurt(e, n, { by: p.k, proc: 0, kind: 'ult', ...o }); touch(sim, p, e, n); };
+  ON['u.touch'] = (sim, q, e) => { const p = sim.S.P[q.by]; touch(sim, p, e, max(unit(sim, p), q.dmg * .5)); if (q.st && !e.dead) sim.afflict(e, q.st, 1, q.secs || 1, q.by); if (q.hold) hold(sim, p, e, q.hold); };
+  // a bolt from the sky that counts as the ultimate's
+  const flash = (sim, p, x, y, n, r = 1.5) => { STY.say(sim, 'bolt', x, y, { r }); each(sim, x, y, r, e => hit(sim, p, e, n * (1 + F(sim, p).bolt), { push: 1 })); };
+  // things that come a little later: { f: 'u.later', key, by, ... } calls ULTS[key].then(sim, p, u, q)
+  const soon = (sim, p, key, ticks, o) => later(sim, ticks, 'u.later', { key, by: p.k, ...o });
+  ON['u.later'] = (sim, q) => { const p = sim.S.P[q.by]; if (!p.gone) ULTS[q.key].then(sim, p, unit(sim, p) * (LOUD[q.key] || 1) * ((p.mem.ult || 0)['x' + q.key] || 1) * (p.perks.some(id => PERKS[id] && PERKS[id].mod === 'big' && PERKS[PERKS[id].of].key === q.key) ? 1.5 : 1), q); };
+
+  // helpers that walk about. a.w: what they are worth (u at the start)
+  const walk = (a, x, y, v) => { const dx = x - a.x, dy = y - a.y, l = D.len(dx, dy); if (l > .1) { const s = min(l, v / TICKS); a.x += dx / l * s; a.y += dy / l * s; a.h = D.turn(a.h, D.atan2(dy, dx), .2); } return l; };
+  const quarry = (sim, a, r, round) => { if (a.age % 20 === 1 || !sim.enemy(a.tgt)) { const e = sim.crowd(a.x, a.y, r, round); a.tgt = e ? e.id : 0; } return sim.enemy(a.tgt); };
+  ON['u.roam'] = (sim, a) => { const p = sim.S.P[a.by], e = quarry(sim, a, 10, 3), T = e || p; walk(a, T.x, T.y, a.v); if (a.age % 3 === 0) pull(sim, a.x, a.y, a.r * 1.5, a.c); if (a.age % 8 === 0) each(sim, a.x, a.y, a.r, q => hit(sim, p, q, a.dmg)); };
+  ON['u.collapse'] = (sim, a) => { const p = sim.S.P[a.by]; zone(sim, p, 'u.ring', 'hole', { x: a.x, y: a.y, r: a.r * 1.25, dmg: a.dmg * 11, push: 3, life: 18 }); };
+  ON['u.bird'] = (sim, a) => { const p = sim.S.P[a.by], t = a.age / TICKS * 1.9; a.x = p.x + D.cos(t) * 4.6; a.y = p.y + D.sin(t) * 4.6; a.h = t + Math.PI / 2; if (a.age % 7 === 0) { const e = sim.nearest(a.x, a.y, 7) || sim.nearest(p.x, p.y, 9); if (e) { a.act = 'zap'; a.actAt = sim.S.tick; flash(sim, p, e.x, e.y, a.dmg); } } };
+  ON['u.golem'] = (sim, a) => { const p = sim.S.P[a.by], e = quarry(sim, a, 9, 3), far = D.len(p.x - a.x, p.y - a.y) > 11; if (a.actAt + 16 < sim.S.tick) { const l = far || !e ? walk(a, p.x, p.y, 5) : walk(a, e.x, e.y, 4.4); if (e && !far && l < 2.2 && a.cd <= 0) { a.cd = 26; a.act = 'stomp'; a.actAt = sim.S.tick; zone(sim, p, 'u.ring', 'quake', { x: a.x + D.cos(a.h) * 1.2, y: a.y + D.sin(a.h) * 1.2, r: a.r, dmg: a.dmg, delay: 9, life: 24, push: 3, st: 'daze', secs: .7 }); } } };
+  ON['u.sun'] = (sim, a) => { const p = sim.S.P[a.by]; if (a.age > 10 && a.age % 5 === 0) { const L = []; sim.near(a.x, a.y, 9.5, e => { L.push(e); return L.length > 30; }); if (L.length) { const e = L[sim.int(L.length)]; a.act = 'ray'; a.actAt = sim.S.tick; zone(sim, p, 'u.ray', '', { x: a.x, y: a.y, shape: 'line', h: D.atan2(e.y - a.y, e.x - a.x), len: 9.5, r: .55, dmg: a.dmg, life: 7, push: .4, keep: 0 }); } } if (a.age % 30 === 0) for (const q of mates(sim)) if (D.len(q.x - a.x, q.y - a.y) < 5) sim.heal(q, 2); };
+
+  const U = (key, name, say, need, pic, go, then) => { ULTS[key] = { key, name, say, need, pic, go, then }; };
+  // ---- ember
+  U('firestorm', 'Fire Storm', 'A whirl of fire hunts your foes', 11, 'a tall whirlwind made of fire', (sim, p, u, k) => { ally(sim, p, 'u.roam', 'fire', { v: 5, r: 2.5 * k, dmg: u * 1.1, c: 2.2, life: 165 }); });
+  U('phoenix', 'Fire Bird', 'A giant bird of fire flies through them', 9, 'a giant burning bird with wide wings', (sim, p, u, k) => { const h = way(sim, p); shot(sim, p, 'u.run', 'phoenix', { x: p.x - D.cos(h) * 6, y: p.y - D.sin(h) * 6, h, v: 15, r: 2 * k, size: k, life: 48, dmg: u * 7, push: 1.5, think: 'u.blaze' }); });
+  ON['u.blaze'] = (sim, b) => { if (b.age % 5 === 0) zone(sim, sim.S.P[b.by], 'u.ground', 'fire', { x: b.x, y: b.y, r: 1.3 * b.size, dmg: b.dmg * .05, every: 12, life: 60, keep: 0 }); };
+  U('sundrop', 'Falling Sun', 'A little sun falls and bounces twice', 13, 'a small burning sun falling on tiny monsters', (sim, p) => { for (let i = 0; i < 3; i++) soon(sim, p, 'sundrop', 1 + i * 27, { i }); }, (sim, p, u, q) => { const e = spot(sim, p, 9, 3.4), k = sim.stat(p, 'area'); fall(sim, p, 'sun', e.x, e.y, (4.8 - q.i * .8) * k, u * (8 - q.i * 1.5), 24, { push: 2.5, end: 'u.scorch', i: q.i }); });
+  ON['u.scorch'] = (sim, z) => { zone(sim, sim.S.P[z.by], 'u.ground', 'fire', { x: z.x, y: z.y, r: z.r * .7, dmg: z.dmg * .035, every: 12, life: 96, keep: 0 }); };
+  U('finale', 'Grand Finale', 'Rockets fall in a line, bigger and bigger', 12, 'many colorful rockets falling from the sky', (sim, p) => { const h = way(sim, p); for (let i = 0; i < 9; i++) soon(sim, p, 'finale', 2 + i * 5, { i, x: p.x, y: p.y, h }); }, (sim, p, u, q) => { const k = sim.stat(p, 'area'), last = q.i === 8, d = 1.5 + q.i * 1.15, s = (q.i & 1 ? 1 : -1) * 1.1; fall(sim, p, 'rocket', q.x + D.cos(q.h) * d - D.sin(q.h) * s * !last, q.y + D.sin(q.h) * d + D.cos(q.h) * s * !last, (last ? 4.6 : 1.7 + q.i * .16) * k, u * (last ? 13 : 4), 13, { i: q.i, push: last ? 3 : 1 }); });
+  U('kegs', 'Ring of Kegs', 'Eight kegs round you: boom, boom, BOOM', 11, 'eight powder kegs in a ring with burning fuses', (sim, p, u, k) => { for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; zone(sim, p, 'u.mine', 'keg', { x: p.x + D.cos(a) * 4 * k, y: p.y + D.sin(a) * 4 * k, r: 2.7 * k, dmg: u * 3.6, delay: 20 + i * 4, life: 34 + i * 4, push: 1.6, i }); } zone(sim, p, 'u.ring', 'fire', { r: 7 * k, dmg: u * 3.5, delay: 56, life: 74, push: 3 }); });
+  U('lanterns', 'Sky Lanterns', 'Six lanterns circle, then hunt and burst', 13, 'six glowing paper lanterns flying in a ring', (sim, p, u, k) => { for (let i = 0; i < 6; i++) shot(sim, p, 'u.orb', 'lantern', { mode: 'orbit', rad: 3.7 * k, spin: 2.6, h: i / 6 * TAU, r: .75, life: 120 + i * 5, dmg: u * 1.3, again: 14, push: 1, end: 'u.lantern', a: u }); });
+  ON['u.lantern'] = (sim, b) => { shot(sim, sim.S.P[b.by], 'u.orb', 'lantern', { x: b.x, y: b.y, h: b.h, mode: 'home', turn: 9, v: 11, r: .5, life: 40, dmg: 1, pierce: 0, end: 'u.bang', a: b.a }); };
+  ON['u.bang'] = (sim, b) => { zone(sim, sim.S.P[b.by], 'u.ring', 'fire', { x: b.x, y: b.y, r: 2.6, dmg: b.a * 4, push: 2 }); };
+  // ---- tide
+  U('seawall', 'The Whole Sea', 'Two giant waves crash together', 11, 'a huge blue wave with white foam', (sim, p, u, k) => { const e = spot(sim, p, 8, 4), h = way(sim, p), w = h + Math.PI / 2, W = 6 * k; for (const d of [1, -1]) zone(sim, p, 'u.wall', 'wave', { shape: 'line', x: e.x - D.cos(h) * d * 8 - D.cos(w) * W, y: e.y - D.sin(h) * d * 8 - D.sin(w) * W, h: w, a: d > 0 ? h : h + Math.PI, len: W * 2, r: 1.3, vx: D.cos(h) * 11 * d, vy: D.sin(h) * 11 * d, life: 21, every: 5, dmg: u * 1.6, on: 'tide.carry' }); zone(sim, p, 'u.fall', 'crash', { x: e.x, y: e.y, r: 5.2 * k, dmg: u * 9, delay: 20, life: 44, push: 3 }); });
+  U('blizzard', 'Snowstorm', 'Snow freezes all, then the ice bursts', 13, 'a snowstorm with big snowflakes and an ice crystal', (sim, p, u, k) => { zone(sim, p, 'u.storm', 'snow', { r: 7.5 * k, follow: p.k, life: 110, every: 14, dmg: u * .5, on: 'u.frost', end: 'u.thaw' }); });
+  ON['u.frost'] = (sim, z, e) => { const p = sim.S.P[z.by]; if (!e.dead && !(e.fx && e.fx.frost) && sim.rand() < .3) freeze(sim, p, e, 2); };
+  ON['u.thaw'] = (sim, z) => { const p = sim.S.P[z.by], u = unit(sim, p); let n = 0; each(sim, z.x, z.y, z.r, e => { if (e.fx && e.fx.frost) { hit(sim, p, e, u * 6); if (n++ < 12) STY.say(sim, 'shatter', e.x, e.y, { r: 2 }); } }); zone(sim, p, 'u.ring', 'ice', { x: z.x, y: z.y, r: z.r, dmg: u * 1.5, push: 1.5, life: 18 }); };
+  U('raindance', 'Rain Dance', 'Warm rain: heals you both, hits all foes', 9, 'a smiling rain cloud over two little ninjas', (sim, p, u, k) => { zone(sim, p, 'u.storm', 'rain', { r: 7 * k, follow: p.k, life: 165, every: 10, dmg: u * .8, think: 'u.rain' }); });
+  ON['u.rain'] = (sim, z) => { if (z.age % 15 === 0) for (const q of mates(sim)) if (D.len(q.x - z.x, q.y - z.y) < z.r) sim.heal(q, 2 + q.max * .006); };
+  U('anchor', 'Great Anchor', 'A giant anchor swings round you', 11, 'a giant iron anchor on a chain', (sim, p, u, k) => { shot(sim, p, 'u.orb', 'anchor', { mode: 'orbit', rad: 4 * k, spin: 4.7, h: p.h, r: 1.6 * k, size: k, life: 125, dmg: u * 3.6, again: 14, push: 3 }); });
+  U('net', 'Golden Net', 'Catches a whole crowd. Then: SPLASH', 11, 'a big golden fishing net full of tiny monsters', (sim, p, u, k) => { const e = spot(sim, p, 9, 4); zone(sim, p, 'u.net', '', { x: e.x, y: e.y, r: 4 * k, dmg: u * 9, delay: 38, life: 56, push: 2, think: 'u.haul', a: 7.5 * k }); });
+  ON['u.haul'] = (sim, z) => { if (z.age < z.delay && z.age % 2 === 0) pull(sim, z.x, z.y, z.a, 3.6); };
+  U('bigkoi', 'Jumping Koi', 'A giant koi leaps up, three times', 17, 'a giant orange and white koi fish leaping out of water', (sim, p) => { for (let i = 0; i < 3; i++) soon(sim, p, 'bigkoi', 2 + i * 17, { i }); }, (sim, p, u, q) => { const e = spot(sim, p, 9, 3.4), k = sim.stat(p, 'area'); zone(sim, p, 'u.leap', 'koi', { x: e.x, y: e.y, r: 3.8 * k, dmg: u * 5.5, delay: 14, life: 40, push: 2, h: q.i * 2.2 }); for (const w of mates(sim)) sim.heal(w, 3); });
+  // ---- volt
+  U('zigzag', 'Zigzag', 'You flash from foe to foe', 12, 'a small ninja running along a zigzag lightning bolt', (sim, p, u) => {
+    let x = p.x, y = p.y; const used = []; p.inv = max(p.inv, 24); sim.buff(p, 'u.zigzag', 3, { move: .25, haste: .3 });
+    for (let i = 0; i < 8; i++) { const e = sim.nearest(x, y, 8, used), a = e ? D.atan2(e.y - y, e.x - x) : sim.rand() * TAU, len = e ? D.len(e.x - x, e.y - y) + 1.2 : 4; if (e) used.push(e.id); zone(sim, p, 'u.zig', '', { shape: 'line', x, y, h: a, len, r: .95, dmg: u * 4.2, delay: 1 + i * 3, life: 15 + i * 3, push: 1, i }); x += D.cos(a) * len; y += D.sin(a) * len; }
+  });
+  U('web', 'Spark Web', 'A web of lightning ties them all together', 10, 'a glowing yellow spider web made of lightning', (sim, p, u) => { const L = []; let x = p.x, y = p.y; const used = []; for (let i = 0; i < 16; i++) { const e = sim.nearest(x, y, 6, used); if (!e) break; used.push(e.id); L.push(e.id); x = e.x; y = e.y; } zone(sim, p, 'u.web', '', { r: 1, dmg: 0, on: '', delay: 1e6, life: 48, ids: L }); for (let i = 0; i < 4; i++) soon(sim, p, 'web', 2 + i * 13, { ids: L, i }); }, (sim, p, u, q) => { for (const id of q.ids) { const e = sim.enemy(id); if (e && !e.dead) { hit(sim, p, e, u * 4.2); if (!e.dead) sim.stun(e, .5); if (q.i === 3) flash(sim, p, e.x, e.y, u * 3); } } });
+  U('thunderbird', 'Thunder Bird', 'A giant bird circles and throws lightning', 14, 'a giant yellow bird made of lightning', (sim, p, u, k) => { ally(sim, p, 'u.bird', '', { life: 190, dmg: u * 3.6, size: k }); });
+  U('onecut', 'One Cut', 'One cut, from one end to the other', 9, 'a single bright sword cut across a dark sky', (sim, p, u, k) => { const e = strongest(sim, p, 11), h = e ? D.atan2(e.y - p.y, e.x - p.x) : p.h; zone(sim, p, 'u.cut', '', { shape: 'line', x: p.x - D.cos(h) * 13, y: p.y - D.sin(h) * 13, h, len: 26, r: 2.1 * k, dmg: u * 11, delay: 15, life: 32, push: 0, crit: .3 }); });
+  U('concert', 'Rock Concert', 'Six loud beats shake everyone', 12, 'a drum with loud sound rings and lightning', (sim, p) => { for (let i = 0; i < 6; i++) soon(sim, p, 'concert', 1 + i * 14, { i }); }, (sim, p, u, q) => { const k = sim.stat(p, 'area'), last = q.i === 5; zone(sim, p, 'u.ring', 'beat', { r: (last ? 9 : 4 + q.i * .8) * k, dmg: u * (last ? 4 : 2), push: last ? 3 : .8, st: last ? 'daze' : '', secs: 1.2, life: 15, i: q.i }); if (q.i % 2) chain(sim, p, sim.nearest(p.x, p.y, 8), u * 1.3, 6, p.x, p.y); });
+  U('skyspear', 'Spear of Light', 'Three spears of light hit the strongest foes', 10, 'a giant glowing spear falling from dark clouds', (sim, p, u, k) => { const e = strongest(sim, p, 11) || spot(sim, p, 6, 2); fall(sim, p, 'spear', e.x, e.y, 2.8 * k, u * 13, 24, { end: 'u.spark', ride: e.id && !e.none ? e.id : 0 }); for (let i = 1; i < 3; i++) { const q = spot(sim, p, 9, 2.4); fall(sim, p, 'spear', q.x + sim.range(-.8, .8), q.y + sim.range(-.8, .8), 2.6 * k, u * 7, 24 + i * 7, { end: 'u.spark', ride: 0 }); } });
+  ON['u.spark'] = (sim, z) => { const p = sim.S.P[z.by]; for (let i = 0; i < 3; i++) chain(sim, p, null, unit(sim, p) * 3, 6, z.x + D.cos(i * 2.1) * 2, z.y + D.sin(i * 2.1) * 2); };
+  // ---- stone
+  U('castle', 'Castle Wall', 'Six walls guard you, then fly at foes', 12, 'a ring of stone castle walls', (sim, p, u, k) => { sim.guard(p, p.max * .3, p.max * .5); for (let i = 0; i < 6; i++) shot(sim, p, 'u.orb', 'wall', { mode: 'orbit', rad: 2.5 * k, spin: 1.8, h: i / 6 * TAU, r: 1 * k, size: k, life: 110, dmg: u * 1.8, again: 12, push: 4, end: 'u.throw', a: u }); });
+  ON['u.throw'] = (sim, b) => { shot(sim, sim.S.P[b.by], 'u.orb', 'wall', { x: b.x, y: b.y, h: b.h, v: 13, r: 1.2 * b.size, size: b.size, life: 24, dmg: b.a * 4, push: 4 }); };
+  U('bigone', 'The Big One', 'One stomp. Every foe flies up!', 11, 'the ground breaking open in big rings', (sim, p, u, k) => { zone(sim, p, 'u.ring', 'quake', { r: 11.5 * k, dmg: u * 9, delay: 24, life: 46, push: .5, st: 'daze', secs: 2.4 }); });
+  U('avalanche', 'Rolling Hills', 'Seven big rocks roll right over them', 11, 'seven big boulders rolling down a hill', (sim, p, u, k) => { const h = way(sim, p), w = h + Math.PI / 2; for (let i = -3; i <= 3; i++) shot(sim, p, 'u.run', 'boulder', { x: p.x - D.cos(h) * (8 + Math.abs(i) * 1.1) + D.cos(w) * i * 2.1 * k, y: p.y - D.sin(h) * (8 + Math.abs(i) * 1.1) + D.sin(w) * i * 2.1 * k, h, v: 12, r: 1.15 * k, size: k, life: 54, dmg: u * 5.5, push: 3 }); });
+  U('bearpaws', 'Big Bear', 'A giant bear slaps five times', 10, 'a giant brown bear paw coming down', (sim, p) => { for (let i = 0; i < 5; i++) soon(sim, p, 'bearpaws', 1 + i * 9, { i }); }, (sim, p, u, q) => { const e = spot(sim, p, 7.5, 2.8), k = sim.stat(p, 'area'); fall(sim, p, 'bear', e.x, e.y, 2.8 * k, u * 4.6, 12, { st: 'daze', secs: .9, h: way(sim, p) + (q.i % 2 ? .5 : -.5), i: q.i }); });
+  U('crystals', 'Crystal Cave', 'Three rows of crystals race away', 11, 'big blue and pink crystals growing in a spiral', (sim, p, u, k) => { const h = way(sim, p); for (let i = 0; i < 21; i++) { const row = i % 3, j = Math.floor(i / 3), a = h + (row - 1) * .62, r = (1.6 + j * 1.5) * k; zone(sim, p, 'u.mine', 'crystal', { x: p.x + D.cos(a) * r, y: p.y + D.sin(a) * r, r: (1.2 + j * .13) * k, dmg: u * 3, delay: 2 + j * 4, life: 36 + j * 4, push: 1, i }); } });
+  U('buddy', 'Big Buddy', 'A giant stone friend stomps along', 10, 'a huge friendly stone giant', (sim, p, u, k) => { ally(sim, p, 'u.golem', '', { x: p.x + 1.2, life: 270, dmg: u * 4.4, r: 3.1 * k, size: k }); });
+  // ---- bloom
+  U('sungarden', 'Sun Flower', 'A giant sunflower shoots sun rays', 9, 'a giant smiling sunflower shooting rays of light', (sim, p, u, k) => { ally(sim, p, 'u.sun', '', { life: 200, dmg: u * 2.2, size: k }); });
+  U('vines', 'Dance of Vines', 'Four long vines whirl round you', 11, 'four long green vines whirling round', (sim, p, u, k) => { for (let i = 0; i < 4; i++) zone(sim, p, 'u.vine', '', { shape: 'line', follow: p.k, h: p.h + i / 4 * TAU, len: 6 * k, r: .7, life: 125, every: 8, delay: 6, dmg: u * 1.35, push: .6, think: 'u.turn', hold: .5, i }); });
+  ON['u.turn'] = (sim, z) => { z.h = D.wrap(z.h + 4.2 / TICKS); };
+  U('petals', 'Petal Wind', 'Thirty petals hunt your foes', 10, 'a stream of pink petals like little blades', (sim, p, u) => { for (let i = 0; i < 30; i++) shot(sim, p, 'u.petal', '', { mode: 'home', h: i / 30 * TAU, turn: 5, v: 9 + i % 3 * 1.5, r: .45, life: 62 + i % 5 * 4, dmg: u * 1.5, pierce: 4, push: .3, i }); });
+  U('shrooms', 'Mushroom Ring', 'Mushrooms burst, and new ones pop up', 11, 'a ring of giant red mushrooms', (sim, p) => { for (let i = 0; i < 4; i++) soon(sim, p, 'shrooms', 1 + i * 16, { i }); }, (sim, p, u, q) => { const k = sim.stat(p, 'area'), n = 3 + q.i; for (let i = 0; i < n; i++) { const a = i / n * TAU + q.i * 1.3, r = (2 + q.i * 1.5) * k; zone(sim, p, 'u.mine', 'shroom', { x: p.x + D.cos(a) * r, y: p.y + D.sin(a) * r, r: 2.2 * k, dmg: u * 2.7, delay: 22 + i, life: 36 + i, push: .6, i, end: 'u.spores' }); } });
+  ON['u.spores'] = (sim, z) => { zone(sim, sim.S.P[z.by], 'u.ground', 'poison', { x: z.x, y: z.y, r: z.r * .8, dmg: z.dmg * .06, every: 15, life: 75, keep: 0 }); };
+  U('allburst', 'Purple Burst', 'All poison near you bursts at once', 10, 'purple bubbles bursting with green smoke', (sim, p, u, k) => { zone(sim, p, 'u.ring', 'poison', { r: 10 * k, dmg: u * 1.2, life: 20, delay: 1, push: 0 }); soon(sim, p, 'allburst', 14, { r: 10 * k }); }, (sim, p, u, q) => { let n = 0; each(sim, p.x, p.y, q.r, e => { const f = e.fx && e.fx.poison; if (!f) return; if (n++ < 14) zone(sim, p, 'u.pop', '', { x: e.x, y: e.y, r: 1.5, dmg: 0, on: '', life: 12, keep: 0 }); hit(sim, p, e, u * 3 + f.pow * f.n * 3); }); });
+  U('queenbee', 'Queen Bee', 'The queen comes with her whole hive', 12, 'a queen bee with a crown and many small bees', (sim, p, u) => { for (let i = 0; i < 13; i++) shot(sim, p, 'u.bee', i ? '' : 'queen', { mode: 'home', h: i / 13 * TAU, turn: 7, v: i ? 9 : 7, r: i ? .5 : 1.2, size: i ? 1 : 2.4, life: 150, dmg: u * (i ? .9 : 2.6), again: 13, push: .4, i }); });
+  // ---- shade
+  U('hangknives', 'Knife Night', 'Knives hang in the air. Then they fly', 9, 'many dark knives hanging in the air', (sim, p, u) => { for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, r = 1.7 + i % 2 * .8; shot(sim, p, 'u.knife', '', { x: p.x + D.cos(a) * r, y: p.y + D.sin(a) * r, h: a, v: 0, r: .4, life: 60, dmg: 0, on: '', think: 'u.hang', pierce: 3, a: 14 + i % 13, i, pow: u }); } });
+  ON['u.hang'] = (sim, b) => { if (b.age !== b.a) return; const e = sim.nearest(b.x, b.y, 11, sim.S.B.filter(q => q.look === 'u.knife' && q.by === b.by && q.tgt).map(q => q.tgt)) || sim.nearest(b.x, b.y, 11); if (e) { b.h = D.atan2(e.y - b.y, e.x - b.x); b.tgt = e.id; } b.v = 19; b.dmg = (b.pow || unit(sim, sim.S.P[b.by]) * .75) * 2.8; b.on = 'u.touch'; b.life = 26; };
+  U('bigshadow', 'Giant Shadow', 'Your shadow grows huge and swings 3 times', 11, 'a giant shadow ninja behind a small one', (sim, p) => { for (let i = 0; i < 3; i++) soon(sim, p, 'bigshadow', 1 + i * 16, { i }); }, (sim, p, u, q) => { const k = sim.stat(p, 'area'), last = q.i === 2; zone(sim, p, 'u.slash', '', { shape: last ? 'circle' : 'cone', r: (last ? 7.2 : 6.6) * k, arc: 2.9, h: way(sim, p, 7), dmg: u * (last ? 6 : 4.4), delay: 8, life: 24, push: 2, i: q.i, follow: p.k }); });
+  U('blackhole', 'Black Hole', 'Swallows a crowd, then bursts', 13, 'a dark round hole pulling in tiny monsters', (sim, p, u, k) => { const e = spot(sim, p, 8, 4); ally(sim, p, 'u.roam', 'hole', { x: e.x, y: e.y, v: 1.1, r: 3.2 * k, dmg: u * .75, c: 4.6, life: 100, end: 'u.collapse' }); });
+  U('claws', 'Cat Rage', 'Giant claws rip across the crowd', 9, 'three huge glowing claw marks', (sim, p) => { for (let i = 0; i < 5; i++) soon(sim, p, 'claws', 1 + i * 7, { i }); }, (sim, p, u, q) => { const e = spot(sim, p, 7, 2.6), k = sim.stat(p, 'area'), h = .7 + q.i * 1.3, len = 7 * k; zone(sim, p, 'u.claw', '', { shape: 'line', x: e.x - D.cos(h) * len / 2, y: e.y - D.sin(h) * len / 2, h, len, r: 1.5 * k, dmg: u * 4.4, delay: 5, life: 20, crit: .25, push: .6, i: q.i }); });
+  U('goldpaw', 'Golden Paw', 'A golden paw waves foes in. BANG!', 13, 'a giant golden cat paw with coins', (sim, p, u, k) => { const e = spot(sim, p, 7, 4); zone(sim, p, 'u.ring', 'beckon', { x: e.x, y: e.y, r: 7.5 * k, dmg: 0, on: '', delay: 1e6, life: 44, think: 'u.beckon' }); fall(sim, p, 'gold', e.x, e.y, 3.9 * k, u * 13, 44, { crit: .4, push: 2.5, end: 'u.coins' }); });
+  ON['u.beckon'] = (sim, z) => { if (z.age % 2 === 0) pull(sim, z.x, z.y, z.r, 3); };
+  ON['u.thud'] = (sim, q) => { const p = sim.S.P[q.by]; zone(sim, p, 'g.bang', '', { ...G, r: 3.6, dmg: unit(sim, p) * 5, delay: 1, life: 17, push: 3 }); };
+  ON['u.coins'] = (sim, z) => { for (let i = 0; i < 4; i++) sim.drop('coin', z.x + D.cos(i * 1.6) * 1.4, z.y + D.sin(i * 1.6) * 1.4, 1); };
+  U('moonfall', 'Full Moon', 'The moon comes out and shines on foes', 13, 'a big full moon sending down beams of light', (sim, p) => { sim.buff(p, 'u.moon', 6, { crit: .12, critx: .2 }); zone(sim, p, 'u.moon', '', { r: 1, dmg: 0, on: '', delay: 1e6, follow: p.k, life: 180 }); for (let i = 0; i < 17; i++) soon(sim, p, 'moonfall', 6 + i * 10, { i }); }, (sim, p, u, q) => { const e = spot(sim, p, 9, 2.2), k = sim.stat(p, 'area'); fall(sim, p, 'beam', e.x, e.y, 2 * k, u * 2.6, 7, { crit: .25, push: 0, i: q.i, keep: 0 }); });
+
+  // ------------------------------------------------------------------ moving nodes: jumps, dives, landings, dodges at the last moment, trails (moves.js has the rules). Harm kind 'move'.
+  const mz = (sim, p, look, f, o) => zone(sim, p, look, f, { kind: 'gear', keep: 0, ...o }), some = (sim, x, y, r, n) => { const L = [], out = []; sim.near(x, y, r, e => { L.push(e); return L.length > 60; }); while (out.length < n && L.length) out.push(L.splice(sim.int(L.length), 1)[0]); return out; };
+  const surf = (sim, p, h, W, n, life) => { const w = h + Math.PI / 2; mz(sim, p, 'u.wall', 'wave', { shape: 'line', x: p.x - D.cos(w) * W, y: p.y - D.sin(w) * W, h: w, a: h, len: W * 2, r: 1, vx: D.cos(h) * 12, vy: D.sin(h) * 12, life, every: 6, dmg: n, on: 'tide.carry' }); };
+  const rocks = (sim, p, L, n, k) => { for (const h of L) shot(sim, p, 'u.run', 'boulder', { kind: 'gear', h, v: 11, r: k, size: k, life: 30, dmg: n, push: 2.4 }); };
+  const knives = (sim, p, n, x, y) => { for (let i = 0; i < n; i++) { const a = i / n * TAU + .3; shot(sim, p, 'u.knife', '', { kind: 'gear', x: x + D.cos(a) * 1.3, y: y + D.sin(a) * 1.3, h: a, v: 0, r: .4, life: 60, dmg: 0, on: '', think: 'u.hang', pierce: 2, a: 10 + i * 2, i }); } };
+  const scratch = (sim, p, n, len) => { for (const d of [-1, 1]) { const h = p.h + d * .75; mz(sim, p, 'u.claw', '', { shape: 'line', x: p.x - D.cos(h) * len / 2, y: p.y - D.sin(h) * len / 2, h, len, r: 1.1, dmg: n, delay: d > 0 ? 4 : 1, life: d > 0 ? 17 : 14, crit: .25, push: .6, i: d > 0 ? 1 : 0 }); } };
+  const petals = (sim, p, n, dmg) => { for (let i = 0; i < n; i++) shot(sim, p, 'u.petal', '', { kind: 'gear', mode: 'home', h: sim.rand() * TAU, turn: 5, v: 11, r: .45, life: 34, dmg, pierce: 1, push: .3, i }); };
+  // Steps that are about where you walk and what bursts out of you. All by themselves: every so many ticks, or as you walk.
+  const auto = (key, n, go) => ({ hooks: { tick(sim, p) { if (!p.down && STY.every(p, key, n)) go(sim, p, unit(sim, p)); } } }), walks = (key, n, go) => ({ hooks: { tick(sim, p) { if (p.mv && !p.down && STY.every(p, key, n)) go(sim, p, unit(sim, p)); } } });
+  const MOVE = {
+    mTrail: ['Bright Trail', 'You leave a trail that hurts foes', 'a running ninja leaving a glowing trail', walks('trailT', 14, (sim, p, u) => mz(sim, p, 'u.trail', '', { shape: 'line', h: p.h + Math.PI, len: 1.8, r: .95, every: 9, life: 60, dmg: u * 1.1, push: 0 }))],
+    mReady: ['All at Once', 'Now and then all your weapons fire', 'an arrow flying just past the nose of a ninja', auto('readyT', 105, (sim, p) => { for (const w of p.weapons) w.cd = 0; })],
+    mStill: ['Time Stops', 'Foes near you freeze, again and again', 'a pocket watch with a crack of light', auto('stopT', 165, (sim, p) => { sim.near(p.x, p.y, 6, e => { sim.stun(e, 1.4); }); mz(sim, p, 'u.ring', '', { r: 6, dmg: 0, on: '', life: 16 }); })],
+    mSoft: ['Round Shield', 'A small shield, again and again', 'a ninja landing on a round shield', auto('softT', 90, (sim, p) => sim.guard(p, p.max * .08, p.max * .3))],
+    mRings: ['Big Rings', 'Wide rings burst out from under you', 'two feet landing with wide rings round them', auto('ringsT', 62, (sim, p, u) => mz(sim, p, 'u.ring', '', { r: 4.2 * area(sim, p), dmg: u * 3.6, life: 18, push: 2 }))],
+    // one for each ninja
+    mvFire: ['Hot Shoes', 'The ground burns where you walk', 'a burning footprint', walks('fireT', 20, (sim, p, u) => mz(sim, p, 'u.ground', 'fire', { r: 1.7, dmg: u * .85, every: 12, life: 66 }))],
+    mvKeg: ['Lost Kegs', 'You leave a keg behind. BOOM!', 'a powder keg with a burning fuse under a jumping ninja', auto('kegT', 48, (sim, p, u) => mz(sim, p, 'u.mine', 'keg', { r: 3, dmg: u * 6.5, delay: 22, life: 37, push: 1.8, i: 0 }))],
+    mvWave: ['Wave Rider', 'Waves roll away from you', 'a ninja standing on a small wave', auto('surfT', 52, (sim, p, u) => surf(sim, p, way(sim, p), 3, u * 1.8, 22))],
+    mvHeal: ['Happy Splash', 'A splash heals you both a little', 'a big water splash with a small heart in it', auto('healT', 90, (sim, p, u) => { mz(sim, p, 'u.fall', 'crash', { r: 3, dmg: u * 6, delay: 1, life: 24, push: 1.5 }); for (const q of mates(sim)) sim.heal(q, 1.5 + q.max * .008); })],
+    mvSpark: ['Live Wire', 'Lightning jumps out of your shoes', 'a shoe with a lightning bolt jumping off it', auto('sparkT', 40, (sim, p, u) => chain(sim, p, sim.nearest(p.x, p.y, 7), u * 4.4, 5, p.x, p.y))],
+    mvBolts: ['Sky Is Falling', 'Six bolts strike all around you', 'four lightning bolts round a landing ninja', auto('skyT', 80, (sim, p, u) => { for (const e of some(sim, p.x, p.y, 8, 6)) flash(sim, p, e.x, e.y, u * 7); })],
+    mvRocks: ['Rolling Start', 'Two rocks roll away from you', 'two round rocks rolling away from two feet', auto('rockT', 50, (sim, p, u) => { const h = way(sim, p); rocks(sim, p, [h - .3, h + .3], u * 4, .85); })],
+    mvBear: ['Bear Mood', 'Get hit: you are strong as a bear', 'a bear head with crossed arms', { hooks: { hurt(sim, p) { sim.buff(p, 'mv.bear', 4, { dmg: .25, armor: 3, area: .15 }); } } }],
+    mvPetals: ['Petal Party', 'Eight petals fly at your foes', 'petals flying out from under two feet', auto('petT', 48, (sim, p, u) => petals(sim, p, 8, u * 1.9))],
+    mvSpores: ['Spore Puff', 'Poison spores stay where you walk', 'a green puff of spores round two feet', walks('sporeT', 24, (sim, p, u) => mz(sim, p, 'u.ground', 'poison', { r: 2.1, dmg: u * .6, every: 14, life: 84 }))],
+    mvKnives: ['Left Behind', 'Knives wait behind you, then fly', 'four dark knives hanging round an empty spot', auto('knifeT', 66, (sim, p) => knives(sim, p, 4, p.x, p.y))],
+    mvClaws: ['Cat Paws', 'You scratch left and right', 'a cat landing with claw marks on both sides', auto('clawT', 40, (sim, p, u) => scratch(sim, p, u * 3, 5))],
+  };
+
+  // ------------------------------------------------------------------ forms: for some seconds after an ultimate the ninja is changed. more: said on the page under the ultimate's own words. Your next ART in that time brings the whole ultimate back.
+  //   FORM[key] = [seconds, words, bonus, hooks]
+  const near2 = (sim, p, r, every, f) => { if (sim.S.tick % every === 0) each(sim, p.x, p.y, r, f); }, own = o => o && (o.kind === 'ult' || o.kind === 'move' || o.kind === 'gear'), up = { jumps: 1, jumpcd: 1 };
+  const FORM = {
+    firestorm: [7, 'Fire whirls spin out of you', { move: .15 }, { tick(sim, p) { if (sim.S.tick % 34 === 0 && sim.S.A.filter(a => a.by === p.k && a.look === 'u.roam').length < 5) ally(sim, p, 'u.roam', 'fire', { v: 5, r: 1.5, dmg: unit(sim, p) * .6, c: 1, life: 66 }); } }],
+    phoenix: [6, 'You burn everyone near you', { move: .2 }, { tick(sim, p) { const u = unit(sim, p); near2(sim, p, 2.7, 8, e => hit(sim, p, e, u * .8)); } }],
+    sundrop: [8, 'Small suns keep falling', { dmg: .15 }, { tick(sim, p) { if (sim.S.tick % 34) return; const e = spot(sim, p, 7, 2); fall(sim, p, 'sun', e.x, e.y, 2.2, unit(sim, p) * 3.6, 13, { push: 1 }); } }],
+    finale: [7, 'Little rockets keep falling', {}, { tick(sim, p) { if (sim.S.tick % 13) return; const e = spot(sim, p, 7, 2); fall(sim, p, 'rocket', e.x, e.y, 1.8, unit(sim, p) * 2.2, 10, { i: sim.S.tick, push: 1 }); } }],
+    kegs: [6, 'Every third foe you beat goes BOOM', {}, { kill(sim, p, e, o) { if (own(o)) return; const m = p.mem.ult; if ((m.boom = (m.boom | 0) + 1) % 3 === 0) zone(sim, p, 'u.ring', 'fire', { x: e.x, y: e.y, r: 2.3, dmg: unit(sim, p) * 2, push: 1.4 }); } }],
+    lanterns: [8, 'Beaten foes turn into flying lanterns', {}, { kill(sim, p, e, o) { if (own(o) || sim.rand() > .22) return; shot(sim, p, 'u.orb', 'lantern', { x: e.x, y: e.y, h: sim.rand() * TAU, mode: 'home', turn: 8, v: 9, r: .5, life: 40, dmg: 1, pierce: 0, end: 'u.bang', a: unit(sim, p) * .4 }); } }],
+    seawall: [9, 'Waves roll out of you', { move: .2 }, { tick(sim, p) { if (sim.S.tick % 30 === 0) surf(sim, p, way(sim, p), 3.4, unit(sim, p) * 1.9, 26); } }],
+    blizzard: [6, 'Foes next to you freeze', { armor: 2 }, { tick(sim, p) { near2(sim, p, 3, 12, e => { if (!e.dead && !(e.fx && e.fx.frost) && sim.rand() < .5) freeze(sim, p, e, 1.4); }); } }],
+    raindance: [8, 'The rain keeps healing you', { regen: 3, dmg: .2 }],
+    anchor: [6, 'Heavy blows shake the ground around you', { armor: 4, push: .8 }, { tick(sim, p) { if (sim.S.tick % 26 === 0) later(sim, 1, 'u.thud', { by: p.k }); } }],
+    net: [6, 'Foes are pulled towards you', { area: .25 }, { tick(sim, p) { if (sim.S.tick % 3 === 0) pull(sim, p.x, p.y, 6.5, 1.5); } }],
+    bigkoi: [7, 'Koi keep leaping out of the ground', {}, { tick(sim, p) { if (sim.S.tick % 30) return; const e = spot(sim, p, 6, 2); zone(sim, p, 'u.leap', 'koi', { x: e.x, y: e.y, r: 2.6, dmg: unit(sim, p) * 2, delay: 5, life: 31, push: 2, h: p.h }); } }],
+    zigzag: [7, 'You are fast, and lightning cuts fly', { move: .3, haste: .15 }, { tick(sim, p) { if (sim.S.tick % 11 === 0) zone(sim, p, 'u.zig', '', { shape: 'line', h: way(sim, p, 5) + sim.range(-.7, .7), len: 4.8, r: .95, dmg: unit(sim, p) * 2.4, delay: 1, life: 14, push: 1, i: 1 }); } }],
+    web: [8, 'Your hits jump to another foe', { haste: .15 }, { hit(sim, p, e, o) { if (o.proc > 0 && sim.rand() < .25) chain(sim, p, e, unit(sim, p) * .9, 1, e.x, e.y); } }],
+    thunderbird: [9, 'Lightning strikes where you run', { move: .25 }, { tick(sim, p) { if (p.mv && sim.S.tick % 9 === 0) flash(sim, p, p.x - D.cos(p.h) * .8, p.y - D.sin(p.h) * .8, unit(sim, p) * 1.8, 1.9); } }],
+    onecut: [6, 'Beaten foes send the cut on', { crit: .2 }, { kill(sim, p, e, o) { if (own(o)) return; const q = sim.nearest(e.x, e.y, 8); if (q) shot(sim, p, 'g.edge', '', { ...G, x: e.x, y: e.y, h: D.atan2(q.y - e.y, q.x - e.x), v: 16, r: 1, life: 14, dmg: unit(sim, p) * 3 }); } }],
+    concert: [10, 'The beat goes on around you', {}, { tick(sim, p) { if (sim.S.tick % 20 === 0) zone(sim, p, 'u.ring', 'beat', { r: 3.6, dmg: unit(sim, p) * 1.8, push: .5, life: 15, i: 1 }); } }],
+    skyspear: [7, 'Spears keep falling on the strongest foe', {}, { tick(sim, p) { if (sim.S.tick % 24) return; const e = strongest(sim, p, 8); if (e) fall(sim, p, 'spear', e.x, e.y, 2.1, unit(sim, p) * 5, 9, { ride: e.id }); } }],
+    castle: [8, 'Your shield keeps growing back', { armor: 1 }, { tick(sim, p) { if (sim.S.tick % 20 === 0) sim.guard(p, p.max * .05, p.max * .5); } }],
+    bigone: [6, 'Each of your steps shakes the ground', { area: .2 }, { tick(sim, p) { if (p.mv && p.air <= 0 && sim.S.tick % 15 === 0) zone(sim, p, 'u.ring', '', { r: 3.1, dmg: unit(sim, p) * 1.2, push: 1 }); } }],
+    avalanche: [7, 'Rocks roll out on all sides', { armor: 2 }, { tick(sim, p) { if (sim.S.tick % 34 === 0) rocks(sim, p, [0, 1, 2, 3, 4].map(i => p.h + i / 5 * TAU), unit(sim, p) * 2.6, .85); } }],
+    bearpaws: [8, 'Giant paws stomp all around you', { armor: 3 }, { tick(sim, p) { if (sim.S.tick % 22) return; const e = spot(sim, p, 5, 2); fall(sim, p, 'bear', e.x, e.y, 2.6, unit(sim, p) * 3.2, 4, { st: 'daze', secs: .6, h: p.h, i: 0 }); } }],
+    crystals: [6, 'Beaten foes turn into crystals', { dmg: .15 }, { kill(sim, p, e, o) { if (!own(o) && sim.rand() < .4) zone(sim, p, 'u.mine', 'crystal', { x: e.x, y: e.y, r: 1.8, dmg: unit(sim, p) * 1.6, delay: 3, life: 34, push: 1, i: e.id % 9 }); } }],
+    buddy: [10, 'Next to it you are strong', { dmg: .25, armor: 3 }],
+    sungarden: [8, 'Its light heals you', { regen: 2, haste: .25 }],
+    vines: [6, 'Thorns grow all over you', { armor: 3 }, { tick(sim, p) { const u = unit(sim, p); near2(sim, p, 2.4, 10, e => { hit(sim, p, e, u * .9); hold(sim, p, e, .6); }); } }],
+    petals: [7, 'Petals rain on your foes', { move: .1 }, { tick(sim, p) { if (sim.S.tick % 7 === 0) petals(sim, p, 2, unit(sim, p) * 1.2); } }],
+    shrooms: [9, 'Mushrooms pop up where you walk', {}, { tick(sim, p) { if (sim.S.tick % 26 === 0) mz(sim, p, 'u.mine', 'shroom', { r: 2.1, dmg: unit(sim, p) * 1.3, delay: 14, life: 28, push: 1, i: 0 }); } }],
+    allburst: [5, 'Beaten foes burst and poison others', {}, { kill(sim, p, e, o) { if (!own(o) && sim.rand() < .5) zone(sim, p, 'u.ring', 'poison', { x: e.x, y: e.y, r: 2.4, dmg: unit(sim, p) * .85 }); } }],
+    queenbee: [8, 'Beaten foes turn into bees', {}, { kill(sim, p, e, o) { if (own(o) || sim.rand() > .35) return; shot(sim, p, 'u.bee', '', { x: e.x, y: e.y, mode: 'home', h: sim.rand() * TAU, turn: 7, v: 9, r: .5, size: 1, life: 80, dmg: unit(sim, p) * .4, again: 13, push: .4, i: 1 }); } }],
+    hangknives: [7, 'Knives keep hanging in the air', {}, { tick(sim, p) { if (sim.S.tick % 40 === 0) knives(sim, p, 6, p.x, p.y); } }],
+    bigshadow: [8, 'Your shadow keeps swinging', { area: .15 }, { tick(sim, p) { if (sim.S.tick % 26 === 0) zone(sim, p, 'g.sweep', '', { kind: 'gear', r: 4.2, h: way(sim, p, 6), dmg: unit(sim, p) * 3, delay: 1, life: 14, push: 1 }); } }],
+    blackhole: [6, 'Beaten foes heal you', { crit: .15 }, { kill(sim, p) { sim.heal(p, .3 + p.max * .003, true); } }],
+    claws: [9, 'Foes miss you. You scratch wildly', { dodge: .35 }, { tick(sim, p) { if (sim.S.tick % 20 === 0) scratch(sim, p, unit(sim, p) * 2.2, 5.5); } }],
+    goldpaw: [6, 'Beaten foes drop coins', { crit: .25 }, { kill(sim, p, e) { if (sim.rand() < .12) sim.drop('coin', e.x, e.y, 1); } }],
+    moonfall: [8, 'Lucky hits call down moonlight', { crit: .08 }, { hit(sim, p, e, h) { if (h.crit && h.proc > 0 && sim.S.time >= (p.mem.ult.beam || 0)) { p.mem.ult.beam = sim.S.time + 8; fall(sim, p, 'beam', e.x, e.y, 1.9, unit(sim, p) * 2.1, 5, { push: 0, keep: 0 }); } } }],
+  };
+
+  // What starts an ultimate. HOW[key] = [words, hook]. Deeds fill it (kill, crit, gems, hurt, run). The others fill by themselves, then wait for their moment (WAITS seconds at most) and are half as strong again if it comes.
+  const WAITS = 11, HOW = { kill: ['Beat # foes', 'kill'], crit: ['# lucky hits', 'hit'], gems: ['Pick up # gems', 'take'], hurt: ['Each hit you take charges it', 'hurt'], run: ['Keep on walking: it charges', ''], still: ['Stand still: it charges', ''], near: ['Many foes close by: it charges', ''], friend: ['Stand next to your friend', ''], full: ['Stay healthy: it charges', ''], low: ['The more you are hurt, the stronger', ''], art: ['Use your ART', 'tech'], time: ['Comes by itself', ''], spot: ['Step on the bright spot', ''] };
+  const nearN = (sim, p, r, most) => { let n = 0; sim.near(p.x, p.y, r, () => ++n >= most); return n; }, pal = (sim, p, r) => { const q = mates(sim).find(q => q !== p); return !q || (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) < r * r; };
+  // Is it the ultimate's own moment?
+  const MOMENT = { low: (sim, p) => p.hp < p.max * .6, full: (sim, p) => p.hp > p.max * .85, friend: (sim, p) => pal(sim, p, 5), near: (sim, p) => nearN(sim, p, 6, 6) >= 6, still: (sim, p, m) => m.st >= 12, art: (sim, p, m, id) => !!m[id + '?'] };
+  // The way of playing: the first step of a path charges a ring round the ninja (0..1, z.a of the zone 'u.charge') while you play its way. Four levels, each makes you stronger. WAY[kind] = [the new charge, bonus of one level]
+  const WAY = {
+    still: [(sim, p, c) => c + (p.mv ? -.012 : .03), { dmg: .06, area: .03 }], run: [(sim, p, c) => c + (p.mv ? .018 : -.03), { dmg: .06, move: .02 }], hurt: [(sim, p, c) => c - .0028, { dmg: .08, armor: .5 }],
+    near: [(sim, p, c) => c + max(-.04, min(.04, nearN(sim, p, 5, 9) / 9 - c)), { dmg: .06, armor: .5 }], low: [(sim, p, c) => c + max(-.04, min(.04, (.95 - p.hp / p.max) / .5 - c)), { dmg: .07, haste: .03 }],
+    full: [(sim, p, c) => c + (p.hp > p.max * .85 ? .02 : -.04), { dmg: .05, crit: .02 }], friend: [(sim, p, c) => c + (pal(sim, p, 5) ? .02 : -.02), { dmg: .05, regen: .3 }],
+  };
+  const wayHooks = (root, kind, color, i) => {
+    const [grow, one] = WAY[kind], mem = p => p.mem.ult || (p.mem.ult = {}), H = {
+      tick(sim, p) {
+        const m = mem(p), k = root + 'c'; if (p.down || m[root + '@'] === sim.S.tick) return; m[root + '@'] = sim.S.tick; const c = m[k] = max(0, min(1, grow(sim, p, m[k] || 0))), l = Math.floor(c * 4 + .001);
+        if (l !== (m[root + 'l'] || 0)) { m[root + 'l'] = l; p.buffs = p.buffs.filter(b => b.id !== 'w.' + root); if (l) { const bonus = {}; for (const n in one) bonus[n] = one[n] * l; p.buffs.push({ id: 'w.' + root, till: 1e9, bonus }); } sim.restat(p); }
+        let z = sim.S.Z.find(z => z.look === 'u.charge' && z.by === p.k && z.pid === root); if (!z && c > .1) z = zone(sim, p, 'u.charge', kind, { r: 1.15 + i * .22, dmg: 0, on: '', delay: 1e6, follow: p.k, life: 20, tint: color, pid: root }); if (z) { z.a = c; if (c > .04) z.life = 20; }
+        if (kind === 'still' && c >= 1 && !p.mv) { m[root + 'q'] = (m[root + 'q'] || 0) + 1; if (m[root + 'q'] % 40 === 1) zone(sim, p, 'u.ring', '', { r: 3.6, dmg: unit(sim, p) * 2, push: 1.6 }); }
+      } };
+    if (kind === 'hurt') H.hurt = (sim, p) => { const m = mem(p); if (m[root + 'h'] === sim.S.tick) return; m[root + 'h'] = sim.S.tick; m[root + 'c'] = min(1, (m[root + 'c'] || 0) + .34); }; return H;
+  };
+  // Steps behind an ultimate that change it (+long and so on): [name, words, whose picture]
+  const MOD = { long: ['Longer!', 'Your ultimate lasts twice as long', 'ember2.b2'], soon: ['Hurry!', 'Your ultimate comes twice as often', 'ember1.a2'], two: ['For Two', 'Your friend changes too. Alone, you get stronger', 'volt.wire'], encore: ['Once More!', 'Use your ART: the ultimate comes back', 'tide.echo'], big: ['Colossal', 'Your ultimate is much bigger and stronger', 'stone.giant'] };
+  const LOUD = {blackhole: 3.6, bearpaws: 4, concert: 2.5, hangknives: .75, queenbee: .5, bigshadow: 5, zigzag: 7, onecut: 2.5, phoenix: 4.6, moonfall: 0.15, castle: 12, seawall: 2, web: 9, vines: 7, goldpaw: 11, thunderbird: 4, firestorm: 1.4, lanterns: 2.5, buddy: 3, claws: 2.5, petals: 1.4, allburst: 0.7, sungarden: 1.4, skyspear: 3.4, net: 2.4, anchor: 2.6, bigone: 1.6, crystals: 2.2, shrooms: 3, bigkoi: 3.3, finale: 1.8, blizzard: 1.8};
+  // p.mem.ult = { 'ember1.p5': how full (ticks, full at need), 'ember1.p5+': the form's last tick, 'ember1.p5!': 1 while the ART can still bring it back }. mods: { long: id ... } of the steps behind it.
+  const ultHooks = (id, key, tags, color, code, mods) => {
+    const kind = code.replace(/\d+$/, ''), num = +(code.match(/\d+$/) || [0])[0], need = (kind === 'time' && num ? num : ULTS[key].need) * TICKS, right = {}, [secs, , bonus, more = {}] = FORM[key], mem = p => p.mem.ult || (p.mem.ult = {}), has = (p, m) => !!mods[m] && p.perks.includes(mods[m]), on = (sim, p) => (mem(p)[id + '+'] || 0) > sim.S.tick, u = (sim, p) => unit(sim, p) * (LOUD[key] || 1) * (has(p, 'big') ? 1.5 : 1);
+    const go = (sim, p, again) => { const x = mem(p)['x' + key] || 1; sim.tell('ult', { p: p.k, id, key, x: p.x, y: p.y, again, own: x > 1 ? 1 : 0 }); ULTS[key].go(sim, p, u(sim, p) * x, min(1.9, sim.stat(p, 'area') * (has(p, 'big') ? 1.4 : 1) * (x > 1 ? 1.12 : 1))); };
+    const form = (sim, p, by) => { const t = secs * (has(by, 'long') ? 2 : 1); mem(p)[id + '+'] = sim.S.tick + sim.secs(t); mem(p)[id + '='] = sim.S.tick; sim.buff(p, 'f.' + key, t, bonus); zone(sim, p, 'u.form', key, { r: 1, dmg: 0, on: '', delay: 1e6, follow: p.k, life: sim.secs(t), tint: color, pid: id }); };
+    const fire = (sim, p, own) => { const m = mem(p); m['x' + key] = own ? 1.5 : 1; m[id + 'w'] = 0; m[id + 'd'] = 0; m[id] = 0; m[id + '!'] = has(p, 'encore') ? 1 : 0; form(sim, p, p); if (has(p, 'two') && !mates(sim).some(q => q !== p)) { const b = Object.keys(bonus).length ? bonus : { dmg: .25, haste: .2 }, k = sim.S.A.some(a => a.by === p.k && a.life > 0) ? 1 : .5, own = {}; for (const n in b) own[n] = b[n] * k; sim.buff(p, 'f2.' + key, secs, own); } /* alone: a copy or helper counts as the friend, without one it is half */ if (has(p, 'two')) for (const q of mates(sim)) if (q !== p) { sim.buff(q, 'f2.' + key, secs, Object.keys(bonus).length ? bonus : { dmg: .25, haste: .2 }); zone(sim, q, 'u.form', key, { r: 1, dmg: 0, on: '', delay: 1e6, follow: q.k, life: sim.secs(secs), tint: color, pid: id }); } go(sim, p, 0); };
+    // Deeds fill it; what waits for a moment (low, still, art) fills by itself up to the brim and then waits for that moment.
+    const wait = !!MOMENT[kind] || kind === 'spot', slow = wait || kind === 'time' ? 1 : kind === 'hurt' ? .6 : .3, add = (sim, p, n) => { if (!on(sim, p)) mem(p)[id] = min(need, (mem(p)[id] || 0) + n); }, deed = need / max(1, num), H = {
+      hit(sim, p, e, h) {
+        if (on(sim, p)) { if (more.hit) more.hit(sim, p, e, h); return; } if (kind === 'crit' && h.crit) add(sim, p, deed); if (!wait && kind !== 'time' || !h.w || h.proc <= 0) return; if (right[h.w] === undefined) right[h.w] = tagsOf(h.w).some(t => tags.includes(t)); if (right[h.w]) { const m = mem(p); if (m.at !== sim.S.tick) { m.at = sim.S.tick; m.n = 0; } if (m.n++ < 3) add(sim, p, 3 * h.proc); }
+      },
+      tick(sim, p) {
+        if (p.down) return; const m = mem(p); if (on(sim, p)) { if (more.tick) more.tick(sim, p); if (sim.S.tick - (m[id + '='] || 0) > 8 * TICKS) m[id] = min(need, (m[id] || 0) + slow); return; } add(sim, p, slow * (has(p, 'soon') ? 2 : 1)); if (kind === 'run') { const l = D.len(p.x - p.ox, p.y - p.oy); if (l < 1) add(sim, p, l * TICKS * .16); }
+        if (kind === 'still') m.st = p.mv ? 0 : m.stT === sim.S.tick ? m.st : (m.st || 0) + 1, m.stT = sim.S.tick; if (m[id] < need || !sim.nearest(p.x, p.y, 10)) return;
+        if (!wait) { fire(sim, p, kind === 'hurt' && (m[id + 'd'] || 0) * deed >= need * .5); return; } m[id + 'w'] = (m[id + 'w'] || 0) + 1; const late = m[id + 'w'] >= WAITS * TICKS;
+        if (kind === 'spot') { // a bright spot on the ground, some steps away
+          let q = m[id + 's']; if (!q) { for (let i = 0; i < 8 && !q; i++) { const h = sim.rand() * TAU, d = 4 + sim.rand() * 2, x = p.x + D.cos(h) * d, y = p.y + D.sin(h) * d; if (sim.map.walkable(x, y)) q = [x, y]; } if (!q) q = [p.x, p.y]; m[id + 's'] = q; zone(sim, p, 'u.place', key, { x: q[0], y: q[1], r: 1.7, dmg: 0, on: '', delay: 1e6, life: sim.secs(WAITS), tint: color, pid: id }); }
+          const there = (q[0] - p.x) * (q[0] - p.x) + (q[1] - p.y) * (q[1] - p.y) < 3.2; if (!there && !late) return; m[id + 's'] = 0; for (const z of sim.S.Z) if (z.look === 'u.place' && z.pid === id && z.by === p.k) z.life = min(z.life, 4); fire(sim, p, there); return;
+        }
+        const own = MOMENT[kind](sim, p, m, id); if (!own && !late) return; m[id + '?'] = 0; m.st = 0; fire(sim, p, own);
+      },
+      tech(sim, p) { const m = mem(p); if (on(sim, p) && m[id + '!']) { m[id + '!'] = 0; go(sim, p, 1); } else if (kind === 'art') m[id + '?'] = 1; },
+    };
+    const count = { kill: (sim, p, e, o) => !own(o), gems: (sim, p, k) => k === 'xp' }, how = HOW[kind], twice = p => (has(p, 'soon') ? 2 : 1);
+    if (how[1] && kind !== 'crit' && kind !== 'art') H[how[1]] = (sim, p, a, b) => { if (on(sim, p)) { if (more[how[1]]) more[how[1]](sim, p, a, b); return; } if (!count[kind] || count[kind](sim, p, a, b)) { if (kind === 'hurt') { const m = mem(p); m[id + 'd'] = (m[id + 'd'] || 0) + 1; } add(sim, p, deed * twice(p)); } };
+    for (const n in more) if (!H[n]) H[n] = (sim, p, a, b) => { if (on(sim, p)) more[n](sim, p, a, b); }; return H;
+  };
+
+  // ------------------------------------------------------------------ the paths: every ninja's tree has a shape of its own (2, 3 or 4 paths, 3 to 9 steps, side branches).
+  // Its build: three weapons (the first to start with; two of them merge) | the merge | charms (they wake those weapons) | relic | scroll. The list: docs/builds.md.
+  // A step: key*points@column row. ^n: grows out of step n of its path (else out of the one before). !key@..:how an ultimate and what starts it (HOW). +x a step that changes that ultimate (MOD). PIC: whose picture a step borrows.
+  const PIC = {"mAir":"ember1.a1","quickF":"ember1.a2","mTwice":"ember1.a3","quickC":"ember1.a4","mvFire":"ember1.a5","!firestorm":"ember1.a6","closeS":"ember1.b2","closeD":"ember1.b4","!phoenix":"ember1.b6","bigD":"ember1.c2","bigS":"ember1.c4","!sundrop":"ember1.c6","mRings":"ember2.a1","throwN":"ember2.a2","throwP":"ember2.a4","mvKeg":"ember2.a5","!finale":"ember2.a6","groundL":"ember2.b2","groundD":"ember2.b4","!kegs":"ember2.b6","spiritF":"ember2.c2","spiritD":"ember2.c4","!lanterns":"ember2.c6","mAgain":"tide1.a1","mTrail":"tide1.a3","mvWave":"tide1.a5","!seawall":"tide1.a6","!blizzard":"tide1.b6","!raindance":"tide1.c6","bladeC":"tide2.a4","!anchor":"tide2.a6","!net":"tide2.b6","mSpring":"tide2.c3","mvHeal":"tide2.c5","!bigkoi":"tide2.c6","mReady":"volt1.a3","mvSpark":"volt1.a5","!zigzag":"volt1.a6","!web":"volt1.b6","!thunderbird":"volt1.c6","bladeS":"volt2.a4","!onecut":"volt2.a6","!concert":"volt2.b6","mvBolts":"volt2.c5","!skyspear":"volt2.c6","!castle":"stone1.a6","!bigone":"stone1.b6","mSoft":"stone1.c3","mvRocks":"stone1.c5","!avalanche":"stone1.c6","mHeads":"stone2.a1","mvBear":"stone2.a5","!bearpaws":"stone2.a6","!crystals":"stone2.b6","!buddy":"stone2.c6","!sungarden":"bloom1.a6","!vines":"bloom1.b6","mvPetals":"bloom1.c5","!petals":"bloom1.c6","mvSpores":"bloom2.a5","!shrooms":"bloom2.a6","!allburst":"bloom2.b6","!queenbee":"bloom2.c6","mStill":"shade1.a1","mvKnives":"shade1.a5","!hangknives":"shade1.a6","!bigshadow":"shade1.b6","!blackhole":"shade1.c6","mvClaws":"shade2.a5","!claws":"shade2.a6","!goldpaw":"shade2.b6","!moonfall":"shade2.c6","tap":"shade2.b6"};
+  const EXTRA = {
+    'tide1.q4': ['Frozen foes break: hit them, ice flies', { hit(sim, p, e, h) { if (h.w && h.proc > 0 && !e.dead && (e.stunT > 0 || e.fx && e.fx.frost)) sim.hurt(e, h.n * .8, { by: p.k, x: p.x, y: p.y, proc: 0, kind: 'wave' }); } }],
+  };
+  const PATHS = (hero, list) => {
+    const style = hero.slice(0, -1), taken = {}; HEROES[hero].paths = list.map(([name, say, pic, color, tags, art, build, tree], i) => {
+      const letter = 'pqrs'[i], nodes = []; let ult = null, mods = null; tree.split(' ').forEach((s, j) => {
+        const [, from, sort, key, most, c, r, how] = s.match(/^(?:\^(\d+):)?([!+]?)(\w+?)(?:\*(\d))?@(\d)(\d)(?::(\w+))?$/), id = `${hero}.${letter}${j}`, needs = j ? nodes[from === undefined ? j - 1 : +from] : null, base = { id, hero, style, tree: true, path: i, row: j, at: [+c, +r], max: +(most || 1), ...(needs ? { needs } : {}) };
+        if (taken[c + r]) throw Error(`${id} and ${taken[c + r]} in one place`); taken[c + r] = id; const old = !sort && PERKS[style + '.' + key], g = !sort && GEAR[key], v = !sort && MOVE[key], like = PIC[sort + key] ? { like: PIC[sort + key] } : {};
+        if (sort === '!') { const q = ULTS[key], [words] = HOW[how.replace(/\d+$/, '')]; ult = id; mods = {}; PERKS[id] = { ...base, ult: true, kind: how.replace(/\d+$/, ''), key, name: q.name, say: q.say, how: words.replace('#', (how.match(/\d+$/) || [''])[0]), more: FORM[key][1], pic: q.pic, ...like, hooks: ultHooks(id, key, tags, color, how, mods) }; }
+        else if (sort === '+') { const m = MOD[key]; if (!ult) throw Error('no ultimate before ' + id); mods[key] = id; PERKS[id] = { ...base, mod: key, of: ult, name: m[0], say: m[1], like: m[2] }; }
+        else if (g) PERKS[id] = { ...base, name: g[0], say: g[1], pic: g[2], ...(g[3] ? { gear: g[3] } : {}), ...(g[4] ? { hooks: g[4] } : {}), ...like };
+        else if (v) PERKS[id] = { ...base, name: v[0], say: v[1], pic: v[2], auto: true, ...v[3], ...like };
+        else if (old) PERKS[id] = { ...base, name: old.name, say: old.say, pic: old.pic, like: old.id, ...(old.fx ? { fx: old.fx } : {}), ...(old.bonus ? { bonus: old.bonus } : {}) };
+        else throw Error('no step ' + style + '.' + key); if (EXTRA[id]) { PERKS[id].say = EXTRA[id][0]; PERKS[id].hooks = { ...PERKS[id].hooks, ...EXTRA[id][1] }; if (EXTRA[id][2]) PERKS[id].gear = EXTRA[id][2]; } nodes.push(id);
+      }); { const k = PERKS[ult].kind, r = PERKS[nodes[0]]; if (WAY[k]) { const W = wayHooks(nodes[0], k, color, i), O = r.hooks || {}; r.hooks = { ...O }; for (const n in W) r.hooks[n] = O[n] ? (sim, p, a, b) => { O[n](sim, p, a, b); W[n](sim, p, a, b); } : W[n]; r.way = k; } }
+      const [weapons, merges, charms, [relic, alone = relic], [scroll]] = build.split(' | ').map(q => q.split(' ')); return { id: letter, name, say, pic, art, color, tags, weapons, merges, charms, relic, alone, scroll, nodes };
+    });
+  };
+  PATHS('ember1', [
+    ['Wildfire', 'Fire is wherever you were', 'a field of small flames', '#ff7a2a', ['quick'], 'q-ember1-1', 'caltrops lantern nunchaku | lotus | time luck swift sandal | boots | fire',
+      'coal*3@16 mvFire@15 quickF@14 rocket@04 ^2:quickC@24 !firestorm@23:kill70 +long@12 ^5:+big@32'],
+    ['Hot Fists', 'Hit up close, get hot, hit harder', 'a burning fist', '#ff3a2a', ['close'], 'q-ember1-2', 'katana nunchaku fan | dragon | power swift belt | fan | titan',
+      'breath*4@56 ^0:touch@66 closeS@45 ^0:closeD@55 ^3:fever@54 rage@64 ^4:!phoenix@43:low +encore@42 +two@41']]);
+  PATHS('ember2', [
+    ['Rocket Works', 'Rockets, stars and one loud bang after another', 'a red paper rocket', '#ff4a5a', ['throw'], 'q-ember2-1', 'bombs staff kunai | rocket | guard powder echo | keg | stars',
+      'shower*2@06 mRings@05 throwN@04 !finale@03:gems22 rocket@02 throwP@01 +two@11'],
+    ['Powder Keg', 'Traps and bombs blow up in a row', 'a powder keg with a fuse', '#ff9a2a', ['ground'], 'q-ember2-2', 'caltrops sickle bombs | meteor | magnet time powder | glass | earth',
+      'powder@26 groundL@25 boom@35 ^1:mvKeg@24 !kegs@23:spot groundD@22'],
+    ['Night Lights', 'Spirits, warm light and lanterns', 'a glowing paper lantern', '#ffd45e', ['spirit'], 'q-ember2-3', 'lantern scroll talisman | parade | luck heart eye | stone | art',
+      'wisps*4@46 spiritF@45 !lanterns@44:art'],
+    ['Falling Sun', 'Heavy weapons and one very big bang', 'a small angry sun', '#ffb52e', ['big'], 'q-ember1-3', 'bombs staff bow | rocket | guard powder feather | pot | heavy',
+      'comet*3@66 bigD@65 ^0:again@55 ^1:!sundrop@64:time11 bigS@63 +soon@62 +big@61']]);
+  PATHS('tide1', [
+    ['Big Waves', 'Waves roll out and wash them all away', 'a curling blue wave', '#2f8fe0', ['close'], 'q-tide1-1', 'fan drum staff | typhoon | belt spirit guard | turtle | wind',
+      'whip*2@06 mvWave@05 closeS@14 back@13 !seawall@22:near +two@32 ^2:mTrail@24 closeD@34'],
+    ['White Winter', 'Throw, freeze, and let the ice burst', 'a big snowflake', '#a8ecff', ['throw'], 'q-tide1-2', 'shuriken kunai wheel | galaxy | echo sandal reach | ice | clock',
+      'frost*3@30 throwN@40 ^0:echo@20 ^1:!blizzard@50:art shards@51 throwP@61 ^3:icewave@60'],
+    ['Soft Rain', 'Spirits help you, and rain heals you both', 'a drop of water with a heart', '#4af0d0', ['spirit'], 'q-tide1-3', 'talisman fan lantern | cranes | belt eye luck | bowl moon | spring',
+      'cloud*4@56 ^0:dew@66 spiritF@65 ^0:bubble@46 ^2:!raindance@54:low spring@64 spiritD@63 +long@53']]);
+  PATHS('tide2', [
+    ['Old Anchor', 'Blades up close, cold as the deep sea', 'an old ship anchor', '#7f9ab8', ['close', 'blade'], 'q-tide2-1', 'sickle caltrops katana | meteor | magnet time power | heart | edge',
+      'bladeC@30 pool*2@31 closeD@32 icedash@33 !anchor@34:art ^4:rip@24 icewave@13 ^4:brittle@44 +long@53'],
+    ['Deep Net', 'Pull them together, then the ground hits', 'a fishing net', '#e6c98c', ['ground'], 'q-tide2-2', 'drum fan caltrops | typhoon | belt spirit magnet | compass | gems',
+      'trap*3@06 groundL@05 under@04 !net@03:kill80 ^1:last@15'],
+    ['Fish Friends', 'Koi, splashes and good friends', 'a happy koi fish', '#ff7a4a', ['big', 'spirit'], 'q-tide2-3', 'bow drum scroll | stormbow | feather spirit heart | heart | crown',
+      'koi*4@66 mvHeal@65 !bigkoi@64:friend mRings@63 bigD@62 spiritD@61 +soon@60 ^3:shell@52']]);
+  PATHS('volt1', [
+    ['Fast Feet', 'Keep running: lightning runs with you', 'a shoe with lightning wings', '#ffe14a', ['quick'], 'q-volt1-1', 'nunchaku katana kunai | dragon | power swift sandal | boots | wind',
+      'steps*2@00 quickF@11 mvSpark@02 !zigzag@13:run mReady@04 quickC@15 +encore@06'],
+    ['Spark Party', 'Throw, and sparks jump from foe to foe', 'three sparks holding hands', '#b08cff', ['throw'], 'q-volt1-2', 'kunai shuriken talisman | galaxy | echo sandal eye | mirror | storm',
+      'orb*3@30 over@21 throwN@32 !web@23:time throwP@34 fork@25'],
+    ['Storm Friends', 'Spirits and a bird made of thunder', 'a small thunder bird', '#6fd6ff', ['spirit'], 'q-volt1-3', 'drum bow talisman | stormbow | feather spirit eye | storm | spirits',
+      'birds*4@50 spiritF@41 !thunderbird@52:kill60'],
+    ['Sky Spear', 'Lightning and spears fall from the sky', 'a spear made of light', '#ffe14a', ['big'], 'q-volt2-3', 'bow drum bombs | stormbow | feather spirit reach | crown | hunter',
+      'double*2@46 lucky@55 bigD@44 !skyspear@53:near mvBolts@64 quick@63']]);
+  PATHS('volt2', [
+    ['One Cut', 'Blades, lucky hits and one huge cut', 'a sword with a lightning edge', '#38b6ff', ['blade'], 'q-volt2-1', 'katana scroll wheel | tigers | power heart eye | eye | glass',
+      'pass@02 ends*3@12 ^1:rush@11 ^1:tail@13 ^1:bladeC@22 bladeS@32 !onecut@42:crit30 third@52 +soon@62'],
+    ['Rock Concert', 'Drums and traps, louder and louder', 'an electric drum', '#ff6fb0', ['ground'], 'q-volt2-2', 'drum fan bombs | typhoon | belt spirit powder | cord storm | earth',
+      'field*4@06 groundL@16 rod@26 ^2:groundD@25 ^2:!concert@36:art over@46 +long@45 ^5:eye@56 +big@66']]);
+  PATHS('stone1', [
+    ['Living Wall', 'Shields for you both, strong up close', 'a stone shield', '#c98a4b', ['close'], 'q-stone1-1', 'nunchaku katana sickle | dragon | power swift guard | moon | mountain',
+      'orbit*2@06 plates@05 kick@15 ^1:closeS@14 shock@24 ^3:closeD@13 !castle@22:hurt6 shelter@31 +long@30'],
+    ['Earth Shaker', 'Ground weapons and bigger quakes', 'a cracked piece of ground', '#a86a34', ['ground'], 'q-stone1-2', 'caltrops sickle drum | meteor | magnet time spirit | seed | earth',
+      'fissure*4@66 groundL@65 often@55 rain@45 ^2:groundD@54 !bigone@53:still after@42']]);
+  PATHS('stone2', [
+    ['Bear Paws', 'Let them come. Then slap them all', 'a small brown bear paw', '#b06a3a', ['close', 'quick'], 'q-stone2-1', 'staff katana scroll | tigers | power heart guard | fang | titan',
+      'gravel*2@04 collect@03 !bearpaws@02:hurt5 closeD@01 mvBear@00'],
+    ['Crystal Cave', 'Throw, crack, and crystals grow', 'a shining crystal', '#8fb4ff', ['throw'], 'q-stone2-2', 'bow wheel shuriken | moonbow | feather reach sandal | glass | blades',
+      'pillar*3@23 throwN@22 !crystals@21:kill80 throwP@20 ^0:burst@13'],
+    ['Rolling Hills', 'Rocks roll out, shields grow', 'a round boulder', '#8a93a8', ['big'], 'q-stone1-3', 'bombs staff wheel | rocket | guard powder reach | turtle | heavy',
+      'boulder*3@43 bigS@42 !avalanche@41:run mvRocks@40 ^0:mRings@53 mSoft@52'],
+    ['Rock Friends', 'Spirits, pillars and a giant friend', 'a little stone man', '#9ad86a', ['spirit'], 'q-stone2-3', 'talisman kunai drum | circle | echo eye guard | stone | ghosts',
+      'golem*4@36 circle@26 ^0:spiritF@46 spiritD@56 !buddy@66:time +two@65 +long@64']]);
+  PATHS('bloom1', [
+    ['Flower Field', 'Spirits and flowers fight for you', 'a pink flower in a pot', '#ff86b8', ['spirit'], 'q-bloom1-1', 'lantern caltrops scroll | lotus | time luck heart | glass | spring',
+      'one*4@36 walk@35 spiritF@34 queen@33 !sungarden@32:spot ^4:seeds@21 ^4:+two@31 ^4:spiritD@41'],
+    ['Vine Dance', 'Hold them with vines and hit up close', 'a curled green vine', '#5ad06a', ['close'], 'q-bloom1-2', 'fan talisman sickle | cranes | belt eye magnet | seed | crowd',
+      'ring*2@16 roots@06 ^0:closeS@15 grab@05 ^2:!vines@14:low prick@13'],
+    ['Petal Wind', 'Petals fly wherever you look', 'three petals in the wind', '#ffb3d6', ['throw'], 'q-bloom1-3', 'talisman fan shuriken | cranes | belt eye sandal | mirror | double',
+      'petals*4@56 sting@66 ^0:throwN@55 mvPetals@65 ^2:!petals@54:full butter@64 throwP@63 +long@62']]);
+  PATHS('bloom2', [
+    ['Mushroom Land', 'Mushrooms and spores grow where you walk', 'a red spotted mushroom', '#e23c3a', ['ground'], 'q-bloom2-1', 'caltrops lantern bombs | lotus | time luck powder | jar | fire',
+      'shroom*3@31 sting@41 groundL@52 mvSpores@43 !shrooms@33:still over@23 groundD@12 +big@21'],
+    ['Nasty Juice', 'Quick hits pile up poison. Then: burst', 'a bottle of green juice with bubbles', '#8adf3a', ['quick'], 'q-bloom2-2', 'kunai talisman nunchaku | circle | echo eye swift | string eye | quick',
+      'bombs*2@00 spores@01 quickF@02 burst@03 !allburst@04:kill120 quickC@05'],
+    ['Busy Hive', 'Heavy weapons, and bees do the rest', 'a round beehive', '#ffc42e', ['big'], 'q-bloom2-3', 'scroll lantern bow | parade | luck heart feather | crown | crown',
+      'bees*4@66 bigD@65 !queenbee@64:gems40 fruit@63 bigS@62 ^1:hug@55']]);
+  PATHS('shade1', [
+    ['Night Blades', 'Knives hang in the dark. Then they fly', 'a dark throwing knife', '#7a6af0', ['throw'], 'q-shade1-1', 'shuriken kunai bow | galaxy | echo sandal feather | fang | blades',
+      'bats*2@00 throwN@01 mStill@02 !hangknives@03:near mvKnives@04 mTrail@05 throwP@06'],
+    ['Shadow Army', 'Your copies fight beside you up close', 'three shadow ninjas', '#5a4a9a', ['close'], 'q-shade1-2', 'katana scroll sickle | tigers | power heart magnet | phoenix fang | double',
+      'more*2@20 crew@21 !bigshadow@22:still closeS@23 bye@13 ^3:first@33'],
+    ['Black Hole', 'Smoke, spirits and a hungry dark hole', 'a dark swirl', '#b08aff', ['spirit'], 'q-shade1-3', 'lantern scroll talisman | parade | luck heart time | bell stone | art',
+      'hands*3@36 smoke@35 ^0:spiritF@26 ^1:!blackhole@34:spot away@44 boom@45 ^3:+big@24'],
+    ['Moon Magic', 'Blades and copies dance in the moonlight', 'a crescent moon with a star', '#c8c0ff', ['blade', 'spirit'], 'q-shade2-3', 'wheel bow katana | moonbow | feather reach power | moon | moon',
+      'blade*4@60 bladeC@61 cat@51 ^1:!moonfall@62:crit25 bladeS@63 walk@64 +long@65']]);
+  PATHS('shade2', [
+    ['Cat Claws', 'Lucky, quick, and claws everywhere', 'three claw marks', '#ff5a9a', ['quick'], 'q-shade2-1', 'kunai talisman nunchaku | circle | echo eye swift | eye | quick',
+      'echo*3@11 mvClaws@02 mReady@03 quickF@14 !claws@25:kill90 ^2:luck@04 +soon@05 ^3:quickC@23'],
+    ['Golden Paw', 'Heavy weapons, luck and lots of coins', 'a golden cat paw', '#ffc93a', ['big'], 'q-shade2-2', 'wheel bow fan | moonbow | feather reach luck | cat | dice',
+      'tap*4@51 coin@62 bigD@63 bigS@54 !goldpaw@45:gems25 ^2:finish@64 bye@65 ^3:+two@43']]);
+})();

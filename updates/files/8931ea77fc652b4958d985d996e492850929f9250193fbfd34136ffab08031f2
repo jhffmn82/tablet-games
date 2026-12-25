@@ -1,0 +1,141 @@
+// Merged weapons: the ultimate weapons. An AWAKENED weapon and its partner at level MERGE_LV or more become one, and the second slot is free again.
+//   MERGES.galaxy = { id, from: [weapon, partner], name, say }     The merged weapon itself is WEAPONS.galaxy (merged: [a, b], no levels), so everything that knows weapons knows it.
+// What each does is below; how it ends depends on the style (FINISH): 12 weapons x 6 styles. Rules side: only D, sim.rand and the state. Looks: weapons-merge-look.js. Notes: docs/weapons-merged.md.
+const MERGES = {}, MERGE_LV = 5;
+(() => {
+  const at = (a, b) => D.atan2(b.y - a.y, b.x - a.x), dist2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y), owner = (sim, b) => sim.S.P[b.by];
+  const N = (sim, g) => { const f = Math.floor(g.n + 1e-6); return Math.max(1, f + (g.n - f > .01 && sim.rand() < g.n - f ? 1 : 0)); };
+  const aim = (sim, p, r = 12) => { const e = sim.nearest(p.x, p.y, r); return e ? at(p, e) : p.h; };
+  const mine = (p, w, g, look) => ({ by: p.k, w: w.id, look, x: p.x, y: p.y, dmg: g.dmg, push: g.push, crit: g.crit, evo: 1 });
+  const kid = (b, look, o) => ({ by: b.by, w: b.w, look, x: b.x, y: b.y, dmg: b.dmg, push: b.push, crit: b.crit, style: b.style, evo: 1, ...o });
+  const some = (sim, x, y, r, n) => { const L = []; sim.near(x, y, r, e => { L.push(e); return L.length > 70; }); const out = []; while (out.length < n && L.length) out.push(L.splice(sim.int(L.length), 1)[0]); return out; };
+  const haul = (e, x, y, v) => { if (e.boss) return; const dx = x - e.x, dy = y - e.y, l = Math.sqrt(dx * dx + dy * dy) || 1, k = v / e.mass; e.px += dx / l * k; e.py += dy / l * k; };
+
+  // How it ends, style by style. b: the thing it comes from; r: about how wide; dmg: what the big hit did.
+  const FINISH = {
+    ember(sim, b, x, y, r, dmg) { sim.zone(kid(b, 'flames', { x, y, r: r * .7, dmg: dmg * .16, life: sim.secs(2.2), every: 12, push: 0, proc: .25 })); },
+    tide(sim, b, x, y, r, dmg) { sim.zone(kid(b, 'splash', { x, y, r: r * 1.05, dmg: dmg * .45, push: 2.4, life: 10, every: 0, proc: .4 })); sim.heal(owner(sim, b), .5, true); },
+    volt(sim, b, x, y, r, dmg) { for (const e of some(sim, x, y, r + 2.5, 3)) { sim.zone(kid(b, 'zap', { shape: 'line', x, y, h: at({ x, y }, e), len: Math.sqrt(dist2({ x, y }, e)), r: .35, dmg: 0, life: 6, every: 0, seed: e.id % 97 })); sim.hurt(e, dmg * .5, { by: b.by, w: b.w, crit: b.crit, push: .3, x, y, proc: .3 }); } },
+    stone(sim, b, x, y, r, dmg) { sim.zone(kid(b, 'quake', { x, y, r, dmg: dmg * .4, life: 14, every: 0, push: 1, proc: .3, on: 'wp.stun', stun: .6 })); },
+    bloom(sim, b, x, y, r, dmg) { const a = sim.rand() * TAU; for (let i = 0; i < 6; i++) sim.shot(kid(b, 'petal', { x, y, h: a + i / 6 * TAU, v: 11, r: .34, life: 15, dmg: dmg * .18, pierce: 1, proc: .25, push: .3 })); sim.heal(owner(sim, b), .25, true); },
+    shade(sim, b, x, y, r, dmg) { sim.zone(kid(b, 'cross', { x, y, r: r * .95, dmg: dmg * .45, delay: 8, life: 19, every: 0, crit: b.crit + .2, push: .5, proc: .3 })); },
+  };
+  const finish = (sim, b, x, y, r, dmg) => FINISH[b.style](sim, b, x, y, r, dmg), TAIL = { ember: 'Leaves fire!', tide: 'Splashes!', volt: 'Throws lightning!', stone: 'Shakes the ground!', bloom: 'Scatters petals!', shade: 'Shadows strike again!' };
+
+  // Where the two halves are unusually strong in a style, so is the whole (share more). From test/weapon-merge.cjs.
+  const EVEN = { moonbow: { shade: .77, volt: 1.1, bloom: .78, ember: .75, tide: .75, stone: .75 }, dragon: { volt: 1.31, shade: .85, ember: .05, tide: 1.01, stone: 4.59, bloom: .61 }, rocket: { shade: .23 }, parade: { ember: .75, shade: 1.38 }, circle: { bloom: -.52, shade: -.65, ember: -.2, tide: -.04, volt: -.2, stone: -.2 }, stormbow: { volt: .44, bloom: -.13, shade: .78, tide: .6 }, cranes: { ember: 2.84, tide: 2.86, volt: 4.76, stone: 3.3, bloom: 3.5, shade: 2.07 }, galaxy: { ember: 1.7, tide: 3.59, volt: 1.7, stone: 1.7, bloom: 1.7, shade: 1.7 }, meteor: { ember: .26, tide: 1.02, volt: 1.02, stone: .43, bloom: 1.1, shade: 1.27 }, typhoon: { ember: -.43, tide: -.64, volt: -.52, stone: -.43, bloom: -.43, shade: -.43 }, tigers: { volt: -.17, shade: .88, tide: .25, bloom: .2, stone: .35 } };
+  const W = (id, from, name, say, base, fire) => {
+    const style = {}; for (const s of STYLE_IDS) { const o = { name, say: `${say}. ${TAIL[s]}` }; const k = (EVEN[id] || {})[s]; style[s] = { ...o, tune: k ? { dmg: k } : undefined, evolved: o }; }
+    WEAPONS[id] = { id, name, say, merged: from, no: WEAPON_IDS.length + Object.keys(MERGES).length, base: { n: 1, size: 1, speed: 10, life: 1, pierce: 0, push: .6, crit: .05, ...base }, levels: [], evolved: { charm: '', name, say }, style, fire }; MERGES[id] = { id, from, name, say };
+  };
+
+  // ------------------------------------------------------------------ BLADE GALAXY: three arms of blades wheel round you, then the tips fly off
+  W('galaxy', ['kunai', 'shuriken'], 'Blade Galaxy', 'Blades whirl round you', { dmg: 136, every: 3.3, life: 3.2, size: 1, push: .5 }, (sim, p, w, g) => {
+    const arms = 2 + Math.min(3, N(sim, g)), a = sim.rand() * TAU, life = sim.secs(g.life); sim.zone({ ...mine(p, w, g, 'mgalaxy'), follow: p.k, r: 5.6 * (1 + (g.size - 1) * .3), dmg: 0, every: 0, life, arms, h: a });
+    for (let k = 0; k < arms; k++) for (let i = 0; i < 5; i++) sim.shot({ ...mine(p, w, g, 'mgblade'), mode: 'orbit', h: a + k / arms * TAU - i * .5, rad: (1.3 + i * 1.02) * (1 + (g.size - 1) * .3), spin: 4.4 - i * .42, r: .52 * g.size, size: (1.05 + i * .1) * (1 + (g.size - 1) * .8), again: 11, pierce: 999, life, wall: 0, sort: (k + i) % 2, end: i === 4 ? 'mg.fling' : '', dmg: g.dmg * .62, proc: .6 });
+  });
+  ON['mg.fling'] = (sim, b) => { finish(sim, b, b.x, b.y, 1.7, b.dmg * 1.6); for (let i = -1; i <= 1; i++) sim.shot(kid(b, 'mgblade', { h: b.h + .9 + i * .4, v: 15, r: .5, size: 1.4, life: 22, pierce: 6, sort: i & 1, dmg: b.dmg, proc: .5 })); };
+
+  // ------------------------------------------------------------------ DRAGON DANCE: cut, cut, a full turn, and a dragon of light leaps out of it
+  W('dragon', ['katana', 'nunchaku'], 'Dragon Dance', 'Three cuts, then a dragon', { dmg: 195, every: 1.7, size: 3.3, speed: 11, life: 1.25, push: 1 }, (sim, p, w, g) => {
+    const h = aim(sim, p, 9), o = { ...mine(p, w, g, 'mgcut'), follow: p.k, r: g.size, every: 0, proc: .8 }; w.a = w.a ? 0 : 1;
+    sim.zone({ ...o, shape: 'cone', h, arc: 2.7, swing: w.a, life: 8 }); sim.zone({ ...o, shape: 'cone', h: h + Math.PI, arc: 2.7, swing: 1 - w.a, delay: 5, life: 13 }); sim.zone({ ...o, look: 'mgturn', r: g.size * 1.15, delay: 10, life: 19, h, dmg: g.dmg * .8, n: N(sim, g), v: g.speed, far: sim.secs(g.life), think: 'mg.leap' });
+  });
+  ON['mg.leap'] = (sim, z) => { if (z.age !== 12) return; const p = owner(sim, z), h = aim(sim, p, 13); for (let i = 0; i < z.n; i++) sim.shot(kid(z, 'mgdragon', { x: p.x, y: p.y, h: h + (i - (z.n - 1) / 2) * .7, v: z.v, r: 1.15, life: z.far, pierce: 999, again: 9, dmg: z.dmg * .75, push: 1.4, think: 'mg.snake', wall: 0, proc: .5 })); };
+  ON['mg.snake'] = (sim, b) => { if (b.age % 9 === 1) { const e = sim.crowd(b.x, b.y, 7); if (e) b.c = at(b, e) + 20; } if (b.c) b.h = D.turn(b.h, b.c - 20, .13); if (b.age % 13 === 9) finish(sim, b, b.x, b.y, 1.6, b.dmg); };
+
+  // ------------------------------------------------------------------ SKY ROCKET: a giant festival rocket comes down where the crowd is thickest
+  W('rocket', ['staff', 'bombs'], 'Sky Rocket', 'A giant rocket falls', { dmg: 330, every: 2.2, size: 3.3, push: 2.2 }, (sim, p, w, g) => {
+    const n = N(sim, g); for (let i = 0; i < n; i++) { const e = sim.crowd(p.x, p.y, 9.5), a = sim.rand() * TAU, tx = e ? e.x : p.x + D.cos(a) * 4, ty = e ? e.y : p.y + D.sin(a) * 4; sim.shot({ ...mine(p, w, g, 'mgrocket'), mode: 'lob', tx, ty, life: 24 + i * 7, r: g.size, end: 'mg.crash', h: at(p, { x: tx, y: ty }), wall: 0 }); }
+  });
+  ON['mg.crash'] = (sim, b) => {
+    sim.zone(kid(b, 'mgcrash', { r: b.r, life: 14, every: 0, proc: .9 })); sim.zone(kid(b, 'shock', { r: b.r * 1.6, dmg: b.dmg * .35, delay: 4, life: 14, every: 0, proc: .3, push: 1.2 })); finish(sim, b, b.x, b.y, b.r * .85, b.dmg);
+    const a = sim.rand() * TAU; for (let i = 0; i < 5; i++) { const q = a + i / 5 * TAU, r = b.r * 1.35; sim.shot(kid(b, 'mgspark', { mode: 'lob', tx: b.x + D.cos(q) * r, ty: b.y + D.sin(q) * r, life: 12 + i * 2, r: 1.5, dmg: b.dmg * .3, end: 'mg.pop', sort: i })); }
+  };
+  ON['mg.pop'] = (sim, b) => { sim.zone(kid(b, 'mgpop', { r: b.r, life: 12, every: 0, proc: .3, push: .8, sort: b.sort })); };
+
+  // ------------------------------------------------------------------ MOON BOW: shoots a whole moon; it cuts through everyone, turns, and comes home
+  W('moonbow', ['bow', 'wheel'], 'Moon Bow', 'Giant moons that come back', { dmg: 205, every: 1.3, size: 1.35, speed: 13, life: 2, push: .9 }, (sim, p, w, g) => {
+    const n = N(sim, g), h = aim(sim, p, 14); for (let i = 0; i < n; i++) sim.shot({ ...mine(p, w, g, 'mgmoon'), mode: 'back', h: h + (i - (n - 1) / 2) * .55, v: g.speed, r: g.size, size: g.size, life: sim.secs(g.life), pierce: 999, wall: 0, think: 'mg.moon' });
+  });
+  ON['mg.moon'] = (sim, b) => { if (b.b && b.a === b.b) finish(sim, b, b.x, b.y, 2.1, b.dmg * 1.1); if (b.age % 8 === 5) sim.shot(kid(b, 'mgbeam', { mode: 'home', turn: 7, h: b.h + (b.age % 16 === 5 ? 1.4 : -1.4), v: 13, r: .4, life: 20, dmg: b.dmg * .4, proc: .3, push: .2 })); };
+
+  // ------------------------------------------------------------------ METEOR CHAIN: a spiked moon on a long chain, in and out, and spikes fall off it
+  W('meteor', ['sickle', 'caltrops'], 'Meteor Chain', 'A moon on a chain', { dmg: 265, every: 3, life: 2.95, size: 1.15, push: 1.6 }, (sim, p, w, g) => {
+    const n = N(sim, g), a = w.c || p.h, life = sim.secs(g.life); for (let i = 0; i < n; i++) sim.shot({ ...mine(p, w, g, 'mgball'), mode: 'orbit', h: a + i / n * TAU, rad: 2, spin: 5.4, r: g.size, size: g.size, again: 9, pierce: 999, life, wall: 0, think: 'mg.swing', reach: 1.9 * g.size / 1.15, proc: .8 });
+  });
+  ON['mg.swing'] = (sim, b) => { const p = owner(sim, b), w = p.weapons.find(q => q.id === b.w); if (w) w.c = b.h; b.rad = 1.9 + (1 - D.cos(b.age * .0706)) * b.reach; if (b.age % 8 === 4) sim.zone(kid(b, 'mgspike', { r: .8, dmg: b.dmg * .16, every: 12, life: 66, push: 0, proc: .15 })); if (b.age % 30 === 15) finish(sim, b, b.x, b.y, 1.9, b.dmg); };
+
+  // ------------------------------------------------------------------ TYPHOON DRUM: every beat sends out whirlwinds that pull foes in
+  W('typhoon', ['fan', 'drum'], 'Typhoon Drum', 'Drum beats make whirlwinds', { dmg: 66, every: 1.8, size: 1.6, life: 2.9, push: 1.5 }, (sim, p, w, g) => {
+    sim.zone({ ...mine(p, w, g, 'beat'), follow: p.k, r: 2.2 * g.size, dmg: g.dmg * .9, every: 0, life: 12, proc: .8, big: 1 });
+    const n = 1 + N(sim, g), h = aim(sim, p); for (let i = 0; i < n; i++) sim.zone({ ...mine(p, w, g, 'mgwind'), h: h + i / n * TAU, r: g.size, dmg: g.dmg * .42, every: 8, push: 0, life: sim.secs(g.life), think: 'mg.roam', end: 'mg.calm', proc: .3 });
+  });
+  ON['mg.roam'] = (sim, z) => { if (z.age % 12 === 1) { const e = sim.crowd(z.x, z.y, 8); if (e) z.c = at(z, e) + 20; } if (z.c) z.h = D.turn(z.h, z.c - 20, .16); z.vx = D.cos(z.h) * 4.6; z.vy = D.sin(z.h) * 4.6; if (z.age % 4 === 0) sim.near(z.x, z.y, z.r * 2, e => { haul(e, z.x, z.y, 2.4); }); };
+  ON['mg.calm'] = (sim, z) => finish(sim, z, z.x, z.y, z.r * 1.2, z.dmg * 2.2);
+
+  // ------------------------------------------------------------------ LANTERN DRAGON: a long festival dragon that hunts for you. Its whole body hurts; a.tr is where it has been
+  W('parade', ['lantern', 'scroll'], 'Lantern Dragon', 'A lantern dragon hunts foes', { dmg: 190, every: 4, life: 5, size: 1, push: .8 }, (sim, p, w, g) => {
+    const n = Math.min(3, N(sim, g)), L = sim.S.A.filter(a => a.by === p.k && a.look === 'mgparade'), life = sim.secs(g.life); for (const a of L) { a.life = Math.max(a.life, sim.secs(g.every) + 20); a.dmg = g.dmg; a.crit = g.crit; }
+    for (let i = L.length; i < n; i++) { const h = p.h + i * 2.1, x = p.x + D.cos(h) * 1.5, y = p.y + D.sin(h) * 1.5; sim.ally({ by: p.k, w: w.id, look: 'mgparade', think: 'mg.hunt', end: 'mg.bow', x, y, h, idx: i, life: Math.max(life, sim.secs(g.every) + 20), dmg: g.dmg, size: g.size, crit: g.crit, push: g.push, v: 8, style: p.style, evo: 1, tr: [] }); }
+  });
+  ON['mg.hunt'] = (sim, a) => {
+    const p = owner(sim, a), far = dist2(a, p) > 110; if (a.age % 14 === 1) { const e = sim.crowd(p.x, p.y, 8.5); a.tgt = e && !far ? e.id : 0; } const e = sim.enemy(a.tgt), q = a.age * .06 + a.idx * 2.1, t = e || { x: p.x + D.cos(q) * 3.2, y: p.y + D.sin(q) * 3.2 };
+    a.h = D.turn(a.h, at(a, t) + D.sin(a.age * .22) * .6, .17); a.x += D.cos(a.h) * a.v / TICKS; a.y += D.sin(a.h) * a.v / TICKS; if (dist2(a, p) > 400) { a.x = a.ox = p.x; a.y = a.oy = p.y; a.tr = []; }
+    if (a.age % 3 === 0) { a.tr.unshift(Math.round(a.x * 100) / 100, Math.round(a.y * 100) / 100); if (a.tr.length > 22) a.tr.length = 22; }
+    if (a.age % 9 === 0) { const hit = new Set(), bite = (x, y, r, k) => { const L = []; sim.near(x, y, r, o => { if (!hit.has(o.id)) { hit.add(o.id); L.push(o); } }); for (const o of L) sim.hurt(o, a.dmg * k, { by: a.by, w: a.w, crit: a.crit, push: a.push, x, y, proc: .3 }); }; bite(a.x, a.y, 1.2 * a.size, .7); for (let i = 4; i < a.tr.length; i += 4) bite(a.tr[i], a.tr[i + 1], .85 * a.size, .45); }
+    if (a.age % 42 === 30) { a.act = 'roar'; a.actAt = sim.S.tick; sim.zone(kid(a, 'mgbreath', { shape: 'cone', x: a.x + D.cos(a.h) * .8, y: a.y + D.sin(a.h) * .8, h: a.h, arc: 1.15, r: 4.4 * a.size, dmg: a.dmg * 1.3, delay: 3, life: 16, every: 0, proc: .8 })); const x = a.x + D.cos(a.h) * 3, y = a.y + D.sin(a.h) * 3; finish(sim, a, x, y, 1.8, a.dmg * 1.2); }
+  };
+  ON['mg.bow'] = (sim, a) => sim.tell('bye', { x: a.x, y: a.y, style: a.style, size: 1.5 });
+
+  // ------------------------------------------------------------------ SPIRIT CIRCLE: knives pin a ring of charms round the crowd; it holds them, then the whole circle goes up
+  W('circle', ['kunai', 'talisman'], 'Spirit Circle', 'A magic ring bursts', { dmg: 500, every: 2.5, size: 3.5, push: 1.6 }, (sim, p, w, g) => {
+    const n = N(sim, g), e = sim.crowd(p.x, p.y, 9), a = sim.rand() * TAU, cx = e ? e.x : p.x + D.cos(a) * 3, cy = e ? e.y : p.y + D.sin(a) * 3; for (let i = 0; i < n; i++) { const q = a + i * 2.4, far = i ? g.size * 1.35 : 0, x = cx + D.cos(q) * far, y = cy + D.sin(q) * far; /* more rings lie beside the first, not on it */ sim.zone({ ...mine(p, w, g, 'mgcircle'), x, y, r: g.size, h: a, delay: 26 + i * 8, life: 42 + i * 8, every: 0, proc: .9, think: 'mg.bind' }); }
+  });
+  ON['mg.bind'] = (sim, z) => { if (z.age < z.delay) { if (z.age > 6 && z.age % 4 === 0) sim.near(z.x, z.y, z.r, e => { sim.chill(e, .6, .4); haul(e, z.x, z.y, 1.3); }); } else if (z.age === z.delay + 2) { finish(sim, z, z.x, z.y, z.r * .7, z.dmg * .8); for (let i = 0; i < 3; i++) { const a = z.h + i / 3 * TAU; finish(sim, z, z.x + D.cos(a) * z.r * .8, z.y + D.sin(a) * z.r * .8, 1.4, z.dmg * .4); } } };
+
+  // ------------------------------------------------------------------ STORM BOW: one arrow into the clouds, and a row of lightning arrows walks through the crowd
+  W('stormbow', ['bow', 'drum'], 'Storm Bow', 'Lightning arrows walk through them', { dmg: 225, every: 1.8, size: 1.75, push: 1 }, (sim, p, w, g) => {
+    const n = N(sim, g), e = sim.crowd(p.x, p.y, 10), h = e ? at(p, e) : p.h; sim.zone({ ...mine(p, w, g, 'mgshoot'), h, r: 1, dmg: 0, every: 0, life: 12 });
+    for (let k = 0; k < n; k++) { const q = h + (k ? (k & 1 ? 1 : -1) * .5 * Math.ceil(k / 2) : 0); for (let i = 0; i < 7; i++) { const r = 1.8 + i * 1.75; sim.zone({ ...mine(p, w, g, 'mgstrike'), x: p.x + D.cos(q) * r, y: p.y + D.sin(q) * r, h: q, r: g.size, every: 0, delay: 9 + i * 3 + k * 4, life: 20 + i * 3 + k * 4, proc: .6, sort: i, think: i % 3 === 1 ? 'mg.struck' : '' }); } }
+  });
+  ON['mg.struck'] = (sim, z) => { if (z.age === z.delay + 1) finish(sim, z, z.x, z.y, z.r * 1.1, z.dmg * .9); };
+
+  // ------------------------------------------------------------------ CRANE FLOCK: paper cranes gather round you, then dive one after the other
+  W('cranes', ['fan', 'talisman'], 'Crane Flock', 'Paper cranes gather, then dive', { dmg: 120, every: 2.7, size: 1, speed: 15, push: 1 }, (sim, p, w, g) => {
+    const n = 7 + 3 * Math.min(4, N(sim, g)), a = sim.rand() * TAU; for (let i = 0; i < n; i++) sim.shot({ ...mine(p, w, g, 'mgcrane'), mode: 'orbit', h: a + i / n * TAU, rad: (1.9 + (i % 2) * .7) * g.size, spin: 4.6, r: .5, size: g.size, again: 12, pierce: 999, life: 16 + i * 3, wall: 0, sort: i % 3, idx: i, dmg: g.dmg * .4, v0: g.speed, end: 'mg.dive', proc: .3 });
+  });
+  ON['mg.dive'] = (sim, b) => { const p = owner(sim, b), L = some(sim, p.x, p.y, 10, 1), h = L.length ? at(b, L[0]) : b.h + 1.57; sim.shot(kid(b, 'mgcrane', { mode: 'home', turn: 9, h, v: b.v0, r: .5, size: b.size, life: 34, pierce: 0, sort: b.sort, idx: b.idx, dmg: b.dmg * 2.5, end: 'mg.fold', proc: .6 })); };
+  ON['mg.fold'] = (sim, b) => { sim.zone(kid(b, 'mgfold', { r: 1.5 * b.size, dmg: b.dmg * .5, life: 10, every: 0, proc: .3, sort: b.sort })); if (b.idx % 3 === 0) finish(sim, b, b.x, b.y, 1.6, b.dmg); };
+
+  // ------------------------------------------------------------------ TWIN TIGERS: two spirit tigers leap into the crowd and cut it in two
+  W('tigers', ['katana', 'scroll'], 'Twin Tigers', 'Spirit tigers leap and slash', { dmg: 215, every: 4, life: 5, n: 2, size: 1, push: 1.3 }, (sim, p, w, g) => {
+    const n = Math.min(4, N(sim, g)), L = sim.S.A.filter(a => a.by === p.k && a.look === 'mgtiger'), life = Math.max(sim.secs(g.life), sim.secs(g.every) + 20); for (const a of L) { a.life = Math.max(a.life, life); a.dmg = g.dmg; a.crit = g.crit; }
+    for (let i = L.length; i < n; i++) { const h = p.h + Math.PI / 2 + i * Math.PI, x = p.x + D.cos(h) * 1.6, y = p.y + D.sin(h) * 1.6; sim.ally({ by: p.k, w: w.id, look: 'mgtiger', think: 'mg.prowl', end: 'mg.bow', x, y, h, idx: i, life, dmg: g.dmg, size: g.size, crit: g.crit, push: g.push, v: 8, style: p.style, evo: 1, jump: 0, wait: 4 + i * 9, fx: x, fy: y, tx: x, ty: y }); }
+  });
+  ON['mg.prowl'] = (sim, a) => { // waits a moment at its ninja's side, then leaps for 9 ticks
+    const p = owner(sim, a), q = p.h + Math.PI / 2 + a.idx * Math.PI * (a.idx > 1 ? .5 : 1); if (dist2(a, p) > 400) { a.x = a.ox = p.x; a.y = a.oy = p.y; a.jump = 0; }
+    if (a.jump > 0) { a.jump--; const k = 1 - a.jump / 9; a.x = a.fx + (a.tx - a.fx) * k; a.y = a.fy + (a.ty - a.fy) * k; if (a.jump === 0) { a.act = 'slash'; a.actAt = sim.S.tick; a.wait = 10; a.cuts = (a.cuts | 0) + 1; for (const d of [-1, 1]) sim.zone(kid(a, 'mgclaw', { h: a.h, shape: 'cone', arc: 3.6, swing: d, r: 2.9 * a.size, x: a.x - D.cos(a.h) * .8, y: a.y - D.sin(a.h) * .8, dmg: a.dmg * .6, delay: d > 0 ? 4 : 0, life: d > 0 ? 13 : 9, every: 0, proc: .7 })); if (a.cuts % 2 === 0) finish(sim, a, a.x, a.y, 2, a.dmg); } return; }
+    if (a.wait > 0) a.wait--; else { const e = a.idx & 1 ? some(sim, p.x, p.y, 9, 1)[0] : sim.crowd(p.x, p.y, 9); if (e) { a.h = at(a, e); a.jump = 9; a.jumpAt = sim.S.tick; a.fx = a.x; a.fy = a.y; a.tx = e.x; a.ty = e.y; return; } a.wait = 5; }
+    if (a.wait < 6) { const x = p.x + D.cos(q) * 1.7, y = p.y + D.sin(q) * 1.7, dx = x - a.x, dy = y - a.y, l = Math.sqrt(dx * dx + dy * dy); if (l > .4) { a.h = D.turn(a.h, D.atan2(dy, dx), .4); const v = Math.min(l, 11 / TICKS); a.x += dx / l * v; a.y += dy / l * v; } }
+  };
+
+  // ------------------------------------------------------------------ LOTUS GARDEN: big lotus lamps open on the ground and shoot light at whoever comes near
+  W('lotus', ['caltrops', 'lantern'], 'Lotus Garden', 'Lotus lamps shoot light', { dmg: 105, every: 2.6, life: 6.4, size: 1.5, push: .5 }, (sim, p, w, g) => {
+    const n = N(sim, g), e = sim.crowd(p.x, p.y, 7), a = e ? at(p, e) : p.h; for (let i = 0; i < n; i++) { const h = a + i * 2.1, r = e && !i ? Math.min(5, Math.sqrt(dist2(p, e))) : 3; sim.zone({ ...mine(p, w, g, 'mglotus'), x: p.x + D.cos(h) * r, y: p.y + D.sin(h) * r, r: g.size, h, dmg: g.dmg * .3, every: 12, push: 0, life: sim.secs(g.life), big: g.dmg, think: 'mg.shine', end: 'mg.wilt', proc: .2, sort: i }); }
+  });
+  ON['mg.shine'] = (sim, z) => { if (z.age < 10 || z.age % 9) return; const L = some(sim, z.x, z.y, 7.5, 1); if (!L.length) return; const h = at(z, L[0]); z.h = h; z.shotAt = z.age; sim.zone(kid(z, 'mgray', { shape: 'line', h, len: 7.5, r: .55, dmg: z.big * .95, life: 8, every: 0, proc: .5, push: .4 })); };
+  ON['mg.wilt'] = (sim, z) => { sim.zone(kid(z, 'mgbloom', { r: z.r * 1.9, dmg: z.big * 1.6, life: 13, every: 0, proc: .8, push: 1.4 })); finish(sim, z, z.x, z.y, z.r * 1.3, z.big * 1.6); };
+
+  // --- which can be made now, and making one. The new weapon takes the place of the first; what the two had in the air ends. was: which of the two were awake (their pages in the scroll book still count).
+  Object.defineProperty(MERGES, 'ready', { enumerable: false, value: p => Object.keys(MERGES).filter(id => { const [a, b] = MERGES[id].from.map(q => p.weapons.find(w => w.id === q)); return a && b && (a.evo || b.evo) && a.lv >= MERGE_LV && b.lv >= MERGE_LV; }) });
+  // Weapons that went into a merged one are not offered again.
+  Object.defineProperty(MERGES, 'used', { enumerable: false, value: (p, id) => p.weapons.some(w => MERGES[w.id] && MERGES[w.id].from.includes(id)) });
+  Object.defineProperty(MERGES, 'make', { enumerable: false, value: (sim, p, id) => {
+    const m = MERGES[id]; if (!m || !MERGES.ready(p).includes(id)) return false; const S = sim.S, i = p.weapons.findIndex(w => m.from.includes(w.id)), was = p.weapons.filter(w => m.from.includes(w.id) && w.evo).map(w => w.id), gone = o => o.by === p.k && m.from.includes(o.w);
+    p.weapons[i] = { id, lv: WEAPON_MAX, evo: 1, cd: 5, a: 0, b: 0, c: 0, was }; p.weapons = p.weapons.filter(w => !m.from.includes(w.id)); for (const o of S.B) if (gone(o) && o.mode === 'orbit') { o.end = ''; o.life = 0; } for (const o of S.Z) if (gone(o) && (o.follow >= 0 || o.think)) { o.end = ''; o.life = 0; } for (const o of S.A) if (gone(o)) { o.end = ''; o.life = 0; }
+    sim.gearOf.clear(); p.rev++; sim.tell('merge', { p: p.k, id, x: p.x, y: p.y, style: p.style }); return true;
+  } });
+  // The other half: [{ id of the merged weapon, with: partner }] for a weapon.
+  Object.defineProperty(MERGES, 'of', { enumerable: false, value: w => Object.keys(MERGES).filter(id => MERGES[id].from.includes(w)).map(id => ({ id, with: MERGES[id].from.find(q => q !== w) })) });
+})();

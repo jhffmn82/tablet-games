@@ -1,0 +1,54 @@
+// The whole interface over the 3D picture. UI.go() shows a screen, UI.hud() runs the fight display, UI.input is what the thumbs want. See CONTRACTS.md and docs/ui.md.
+// Load order: ui-pics, ui-kit, ui-input, ui-hud, ui-cards, ui-menus, ui-book, ui.
+// A screen is X.screens[name] = { html(data), open?(data), shut?(), back?: action name | 'none', cls?: 'see' (the 3D picture shows behind it) }.
+const UI = (() => {
+  const X = UIX; X.screens = X.screens || {}; let name = '', scr = null, box = null, cover = null, kind = null, sign = null, wasInvite = null;
+  X.canPlay = () => name === 'run' && !kind;
+  X.redraw = () => { if (scr && box) { X.draw(box, scr.html(X.data)); if (scr.drawn) scr.drawn(box); } };
+  // Somebody wants to play with me: App.link.call (an invitation to this tablet) or App.link.invite (a friend has TOGETHER open). A big card once, wherever I am; after NOT NOW a green button stays in the menus.
+  let no = null, paused = false, shownAt = 0, under = null; const keyOf = v => v && (v.key || v.id || v.name); X.caller = () => (App.link && (App.link.call || App.link.invite)) || null;
+  X.inviteBtn = cls => { const v = X.caller(); return v ? X.btn('callYes', `JOIN ${X.esc(v.name)}`, { color: 'green', icon: 'highfive', cls: 'invite ' + (cls || '') }) : ''; };
+  const signs = () => {
+    const v = X.caller(), k = keyOf(v), solo = name !== 'run' || (App.run && App.run.role === 'solo' && App.run.sim), here = !!v && !['title', 'link', 'name', 'end', 'run'].includes(name); sign.hidden = !here; if (here) { sign.className = 'sign on-' + name; X.draw(sign, X.inviteBtn('')); }
+    if (k && k !== wasInvite) App.sfx('open'); wasInvite = k; if (!v) no = null;
+    const card = !!v && k !== no && solo && name !== 'name' && (name !== 'link' || (App.link.call && !App.link.want)) && !(name === 'run' && !App.live && App.token) && kind !== 'ask'; if (card && kind !== 'call') { under = kind ? [kind, X.coverData] : null; shownAt = performance.now(); if (name === 'run' && App.run.S.phase === 'play') { paused = true; App.pause(); } U.cover('call'); } else if (!card && kind === 'call') shut();
+  };
+  const shut = () => { const p = paused, u = under; paused = false; under = null; kind = 'call'; U.cover(null, null, true); if (p) App.resume(); else if (u) U.cover(...u); }; // back to what was there before
+  Object.assign(X.act, {
+    callNo() { if (performance.now() - shownAt < 450) return; no = keyOf(X.caller()); if (App.link.call && App.callNo) App.callNo(); if (kind === 'call') shut(); UI.refresh(); },
+    callYes() { if (kind === 'call' && performance.now() - shownAt < 450) return; const v = X.caller(), call = App.link.call; paused = false; under = null; if (kind === 'call') U.cover(null, null, true); if (!v) return; no = keyOf(v); if (call && App.callYes) App.callYes(); else if (App.joinIn(v.id) !== false) UI.go('link'); },
+  });
+  const U = {
+    keys: null, // null: arrows and WASD both; 'arrows' or 'wasd' when two windows share one PC
+    get input() { return X.input; }, get screen() { return name; }, get covered() { return kind; },
+    init() {
+      X.root = document.getElementById('ui') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'ui' }));
+      X.hudInit(X.root); X.cardsInit(X.root); sign = X.el('div', 'sign'); sign.hidden = true; X.root.appendChild(sign); cover = X.el('div', 'cover'); cover.hidden = true; X.root.appendChild(cover); X.taps(X.root); X.root.style.cssText = X.vars('ember');
+      for (const n of ['gesturestart', 'dblclick', 'selectstart', 'dragstart']) document.addEventListener(n, e => e.preventDefault());
+      document.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false }); document.addEventListener('scroll', () => { if (document.scrollingElement.scrollTop) document.scrollingElement.scrollTop = 0; });
+      X.pics = [...X.HAVE].filter(n => n && !/^[pq]-/.test(n)).map(n => { const i = new Image(); i.src = X.src(n); return i; }); // held, so no picture pops in late (the many small talent pictures come when asked for)
+    },
+    go(to, data) {
+      if (!X.screens[to] && to !== 'run') throw new Error('no screen ' + to); if (scr && scr.shut) scr.shut(to); if (box) box.remove(); box = null; const tip = X.q('.toast.on'); if (tip && /^toast\s+on$/.test(tip.className)) { tip.classList.remove('on'); tip.textContent = ''; } paused = false; under = null; U.cover(null, null, true); X.choose(null);
+      X.came = name; name = to; X.data = data || {}; X.fightOn(to === 'run'); if (App.show && to !== 'ninja') App.show(null); if (App.me && App.me.hero) X.root.style.cssText = X.vars(X.myStyle());
+      if (to === 'run') { scr = null; X.run = null; signs(); return; }
+      scr = X.screens[to]; if (scr.open) scr.open(X.data); box = X.el('div', `screen s-${to} enter ${scr.cls || ''}`); box.innerHTML = scr.html(X.data); X.root.insertBefore(box, sign); if (scr.drawn) scr.drawn(box); const b = box; setTimeout(() => b.classList.remove('enter'), 900); U.refresh(true);
+    },
+    refresh(fresh) {
+      if (!name) return; signs(); if (box && !fresh) { if (scr.live !== false) X.redraw(); else if (scr.again) scr.again(box); }
+      const ask = name !== 'run' && App.link && App.link.asks && App.link.asks.length; if (ask) U.cover('ask'); else if (kind === 'ask') U.cover(null); else if (kind) X.draw(cover, X.coverHTML(kind, X.coverData));
+    },
+    hud(run) { X.hud(run); }, choose(p) { X.choose(p); }, shout(t, k, pics) { X.shout(t, k, pics); }, news(t, k) { X.toast(X.esc(t), k || 'news'); }, taken(n) { X.taken(n); }, told(ev, run) { if (name === 'run') X.told(ev, run); },
+    cover(k, data, mine) {
+      if (!cover) return; if (kind === 'call' && k !== 'call' && k !== 'ask' && !mine) { under = k && !(k === 'pause' && paused) ? [k, data] : null; return; } // the card stays on top until it is answered
+      const same = k === kind; kind = k || null; X.root.classList.toggle('carded', !!k || !!(name === 'run' && X.run && X.run.p && X.run.p.offers)); X.coverData = data || {};
+      if (!k) { if (!cover.hidden) { cover.hidden = true; cover.textContent = ''; } if (!same && name === 'run' && !(X.run && X.run.p && X.run.p.offers)) X.inputOn(true); return; }
+      if (same) X.draw(cover, X.coverHTML(k, X.coverData)); else { cover.innerHTML = X.coverHTML(k, X.coverData); cover.className = 'cover on-' + k; cover.hidden = false; if (name === 'run') X.inputOn(false); }
+    },
+    back() {
+      if (kind === 'pause') { App.resume(); return true; } if (kind === 'leave') { X.act.stay(); return true; } if (kind === 'call') { X.act.callNo(); return true; } if (kind) return true;
+      if (name === 'run') { App.pause(); return true; } if (name === 'title' || !scr) return false; const a = scr.back; if (a === 'none') return true; if (name === 'name' && !App.me.name) return false; App.sfx('tap'); (X.act[a] || X.act.home)(); return true;
+    },
+  };
+  return U;
+})();

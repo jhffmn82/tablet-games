@@ -1,0 +1,234 @@
+// All the sound. The sounds themselves live as text in snd-*.js (made by dev/sound, see docs/sound.md); this file brings them in by itself after the first
+// screen, a bit at a time. Whatever isn't there (yet), or a browser without sound, is just silence: nothing here ever throws.
+//   wake()                 on every touch: browsers want one before they play anything
+//   play(name, loudness)   one effect by name (menus call this); the names are in dev/sound/fx.py
+//   music(name | null)     menu boss bamboo festival falls peak dunes marsh forge moon; melts from one into the other
+//   heard(ev, near, view)  everything that happens in a fight (sim.tell). Hundreds a frame, so it only counts; settle() then plays a few sounds for all of them
+//   heat 0..1              how dangerous it is: brings in the second part of an area's tune. look() works it out ten times a second
+//   volume(k, 0..1)  hush(on)  vol { music, effects, voices }      voices: how loud people talk; left out, they follow the effects
+//   speak(who, moment, { seat, x, wait, sure })   one line of somebody (snd-v-<who>.js: spoken, made by dev/sound/pack.py; the small enemies' squeaks by dev/sound/voices.py): a ninja, a boss, 'master', 'foes'.
+//                          How often anybody opens their mouth is all in Sound.SPEAK and Sound.CHAT: that is the place to turn if it gets too much or too little
+class Sound {
+  constructor() {
+    this.vol = { music: .6, effects: .9 }; this.ctx = null; this.heat = 0; this.clips = {}; this.cold = {}; this.warm = []; this.thawing = {}; this.queue = []; this.busy = 0; this.last = {}; this.hot = {}; this.turn = {}; this.live = []; this.tune = null; this.disc = null; this.muffled = 0;
+    this.hits = new Map(); this.kills = 0; this.killX = 0; this.gems = 0; this.gemBig = 0; this.chain = 0; this.chainAt = -9; this.due = false; this.cds = {}; this.settle = this.settle.bind(this); Sound.one = this;
+    this.lines = {}; this.cast = {}; this.mouths = {}; this.owed = null; this.chatAt = -99; this.foeAt = 0; this.giggleAt = 0; this.killKind = '';
+    if (typeof document !== 'undefined') setTimeout(() => Sound.fetch('fx'), 700);
+  }
+
+  wake() {
+    if (!this.ctx) {
+      const C = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext); if (!C || this.deaf) return; let c; try { c = this.ctx = new C({ latencyHint: 'interactive' }); } catch (e) { this.deaf = true; return; }
+      const g = (v, to) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; }, M = Sound.MIX, stop = c.createDynamicsCompressor(); stop.threshold.value = -7; stop.knee.value = 6; stop.ratio.value = 12; stop.attack.value = .003; stop.release.value = .14; stop.connect(c.destination);
+      this.master = g(M.master, stop); this.sfx = g(this.vol.effects * M.effects, this.master); this.talk = g(this.loudly() * M.voices, this.master); this.band = g(this.vol.music * M.music, this.master); this.duck = g(1, this.band); this.soft = g(1, this.duck); const v = this.veil = c.createBiquadFilter(); v.type = 'lowpass'; v.Q.value = .4; v.frequency.value = 20000; v.connect(this.soft);
+      this.sides = [-.7, -.35, 0, .35, .7].map(p => { if (!p || !c.createStereoPanner) return this.sfx; const n = c.createStereoPanner(); n.pan.value = p; n.connect(this.sfx); return n; }); // five places across the screen, shared by all sounds: cheaper than one each
+      this.spots = [-.5, 0, .5].map(p => { if (!p || !c.createStereoPanner) return this.talk; const n = c.createStereoPanner(); n.pan.value = p; n.connect(this.talk); return n; });
+      Sound.fetch('fx'); this.watch = setInterval(() => this.look(), 100); if (this.tune) this.bring(this.tune); this.more();
+    }
+    if (this.ctx.state === 'suspended' && !this.hushed) { this.woke = performance.now(); const p = this.ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+  }
+  hush(on) { this.hushed = !!on; const c = this.ctx; if (!c) return; const p = on ? c.suspend() : c.resume(); if (p && p.catch) p.catch(() => {}); }
+  loudly() { const v = this.vol.voices; return v === undefined ? this.vol.effects : v; }
+  volume(k, v) { this.vol[k] = v; if (!this.ctx) return; const M = Sound.MIX, t = this.ctx.currentTime; this.talk.gain.setTargetAtTime(this.loudly() * M.voices, t, .02); this.sfx.gain.setTargetAtTime(this.vol.effects * M.effects, t, .02); this.band.gain.setTargetAtTime(this.vol.music * M.music, t, .02); }
+  awake() { return !!this.ctx && !this.hushed && (this.ctx.state === 'running' || performance.now() - (this.woke || -1e4) < 400); } // the very first tap should sound too
+
+  // --- from text to sound, without holding up a picture
+  static fetch(f) { // once each while it is wanted; a file that isn't there is just silence
+    if (Sound.got[f] || typeof document === 'undefined') return; Sound.got[f] = 'coming'; const s = document.createElement('script'); s.async = true; s.src = Sound.HOME + 'snd-' + f + '.js'; s.onload = () => s.remove(); s.onerror = () => { s.remove(); Sound.got[f] = 'none'; }; document.head.appendChild(s);
+  }
+  static take(f, all) { Sound.got[f] = all; const S = Sound.one; if (S) S.landed(f, all); } // the snd-*.js files call this
+  landed(f, all) {
+    if (f.startsWith('v-')) { const w = f.slice(2); if (this.cast[w]) this.hire(w, this.cast[w]); return; }
+    if (f !== 'fx') { if (this.tune === f) this.bring(f); else if (this.early === f) this.unpack(f); return; }
+    const first = ['tap', 'open', 'no', 'pick', 'cards', 'dash', 'hit', 'pop', 'gem', 'coin']; for (const n of Object.keys(all).sort((a, b) => (first.includes(b) ? 1 : 0) - (first.includes(a) ? 1 : 0))) { this.clips[n] = this.clips[n] || []; if (Sound.RARE.test(n)) this.cold[n] = all[n]; else all[n].forEach(d => this.queue.push([this.clips[n], d, d.length > 14000 ? 24000 : 32000])); } Sound.got.fx = 'in'; this.more();
+  }
+  // The rare ones stay packed until they are wanted, and only the last few are kept unpacked: less memory
+  thaw(name) {
+    const all = this.cold[name]; if (!all) return Promise.resolve(false); if (this.clips[name].length) { this.warm.splice(this.warm.indexOf(name), 1); this.warm.push(name); return Promise.resolve(true); }
+    return this.thawing[name] || (this.thawing[name] = Promise.all(all.map(d => Sound.decode(d, 24000))).then(L => { this.clips[name] = L; this.warm.push(name); while (this.warm.length > 10) this.clips[this.warm.shift()] = []; delete this.thawing[name]; return true; }, () => { delete this.thawing[name]; return false; }));
+  }
+  more() { while (this.busy < 2 && this.queue.length) { const [L, d, rate] = this.queue.shift(); this.busy++; Sound.decode(d, rate).then(b => { L.push(b); }, () => {}).then(() => { this.busy--; setTimeout(() => this.more(), 6); }); } }
+  static async decode(text, rate) { // at a lower rate than the file has: less memory, and a tablet's speakers can't tell
+    const n = text.length / 4 * 3 - (text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0), out = new Uint8Array(n), step = 120000; let at = 0;
+    for (let i = 0; i < text.length; i += step) { if (i) await new Promise(r => setTimeout(r, 0)); const s = atob(text.slice(i, i + step)); for (let j = 0; j < s.length; j++) out[at++] = s.charCodeAt(j); }
+    const O = window.OfflineAudioContext || window.webkitOfflineAudioContext, off = Sound.off || (Sound.off = {}); return (off[rate] || (off[rate] = new O(1, 1, rate))).decodeAudioData(out.buffer);
+  }
+
+  // --- music: one tune at a time, in two parts that run in step on the same clock (snd-<name>.js: { pad, len, base, heat }: a bit more than one round, so the seam is never heard)
+  music(name) {
+    name = name || null; if (name && !Sound.TUNES.includes(name)) return; if (name === this.tune) return; this.tune = name; this.early = null; if (!this.ctx) return; if (!name) return this.fade(1.2); this.bring(name);
+  }
+  bring(name) { // fetch, unpack, play; early: only get it ready (this.next)
+    const n = this.next; if (n && n.name === name) { this.next = null; return this.start(name, n.q, n.B); } this.next = null; this.unpack(name);
+  }
+  unpack(name) {
+    const q = Sound.got[name], mine = () => this.tune === name; if (q === 'none') { if (mine()) this.fade(1.5); return; } if (!q) return Sound.fetch(name); if (q === 'coming' || this.making === name) return; this.making = name; const slim = typeof navigator !== 'undefined' && (navigator.deviceMemory || 8) < 4, rate = slim ? 24000 : 32000;
+    Promise.all([Sound.decode(q.base, rate), q.heat ? Sound.decode(q.heat, rate) : null]).then(B => { if (this.making === name) this.making = null; Sound.got[name] = null; for (const b of B) if (b) Sound.seal(b, q); if (mine()) this.start(name, q, B); else if (this.early === name) this.next = { name, q, B }; }, () => { if (this.making === name) this.making = null; Sound.got[name] = 'none'; }); // the text goes too: it can be fetched again
+  }
+  start(name, q, B) {
+    const c = this.ctx, was = this.disc; if (was && was.name === name) return; const t = c.currentTime + .06, quick = name === 'boss' || !was; this.fade(quick ? .5 : 1.6); const all = c.createGain(), hot = c.createGain(); all.gain.setValueAtTime(0, t); all.gain.linearRampToValueAtTime(1, t + (quick ? .05 : 1.2)); all.connect(this.veil); hot.gain.value = name === 'boss' ? .35 : 0; hot.connect(all); this.heat = 0;
+    const R = typeof App !== 'undefined' && App.run, off = R && R.mateHere && name !== 'boss' && name !== 'menu' ? (R.S.tick / TICKS) % q.len : 0; const one = (b, to) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = q.pad; s.loopEnd = q.pad + q.len; s.connect(to); s.start(t, q.pad + off); return s; }; this.disc = { name, all, hot, s: [one(B[0], all), ...(B[1] ? [one(B[1], hot)] : [])] };
+  }
+  static seal(b, q) { // packing blurs the two ends of a round a hair differently: melt its last hundredth of a second into what comes just before its start
+    const r = b.sampleRate, n = Math.round(.012 * r), a = Math.round(q.pad * r), e = Math.round((q.pad + q.len) * r); for (let k = 0; k < b.numberOfChannels; k++) { const d = b.getChannelData(k); for (let i = 1; i <= n; i++) { const w = 1 - (i - 1) / n; d[e - i] += (d[a - i] - d[e - i]) * w; } for (let i = 0; i < 64; i++) d[e + i] = d[a + i]; }
+  }
+  fade(secs) { const d = this.disc; if (!d) return; this.disc = null; const t = this.ctx.currentTime; const g = d.all.gain; g.cancelAndHoldAtTime ? g.cancelAndHoldAtTime(t) : g.cancelScheduledValues(t); g.setTargetAtTime(0, t, secs / 4); for (const s of d.s) { s.onended = () => { s.disconnect(); s.buffer = null; }; s.stop(t + secs * 1.6); } setTimeout(() => d.all.disconnect(), secs * 1700 + 200); }
+  // Big moments: the music steps back for a while.
+  dip(to, secs) { if (!this.ctx) return; const t = this.ctx.currentTime, g = this.duck.gain; if (t < (this.dipTill || 0) && to > this.dipTo) return; this.dipTill = t + secs; this.dipTo = to; g.cancelScheduledValues(t); g.setTargetAtTime(to, t, .025); g.setTargetAtTime(1, t + secs, .4); }
+
+  // Ten times a second: how hot is the fight, is it waiting.
+  look() {
+    const c = this.ctx, A = typeof App !== 'undefined' ? App : null, r = A && A.run && A.run.sim ? A.run : null; if (!c || this.hushed) return; let want = 0, mute = 0; if (A) this.listen(A, r);
+    if (r) {
+      const S = r.S, p = S.P[r.me], E = S.E, n = E.length, t = S.time / TICKS; let near = 0; for (let i = this.odd = ((this.odd || 0) + 1) % 3; i < n; i += 3) { const e = E[i], x = e.x - p.x, y = e.y - p.y; if (x * x + y * y < 49) near++; }
+      want = .5 * Math.min(1, n / 160) + .4 * Math.min(1, near / 9) + .3 * Math.min(1, t / 540) - .12; if (p.hp < p.max * .3) want += .15; if (S.dir.boss) { const b = r.sim.enemy(S.dir.boss); want = b ? .5 + .6 * (1 - b.hp / b.max) : .4; } if (p.down) want = Math.min(want, .3); want = clamp(want, 0, 1);
+      mute = this.tune === 'menu' ? 0 : S.phase === 'choose' ? 1 : S.phase === 'pause' ? 2 : S.phase === 'over' ? 3 : 0; if (S.phase !== 'play') want = this.heat; const L = (r.sim.map.def || {}).length || TUNE.length; if (t > L - 15 && t < L && !S.dir.bossDone && this.tune !== 'boss' && this.early !== 'boss') { this.early = 'boss'; this.unpack('boss'); } // ready in time
+    }
+    this.heat += (want - this.heat) * (want > this.heat ? .07 : .03); const d = this.disc; if (d && d.s[1] && Math.abs(this.heat - (d.was ?? -1)) > .015) { d.was = this.heat; const h = clamp((this.heat - .12) / .6, 0, 1); d.hot.gain.setTargetAtTime(h * (2 - h), c.currentTime, .25); }
+    this.veiled(mute); if (r) this.foresee(r);
+  }
+  foresee(r) { // what lies about or is being offered will sound soon
+    const L = r.S.G, o = r.p.offers; if (o && this.cold[o.kind]) this.thaw(o.kind); if ((this.peek = (this.peek || 0) + 1) % 5) return; let n = 0; for (const d of L) { const k = d.kind; if (!/^(pow\.|treasure)/.test(k) || (d.x - r.p.x) ** 2 + (d.y - r.p.y) ** 2 > 150) continue; const f = k.startsWith('pow.') ? 'pow_' + k.slice(4) : 'treasure'; if (this.cold[f] && n++ < 3) this.thaw(f); }
+  }
+  veiled(m) { if (m === this.muffled) return; this.muffled = m; const t = this.ctx.currentTime; this.veil.frequency.cancelScheduledValues(t); this.veil.frequency.setTargetAtTime([20000, 1500, 700, 2500][m], t, m ? .09 : .2); this.soft.gain.cancelScheduledValues(t); this.soft.gain.setTargetAtTime([1, .8, .55, .6][m], t, .12); }
+
+  // --- voices. Whoever is needed is fetched and unpacked (part 'pick': only what the menu needs), whoever isn't is let go again
+  hire(who, part = 'all') {
+    if (this.cast[who] !== 'all') this.cast[who] = part; const f = 'v-' + who, T = Sound.got[f]; if (!T) return Sound.fetch(f); if (typeof T === 'string') return;
+    const L = this.lines[who] || (this.lines[who] = {}), first = ['pick', 'start', 'hello', 'come'], names = Object.keys(T).sort((a, b) => (first.includes(b) ? 1 : 0) - (first.includes(a) ? 1 : 0)), Q = []; for (const m of names) if (!L[m] && (this.cast[who] === 'all' || m === part)) { L[m] = []; if (who === 'foes') for (const d of T[m]) Q.push([L[m], d, 24000]); else { L[m].take = Math.floor(Math.random() * T[m].length); Q.push([L[m], T[m][L[m].take], 24000]); } } // of real speech only the next take is unpacked; speak() gets the one after it ready
+    this.queue.unshift(...Q); this.more();
+  }
+  only(L) { for (const w in this.cast) if (!L.includes(w)) { const gone = new Set(Object.values(this.lines[w] || {})); this.queue = this.queue.filter(q => !gone.has(q[0])); delete this.cast[w]; delete this.lines[w]; } }
+  // seat: whose mouth ('me' 'mate' 'foe' 'boss' 'master'): one mouth, one line at a time. A weightier line cuts a lighter one off, never the other way round; after: it waits for the end instead.
+  speak(who, m, o = {}) {
+    if (!this.awake() || !this.loudly()) return false; const q = Sound.SPEAK[m.split('_')[0]], L = (this.lines[who] || {})[m]; if (!q || !L || !L.length) return false; const C = Sound.CHAT, c = this.ctx, now = c.currentTime, seat = o.seat || 'me', M = this.mouths[seat] || (this.mouths[seat] = { till: -99, rank: 0, last: {}, s: null, g: null }), [often, gap, rank, v, wait] = q;
+    const O = seat === 'me' ? this.mouths.mate : seat === 'mate' ? this.mouths.me : null, both = O && now + wait < O.till ? O.till - now - wait + .1 : 0; if (both && rank < 4) return false; const after = Math.max(both, (o.after || rank > 3 && rank < M.rank + 2) && now < M.till ? M.till - now + .1 : 0); if (after > 3.5 && !o.after) return false; if (now < M.till && !after ? rank < M.rank + 2 : rank < 3 && now < M.till + (seat === 'foe' ? C.foes : C.rest)) return false; if (now - (M.last[m] ?? -999) < Math.max(gap, o.least || 0) || rank < 3 && seat !== 'foe' && now - this.chatAt < C.any || !o.sure && Math.random() >= often) return false;
+    if (now < M.till && M.s && !after) { M.g.gain.cancelScheduledValues(now); M.g.gain.setTargetAtTime(0, now, .015); try { M.s.stop(now + .07); } catch (e) { /* not begun yet */ } }
+    const T = L.take === undefined ? null : Sound.got['v-' + who][m], key = who + m, i = L.length > 1 ? this.turn[key] = ((this.turn[key] ?? Math.floor(Math.random() * L.length)) + 1 + Math.floor(Math.random() * (L.length - 1))) % L.length : 0, s = c.createBufferSource(), g = c.createGain(), at = now + wait + (o.wait || 0) + after, loud = v * (seat === 'mate' ? C.mate : 1); s.buffer = L[i]; s.playbackRate.value = .975 + Math.random() * .05; g.gain.value = loud; s.connect(g); g.connect(this.spots[clamp(Math.round((o.x || 0) * 1.6) + 1, 0, 2)]); s.onended = () => g.disconnect(); s.start(at);
+    const till = at + s.buffer.duration / s.playbackRate.value; M.s = s; M.g = g; M.take = T ? L.take : i; if (T && T.length > 1) { L.take = (L.take + 1 + Math.floor(Math.random() * (T.length - 1))) % T.length; L.length = 0; this.queue.unshift([L, T[L.take], 24000]); this.more(); } M.till = till; M.rank = rank; M.last[m] = now; if (seat !== 'foe') { if (rank < 3) this.chatAt = now; const deep = seat === 'mate' || rank < 3 ? C.dipLittle : C.dip, w = (at - now) * 1000; if (rank < 3) return true; if (w > 60) setTimeout(() => this.dip(deep, till - at), w); else this.dip(deep, till - at); } return true;
+  }
+  owe(who, m, seat, wait = 0, late = 3) { const now = this.ctx.currentTime; (this.owed || (this.owed = [])).push([who, m, seat, now + wait + late, now + wait]); } // to be said in a moment, or as soon as it is unpacked
+  // Ten times a second: who has to be here, and what nobody tells us (a fight begins, a ninja is looked at in the menu, a door is opened).
+  listen(A, r) {
+    const c = this.ctx, now = c.currentTime, screen = typeof UI !== 'undefined' ? UI.screen : '';
+    if (r && r !== this.fought) {
+      this.fought = r; const S = r.S, P = S.cfg.players, boss = (typeof AREAS !== 'undefined' && AREAS[S.cfg.area] || {}).boss, need = [...new Set([...P.map(p => p.hero), boss, 'foes', 'master'].filter(Boolean))]; this.only(need); for (const w of need) if (w !== 'master') this.hire(w); this.mouths = {}; this.giggleAt = now + 12; this.foeAt = now + 4;
+      if (S.time < 6 * TICKS) { this.owed = null; P.slice(0, 2).forEach((p, k) => (k === r.me ? this.owe(p.hero, 'start', 'me', .7, 9) : r.mateHere && !Sound.CHAT.near ? 0 : this.owe(p.hero, 'start', 'mate', 2.1, 9))); }
+    } else if (!r && this.fought) { this.fought = null; this.giggleAt = 0; }
+    if (r && this.giggleAt && now > this.giggleAt && r.S.phase === 'play' && A.live) { const p = r.S.P[r.me], E = r.S.E, C = Sound.CHAT; this.giggleAt = now + C.giggle[0] + Math.random() * (C.giggle[1] - C.giggle[0]); for (let t = 0; t < 12 && E.length; t++) { const e = E[Math.floor(Math.random() * E.length)], x = e.x - p.x, y = e.y - p.y, d = x * x + y * y; if (d > 6 && d < 110 && !e.boss) { this.speak('foes', 'hi_' + this.kin(e.kind, e.elite), { seat: 'foe', x: x / 13 }); break; } } }
+    if (!r) {
+      const on = screen === 'ninja' && A.stage ? A.stage.hero : null; if (on !== this.shown) { this.shown = on; if (on) { this.hire(on, 'pick'); this.owed = null; this.owe(on, 'pick', 'me'); } } if (screen !== this.door) { this.door = screen; if (screen === 'dojo' || screen === 'mastery') this.hire('master'); if (screen === 'dojo') this.owe('master', 'hello', 'master'); }
+    }
+    if (this.owed) { this.owed = this.owed.filter(o => { if (now < o[4]) return true; if (r && !A.live) { o[3] += .1; o[4] += .1; return true; } const L = (this.lines[o[0]] || {})[o[1]]; if (L && L.length) { const M = this.mouths[o[2]]; if (o[1] === 'pick' && M) M.till = Math.min(M.till, now); if (o[1] === 'pick' && M && M.s) { M.g.gain.setTargetAtTime(0, now, .015); } this.speak(o[0], o[1], { seat: o[2] }); return false; } return now < o[3]; }); if (!this.owed.length) this.owed = null; }
+  }
+  kin(kind, big) { return big || (typeof ENEMIES !== 'undefined' && ((ENEMIES[kind] || {}).mini || (ENEMIES[kind] || {}).guardian)) ? 'big' : Sound.KIN[kind] || 'imp'; }
+
+  // --- one effect. pan -1..1, rate: pitch
+  play(name, v = 1, pan = 0, rate = 0) {
+    if (!this.awake()) return false; const L = this.clips[name]; if (L && this.cold[name]) { const t = this.ctx.currentTime, ready = L.length > 0, p = this.thaw(name); if (!ready) { if (t - (this.last[name] ?? -99) < .3) return false; p.then(ok => { if (ok && this.ctx.currentTime - t < .8) this.play(name, v, pan, rate); }); return true; } } if (!L || !L.length) return false; const c = this.ctx, now = c.currentTime, gap = Sound.OFTEN[name] || .05, since = now - (this.last[name] ?? -99); if (since < gap) return false;
+    const R = Sound.ROOM, small = gap < .3 && !Sound.RARE.test(name) && !Sound.BIG[name] && !R.free.includes(name); if (small) { // in a crowd: never more than so many a second, never the same one all the time
+      this.room = Math.min(R.most, (this.room ?? R.most) + (now - (this.roomAt || 0)) * R.fill); this.roomAt = now; if (this.room < 1 + (R.last[name] || 0) + (v < .5 ? 1 : 0) || since < R.same * (this.odds = .6 + Math.random() * .8) * Math.min(1, Math.max(0, (this.hot[name] || 0) * Math.exp(-since / R.cool) - 1))) return false; this.room--;
+    } this.last[name] = now;
+    const hot = this.hot[name] = (this.hot[name] || 0) * Math.exp(-since / Sound.ROOM.cool) + 1; if (hot > 2 && gap < .3) v /= Math.pow(hot / 2, .3); const great = Sound.GREAT[name] || Sound.GREAT[name.slice(0, name.indexOf('_') + 1)] || 0; if (now < (this.still || 0) && great < this.stillBy && name !== 'ouch' && name !== 'down') v *= great ? .5 : R.under; if (great && v > .6) { if (now >= (this.still || 0) || great > this.stillBy) this.stillBy = great; this.still = Math.max(this.still || 0, now + great); for (const q of this.live) if (q.end > now && q.great < great) q.g.gain.setTargetAtTime(q.g.gain.value * (q.great ? .5 : R.under), now, .02); } if (v < .03) return false; // the more of the same, the quieter each
+    let live = this.live, k = 0; for (const q of live) if (q.end > now) live[k++] = q; live.length = k; const rank = v * (Sound.BIG[name] ? 9 : gap < .3 ? 1 : 3);
+    if (k >= Sound.VOICES) { let low = live[0]; for (const q of live) if (q.rank < low.rank) low = q; if (low.rank >= rank) return false; low.g.gain.setTargetAtTime(0, now, .008); low.s.stop(now + .04); live.splice(live.indexOf(low), 1); }
+    let i = 0; if (L.length > 1) i = this.turn[name] = ((this.turn[name] ?? 0) + 1 + Math.floor(Math.random() * (L.length - 1))) % L.length;
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = L[i]; s.playbackRate.value = rate || (Sound.EXACT[name] || Sound.BIG[name] || Sound.RARE.test(name) ? 1 : .94 + Math.random() * .12); g.gain.value = v; s.connect(g); g.connect(this.sides[clamp(Math.round(pan * 2.4) + 2, 0, 4)]); s.start(); live.push({ s, g, rank, great, end: now + s.buffer.duration / s.playbackRate.value });
+    const D = Sound.BIG[name]; if (D && v > .6 && (D[0] < .5 || now > (this.dipped || 0))) { if (D[0] >= .5) this.dipped = now + R.dips; this.dip(D[0], D[1]); } const W = Sound.MASTER[name]; if (W && typeof UI !== 'undefined' && W[2].includes(UI.screen)) { this.hire('master'); this.owe('master', W[0], 'master', W[1]); } return true;
+  }
+
+  // --- the fight. Called for every event of every step.
+  static weapon(T, id) { const M = Sound[T]; if (id in M) return M[id]; const w = typeof WEAPONS !== 'undefined' && WEAPONS[id], q = w && w.merged; return M[id] = q ? M[q[T === 'SWING' ? 0 : 1]] || null : null; } // a merged weapon without a line of its own swings like the one and lands like the other
+  // What flies or lies there without anybody telling: the newest shots and zones (ids only ever grow), each looked at once. Reads, never writes.
+  born(S, r, at) {
+    let top = S.id - 1; if (this.seen === undefined || this.seenIn !== S.cfg || this.seen > top) { this.seen = top; this.seenIn = S.cfg; return; } const old = this.seen; if (old === top) return; this.seen = top;
+    for (const L of [S.B, S.Z]) for (let i = L.length - 1; i >= 0 && L[i].id > old; i--) {
+      const o = L[i]; let f = Sound.BORN[o.look]; if (!f || o.foe || typeof f === 'function' && !(f = f(o))) continue; const x = at(o.x), me = S.P[r.me]; if (Math.abs(x) > 1.4 || Math.abs(o.y - me.y) > 16) continue; this.play(f, o.by === r.me ? 1 : .4, x);
+    }
+  }
+  heard(ev, near, view) {
+    if (!this.ctx) return; const k = ev.k;
+    if (k === 'hit') { if (!near) return; const w = ev.w || ev.kind, q = this.hits.get(w); const big = ev.crit && ev.n > (this.best = Math.max(ev.n, (this.best || 0) * .9995)) * .6 ? 1 : 0; if (q) { q.n++; q.crit += big; } else this.hits.set(w, { n: 1, crit: big, by: ev.by, x: ev.x }); }
+    else if (k === 'kill' && !ev.elite && !ev.boss) { if (near) { this.kills++; this.killX = ev.x; this.killKind = ev.kind; } else return; }
+    else if (k === 'take' && ev.kind === 'xp') { const r = view.run; if (r && ev.p !== r.me) return; this.gems++; if (ev.v > 20) this.gemBig++; }
+    else if (k === 'pulse' || k === 'fade' || k === 'spawn' && !ev.elite) return;
+    else { const f = Sound.EARS[k]; if (f) f(this, ev, near, view, ev.x === undefined || !view.at ? 0 : (ev.x - view.at[0]) / 13); const t = Sound.TALK[k]; if (t && view.run) t(this, ev, near, view.run, ev.x === undefined || !view.at ? 0 : (ev.x - view.at[0]) / 13); return; }
+    if (!this.due) { this.due = true; this.view = view; queueMicrotask(this.settle); }
+  }
+  // Once after each batch: a handful of sounds for everything that was counted.
+  settle() {
+    this.due = false; if (!this.awake()) { this.hits.clear(); this.kills = this.gems = this.gemBig = 0; return; } const V = this.view, r = V.run, S = V.S, now = this.ctx.currentTime, at = x => (V.at ? (x - V.at[0]) / 13 : 0); let left = this.live.length > 14 ? 1 : 2, crit = 0, all = 0, x = 0;
+    if (r && S && S.B) this.born(S, r, at);
+    if (r && S) for (const p of S.P) for (const w of p.weapons) { const id = p.k + w.id, was = this.cds[id]; this.cds[id] = w.cd; if (was !== undefined && w.cd > was + 1) { const f = Sound.WAY[w.id + '.' + p.style] || Sound.weapon('SWING', w.id); if (w.evo && p.k === r.me) this.play('sw_evo', .8, at(p.x)); if (f && now - (this.swung || 0) > .06 && (p.k === r.me || Math.abs(at(p.x)) < 1.2)) { if (this.play(f, p.k === r.me ? .9 : .4, at(p.x))) this.swung = now; } } }
+    const rank = ([w, q]) => (this.last[Sound.weapon('TOUCH', w)] ?? -99) + (r && q.by === r.me ? 0 : .5); for (const [w, q] of this.hits.size > 1 ? [...this.hits].sort((a, b) => rank(a) - rank(b)) : this.hits) { all += q.n; crit += q.crit; x = q.x; const f = S && S.P[q.by] && Sound.WAYT[w + '.' + S.P[q.by].style] || Sound.weapon('TOUCH', w); if (left && f && now - (this.struck || 0) > .035) { const p = S && S.P[q.by], own = p && Math.random() < .35 ? Sound.STYLE[p.style] : null; if (this.play(own || f, (r && q.by === r.me ? .75 : .4) * Math.min(1.25, .8 + q.n * .06), at(q.x))) { left--; this.struck = now; } } }
+    if (all) { if (left) this.play('hit', Math.min(1, .55 + all * .05), at(x)); if (crit) this.play('lucky', .7, at(x)); this.hits.clear(); }
+    if (this.kills) { this.play(this.kills > 7 ? 'puff' : 'pop', Math.min(1.1, .7 + this.kills * .06), at(this.killX)); if (now > this.foeAt) { const C = Sound.CHAT.squeak; this.foeAt = now + C[0] + Math.random() * (C[1] - C[0]); this.speak('foes', 'pop_' + this.kin(this.killKind), { seat: 'foe', x: at(this.killX) }); } this.kills = 0; }
+    if (this.gems) { if (this.gemBig) this.play('gemBig', .9); else { const n = this.chain = now - this.chainAt < .5 ? Math.min(this.chain + (now - (this.last.gem ?? -9) > .055 ? 1 : 0), 14) : 0; if (this.play('gem', .85, 0, Sound.LADDER[n])) this.chainAt = now; } this.gems = this.gemBig = 0; }
+  }
+}
+Object.assign(Sound, {
+  one: null, got: {}, HOME: 'js/', VOICES: 26, TUNES: ['menu', 'boss', 'bamboo', 'festival', 'falls', 'peak', 'dunes', 'marsh', 'forge', 'moon'],
+  MIX: { master: .92, music: .95, effects: 1, voices: 1.1 },
+  // HOW OFTEN anybody speaks, all in one place. [chance, seconds before the same mouth says such a thing again, weight, loudness, seconds to wait]
+  // Weight 1 and 2 are everyday things: they also keep CHAT.rest after that ninja's last line and CHAT.any after anybody's last everyday line. 3 and up are always told, if nothing weightier is being said.
+  SPEAK: {
+    pick: [1, 0, 3, .95, 0], start: [1, 20, 3, 1, 0], dash: [.2, 12, 1, .75, 0], hurt: [.4, 14, 2, .9, .03], level: [.4, 25, 2, .9, .5], art: [.6, 40, 2, 1, .02], twin: [1, 60, 5, 1, .05], wake: [1, 15, 4, 1, .75], lift: [1, 4, 4, 1, 0], fall: [1, 3, 5, 1, .1], up: [1, 3, 4, 1, .45], win: [1, 5, 6, 1, .35], lose: [1, 5, 6, 1, .35], // ninjas
+    hello: [.6, 90, 3, .9, .25], buy: [.6, 12, 2, .9, .3], learn: [.7, 10, 2, .9, .55], no: [.35, 25, 1, .8, .2], praise: [.7, 30, 3, .9, 0], comfort: [.8, 30, 3, .9, 0], // the dojo master
+    come: [1, 10, 6, 1, 1.5], phase: [1, 6, 5, 1, .35], beaten: [1, 5, 7, 1, .12], // bosses
+    pop: [.55, .5, 1, .8, .01], hi: [.8, 3, 2, .8, 0], // the small fry; the strong ones among them use these too
+  },
+  CHAT: { rest: 2, any: 4, foes: .6, mate: .5, dip: .6, dipLittle: .8, near: 0, squeak: [6, 14], giggle: [15, 30] }, // rest, foes: seconds of quiet after a ninja's line, after a foe's. mate: how loud the friend is. dip: how far the music steps back. squeak, giggle: seconds from one foe to the next
+  LADDER: [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33].map(n => Math.pow(2, (n - 5) / 12)), // a quick chain of gems climbs a five-note scale
+  // Seconds between two of the same. Anything under .3 also gets quieter when there are many.
+  // Small sounds together: fill = how many a second when it goes on and on, most = how many at once, same = seconds between two of one kind once it has been heard a few times. last: these only get what the others leave. free: never counted
+  ROOM: { fill: 16, most: 6, same: .4, cool: 1.2, under: .3, dips: 8, last: { hit: 2, lucky: 1 }, free: ['gem', 'gemBig', 'coin', 'heart', 'tap', 'dash', 'jump', 'land', 'ouch', 'loot', 'shield', 'close'] },
+  // Great moments: for so many seconds everything smaller sounds much softer (ROOM.under), a lesser great one half as loud
+  GREAT: { saved: 1.2, awaken: 1.6, twin: 1.2, treasure: 1.4, relic: 1.5, scroll: 1, link: 1.1, guardian: 1.3, close: .7, done: .8, win: 2, lose: 2, boss: 1.6, bossfall: 2, mini: .9, rise: .8, phase: .6, chestRare: 1, level: .4, ult_: .7, art_: .4, pow_: .6, dive_: .25 },
+  RARE: /^(pow_|ult2?_|dive_|treasure|relic|scroll|link|guardian|win|lose|bossfall|awaken|storm$|horn|saved)/, // these stay packed until wanted (thaw)
+  OFTEN: { sw_whip: .16, sw_pumpkin: .3, squash: .22, sw_sun: 1.2, dragonshot: 1.4, quake4: 1.3, wards: 1.3, wardpop: .6, corn: .16, cloudlet: 1.3, stormball: 1, keg: 1.2, kegboom: .28, comet: .5, icebreak: .2, icebell: 3.5, cord: 1.1, saved: 5, boomBig: .22, close: .25, dive_ember: .2, dive_tide: .2, dive_volt: .2, dive_stone: .2, dive_bloom: .2, dive_shade: .2, hit: .13, pop: .07, puff: .12, gem: .055, gemBig: .12, coin: .06, lucky: 1, heavy: .1, im_bomb: .11, im_stone: .1, im_fire: .12, im_water: .1, im_bolt: .1, im_leaf: .1, im_shadow: .1, im_ice: .1, im_blade: .08, im_star: .07, im_blunt: .08, im_bow: .08, im_chain: .09, im_paper: .09, im_drum: .12, im_beast: .18, sw_blade: .12, sw_star: .1, sw_kunai: .1, sw_caltrops: .16, sw_nun: .12, sw_wheel: .2, im_kunai: .07, im_caltrops: .08, im_nun: .08, im_wheel: .09, sw_evo: 1.1, awaken: 2.5, mg_galaxy: .5, mg_dragon: .5, mg_rocket: .5, mg_moonbow: .5, mg_meteor: .5, mg_typhoon: .5, mg_parade: .5, mg_circle: .5, mg_stormbow: .5, mg_cranes: .5, mg_tigers: .5, mg_lotus: .5, sw_blunt: .12, sw_bow: .12, sw_bomb: .16, sw_chain: .18, sw_paper: .14, sw_leaf: .16, sw_drum: .22, sw_beast: .6, sw_glow: .2, stomp: .22, thud: .2, crash: .16, blink: .15, chime: .15, warn: 2.5, gong: 4, heal: .7, shield: .15, dodge: .15, jump: .1, land: .12, dive: .1, power: .5, ouch: .18, hurtMate: .3, jar: .08, call: .6, horn: 3, storm: 4, rumble: 1.5, elite: .25, tap: .04, loot: .05 },
+  EXACT: { cards: 1, level: 1, learn: 1, buy: 1, heal: 1, ready: 1, heart: 1, gemBig: 1, chime: 1, shrine: 1, chestOpen: 1, pick: 1, open: 1, loot: 1, done: 1, gone: 1, warn: 1, horn: 1 },
+  // The big ones: [how far the music goes down, for how long]
+  BIG: { saved: [.45, 1.4], win: [.12, 3.2], lose: [.12, 4], boss: [.3, 2.2], bossfall: [.25, 2.6], twin: [.35, 2], awaken: [.4, 1.9], phase: [.5, 1.2], art_ember: [.55, 1.5], art_tide: [.55, 1.5], art_volt: [.55, 1.5], art_stone: [.55, 1.5], art_bloom: [.55, 1.5], art_shade: [.45, 1.4], rise: [.55, 1], down: [.4, 1.4], level: [.65, .7], close: [.5, .7], chestRare: [.4, 1.6], mini: [.55, 1.2], ult_ember: [.5, 1.5], ult_tide: [.5, 1.5], ult_volt: [.5, 1.5], ult_stone: [.5, 1.5], ult_bloom: [.5, 1.5], ult_shade: [.5, 1.5], guardian: [.45, 1.5], treasure: [.5, 1.4], relic: [.55, 1.4], scroll: [.6, 1.1], link: [.5, 1.2], gong: [.7, 1.2] },
+  SWING: { kunai: 'sw_kunai', shuriken: 'sw_star', katana: 'sw_blade', sickle: 'sw_chain', staff: 'sw_blunt', nunchaku: 'sw_nun', bow: 'sw_bow', bombs: 'sw_bomb', caltrops: 'sw_caltrops', wheel: 'sw_wheel', fan: 'sw_leaf', talisman: 'sw_paper', drum: 'sw_drum', lantern: 'sw_glow', scroll: 'sw_beast', galaxy: 'mg_galaxy', dragon: 'mg_dragon', rocket: 'mg_rocket', moonbow: 'mg_moonbow', meteor: 'mg_meteor', typhoon: 'mg_typhoon', parade: 'mg_parade', circle: 'mg_circle', stormbow: 'mg_stormbow', cranes: 'mg_cranes', tigers: 'mg_tigers', lotus: 'mg_lotus' },
+  // A weapon that is something else altogether with one style
+  WAY: { 'katana.bloom': 'sw_whip', 'wheel.bloom': 'sw_pumpkin', 'lantern.bloom': 'sw_sun' }, WAYT: { 'katana.bloom': 'im_leaf', 'wheel.bloom': 'im_blunt', 'lantern.bloom': 'im_leaf' },
+  // Shots and zones by their look, heard as they appear: a name, or a function of the thing that gives one
+  BORN: {
+    'x.dragon': 'dragonshot', 'x.corn': 'corn', 'x.ball': 'stormball', 'x.keg': 'keg', 'x.comet': 'comet', 'x.cloud': 'cloudlet', squash: 'squash', paper: b => b.end === 'tal.wash' && 'wards', splash: z => z.w === 'talisman' && 'wardpop', 'x.shatter': z => (z.r > 4 ? 'icebell' : 'icebreak'),
+    zap: z => z.on === 'x.lift' && 'cord', quake: z => z.on === 'wp.stun' && 'quake4', boom: z => (z.kind === 'chain' && z.r === 2.7 ? 'kegboom' : z.kind === 'extra' && z.r === 6 && z.push === 6 && 'saved'),
+  },
+  STYLE: { ember: 'im_fire', tide: 'im_water', volt: 'im_bolt', stone: 'im_stone', bloom: 'im_leaf', shade: 'im_shadow' },
+  // What strikes: a weapon, or the kind of harm a style does.
+  TOUCH: { kunai: 'im_kunai', shuriken: 'im_star', katana: 'im_blade', sickle: 'im_chain', staff: 'im_blunt', nunchaku: 'im_nun', bow: 'im_bow', bombs: 'im_bomb', caltrops: 'im_caltrops', wheel: 'im_wheel', fan: 'im_leaf', talisman: 'im_paper', drum: 'im_drum', lantern: 'im_fire', scroll: 'im_beast', galaxy: 'im_star', dragon: 'im_blade', rocket: 'im_bomb', moonbow: 'im_wheel', meteor: 'im_chain', typhoon: 'im_drum', parade: 'im_beast', circle: 'im_bomb',
+    burn: 'im_fire', fire: 'im_fire', sun: 'im_fire', water: 'im_water', wave: 'im_water', ice: 'im_ice', zap: 'im_bolt', bolt: 'im_bolt', quake: 'im_stone', rock: 'im_stone', sand: 'im_stone', mud: 'im_water', poison: 'im_leaf', spore: 'im_leaf', bamboo: 'im_leaf', flower: 'im_leaf', sprout: 'im_leaf', helper: 'im_leaf', string: 'im_bow', cut: 'im_blade', reap: 'im_blade', moon: 'im_shadow', copy: 'im_shadow', pop: 'im_bomb', lantern2: 'im_fire', star: 'im_star', heavy: 'heavy', art: 'heavy', twin: 'heavy', gong: 'im_drum' },
+  STY: { bell: 'chime', bloomburst: 'im_leaf', bolt: 'im_bolt', burst: 'im_bomb', butter: 'im_leaf', claw: 'im_blade', copy: 'im_shadow', crash: 'im_water', cut: 'im_blade', dashzap: 'im_bolt', eye: 'im_shadow', freeze: 'im_ice', grab: 'im_shadow', icewave: 'im_ice', kick: 'im_blunt', leap: 'sw_leaf', pop: 'im_bomb', pull: 'im_shadow', pulse: 'im_drum', quake: 'im_stone', queenburst: 'im_leaf', rage: 'im_fire', root: 'im_leaf', saved: 'shield', share: 'heal', shatter: 'im_ice', shell: 'shield', shelter: 'shield', snap: 'im_leaf', spikes: 'im_stone', spores: 'im_leaf', sprout: 'im_leaf', statue: 'im_stone', stomp: 'im_stone', swap: 'blink', thornring: 'im_leaf', thunder: 'im_bolt', walk: 'im_stone', wild: 'im_leaf', zap: 'im_bolt' },
+  MASTER: { buy: ['buy', 0, ['dojo']], learn: ['learn', 0, ['mastery']], no: ['no', 0, ['dojo', 'mastery']], win: ['praise', 3.6, ['end', 'run']], lose: ['comfort', 4.9, ['end', 'run']] }, // the master has a word for these effects: [which, seconds later, on these screens]
+  KIN: { sprout: 'sprite', whisp: 'sprite', brolly: 'imp', piper: 'imp', hatguard: 'tin', stalk: 'beast', chochin: 'ghost', maskling: 'imp', cracker: 'imp', tumbler: 'sprite', drummer: 'beast', fishbowl: 'drop', frogling: 'beast', kappa: 'drop', snapper: 'bug', skykoi: 'drop', dewdrop: 'drop', dewlet: 'drop', lotus: 'sprite', snowling: 'sprite', icebat: 'bug', furry: 'beast', frostwolf: 'beast', mirror: 'tin', bell: 'tin', scarab: 'bug', nipper: 'beast', claysoldier: 'tin', stinger: 'bug', twister: 'ghost', urn: 'ghost', wisp: 'ghost', sporecap: 'sprite', mudhand: 'drop', needlefly: 'bug', longtongue: 'beast', reedwitch: 'imp', spiderling: 'bug', cinder: 'imp', cog: 'tin', bellows: 'beast', fuserat: 'imp', ironguard: 'tin', smith: 'imp', kettle: 'tin', rabbit: 'sprite', starling: 'sprite', papersamurai: 'tin', starcaller: 'ghost', mirrorninja: 'imp', prism: 'sprite', comet: 'sprite',
+    bowreed: 'imp', polemonkey: 'beast', sparkler: 'sprite', stilter: 'imp', spoutshell: 'drop', netotter: 'beast', snowmole: 'beast', chillghost: 'ghost', wrapper: 'ghost', sunpriest: 'imp', pufftoad: 'drop', snaproot: 'sprite', drillmole: 'beast', moonarcher: 'imp', runner: 'sprite', brute: 'imp', 'area.nest': 'bug', 'area.thief': 'sprite', 'area.ward': 'tin' },
+  // Who says what when something happens in the fight. R: the run
+  TALK: (() => {
+    const say = (S, R, k, m, o = {}) => { const c = R.S.cfg.players[k]; if (k !== R.me && R.mateHere && !Sound.CHAT.near) return false; return !!c && S.speak(c.hero, m, { seat: k === R.me ? 'me' : 'mate', ...o }); }, both = (S, R, m, gap, wait = 0, after = false) => { say(S, R, R.me, m, { wait, after }); if (R.S.cfg.players.length > 1 && !R.S.P[1 - R.me].gone) say(S, R, 1 - R.me, m, { wait: wait + gap, after }); }, boss = (S, kind, m) => S.speak(kind, m, { seat: 'boss' });
+    return {
+      dash: (S, e, n, R, x) => n && say(S, R, e.p, 'dash', { x }), dive: (S, e, n, R, x) => n && say(S, R, e.p, 'dash', { x }), jump: (S, e, n, R, x) => n && Math.random() < .35 && say(S, R, e.p, 'dash', { x }), close: (S, e, n, R, x) => n && Math.random() < .3 && say(S, R, e.p, 'level', { x }), ult: (S, e, n, R, x) => { if (!e.again && n) say(S, R, e.p, 'art', { x }); }, ouch: (S, e, n, R, x) => { const p = R.S.P[e.p]; if (n && p && !p.down) say(S, R, e.p, 'hurt', { x, sure: e.n > p.max * .16 }); },
+      tech: (S, e, n, R, x) => { if (!e.twin) say(S, R, e.p, 'art', { x }); }, twin: (S, e, n, R) => say(S, R, R.S.cfg.players.length > 1 ? ((R.S.team || {}).twins || 0) % 2 : 0, 'twin'), evolve: (S, e, n, R) => say(S, R, e.p, 'wake'), merge: (S, e, n, R) => say(S, R, e.p, 'wake'), level: (S, e, n, R) => say(S, R, R.me, 'level'),
+      down: (S, e, n, R) => say(S, R, e.p, 'fall'), rise: (S, e, n, R) => { if (!e.own) say(S, R, 1 - e.p, 'lift'); say(S, R, e.p, 'up', { wait: e.own ? 0 : .5 }); }, over: (S, e, n, R) => both(S, R, e.won ? 'win' : 'lose', .75, e.won ? .9 : 0, true),
+      boss: (S, e) => boss(S, e.kind, 'come'), bossPhase: (S, e) => boss(S, e.kind, 'phase'), mini: S => S.speak('foes', 'hi_big', { seat: 'foe', sure: true, wait: .5 }), guardian: (S, e) => { if (e.on !== 0 && e.on !== false) S.speak('foes', 'hi_big', { seat: 'foe', sure: true, wait: .5 }); }, fury: S => S.speak('foes', 'hi_big', { seat: 'foe', sure: true, wait: .15 }),
+      kill: (S, e, n, R, x) => { if (e.boss) boss(S, e.kind, 'beaten'); else if (n) S.speak('foes', 'pop_big', { seat: 'foe', x }); }, spawn: (S, e) => S.speak('foes', 'hi_big', { seat: 'foe' }),
+    };
+  })(),
+  AREA: { shrine: 'shrine', unlock: 'unlock', plates: 'unlock', done: 'done', gone: 'gone', start: 'chime', light: 'chime', dry: 'im_water', gong: 'gong', warp: 'warp', press: 'stomp', hint: 'chime', secret: 'done', horn: 'horn', gift: 'gemBig', wake: 'horn', crash: 'crash', rumble: 'rumble', beam: 'chime', jar: 'jar', key: 'gemBig', storm: 'storm', turn: 'rumble' },
+  EARS: {
+    kill: (S, e, n, V, x) => S.play(e.boss ? 'bossfall' : 'elite', e.boss ? 1 : n ? 1 : .4, x), spawn: (S, e) => S.play('warn', .7), boss: S => S.play('boss'), mini: S => S.play('mini'), bossPhase: S => S.play('phase'), bossDark: S => S.play('storm', .8),
+    moment: (S, e) => { if (e.say) S.play('gong', .9); else if (/ring|swarm|wall|pincer|stream|worm|rolls|wave/.test(e.do)) S.play('warn', .9); }, say: (S, e) => { if (e.tone === 'bad') S.play('warn', .8); },
+    tech: (S, e, n, V) => { if (!e.twin) S.play('art_' + e.style, e.p === V.run.me ? 1 : n ? .7 : .35); }, twin: S => S.play('twin'), evolve: (S, e, n, V) => S.play('awaken', e.p === V.run.me ? 1 : .5), merge: (S, e, n, V) => S.play('awaken', e.p === V.run.me ? 1 : .5),
+    level: S => S.play('level'), choose: S => S.veiled(1), kiFull: (S, e, n, V) => { if (e.p === V.run.me) S.play('ready'); }, ouch: (S, e, n, V, x) => { if (e.p === V.run.me) S.play('ouch', clamp(.65 + e.n / 60, .65, 1.1)); else if (n) S.play('hurtMate', 1, x); },
+    heal: (S, e, n, V, x) => { if (n) S.play('heal', (e.p === V.run.me ? .8 : .4) * clamp(.4 + e.n / 20, .4, 1), x); }, shield: (S, e, n, V, x) => n && S.play('shield', e.p === V.run.me ? 1 : .5, x), dodge: (S, e, n, V, x) => n && S.play('dodge', e.p === V.run.me ? 1 : .5, x),
+    down: (S, e, n, V) => S.play('down', e.p === V.run.me ? 1 : .8), rise: S => S.play('rise'), warp: (S, e, n, V, x) => n && S.play('blink', .7, x), dash: (S, e, n, V, x) => n && S.play('dash', e.p === V.run.me ? 1 : .4, x), jump: (S, e, n, V, x) => n && S.play('jump', e.p === V.run.me ? 1 : .4, x), dive: (S, e, n, V, x) => n && S.play('dive', e.p === V.run.me ? 1 : .4, x), land: (S, e, n, V, x) => n && S.play(e.dive ? (S.clips['dive_' + e.style] ? 'dive_' + e.style : 'stomp') : 'land', e.p === V.run.me ? 1 : .4, x), emote: (S, e, n, V, x) => S.play('emote', 1, x),
+    take: (S, e, n, V, x) => { const me = e.p === V.run.me; if ((!me && !n) || /^pow\.|^treasure/.test(e.kind)) return; const f = { coin: 'coin', heart: 'heart', magnet: 'magnet', chest: 'gemBig' }[e.kind] || 'chime'; S.play(f, me ? 1 : .45, x); },
+    stomp: (S, e, n, V, x) => n && S.play('stomp', clamp(.5 + (e.r || 2) * .12, .5, 1), x), bonk: (S, e, n, V, x) => n && S.play('thud', clamp(.4 + (e.size || .5) * .5, .4, 1), x), blink: (S, e, n, V, x) => n && S.play('blink', e.boss ? 1 : .6, x), aid: (S, e, n, V, x) => n && S.play('chime', .4, x), call: (S, e, n, V, x) => n && S.play('call', e.p === V.run.me ? 1 : .5, x), bye: (S, e, n, V, x) => n && S.play('puff', .7, x),
+    sty: (S, e, n, V, x) => { const f = n && Sound.STY[e.do]; if (f) S.play(f, .7, x); }, area: (S, e, n, V, x) => { const f = Sound.AREA[e.what]; if (f && (n || Sound.BIG[f] || f === 'horn')) S.play(f, n ? .95 : .6, x); },
+    power: (S, e, n, V, x) => { const f = 'pow_' + e.id, me = e.p === V.run.me; if (me || n) S.play(S.clips[f] ? f : 'power', me ? 1 : .5, me ? 0 : x); }, powerEnd: (S, e, n, V) => { if (e.p === V.run.me) S.play('powerEnd'); }, relic: (S, e, n, V) => S.play('relic', e.p === V.run.me ? 1 : .6), scroll: (S, e, n, V) => { if (e.p === V.run.me) S.play('scroll'); }, treasure: S => S.play('treasure'), link: S => S.play('link'), close: (S, e, n, V, x) => n && S.play('close', e.p === V.run.me ? 1 : .4, x),
+    ult: (S, e, n, V, x) => { const me = e.p === V.run.me; const st = (/^[a-z]+/.exec(e.id) || ['ember'])[0]; if (!me && !n) return; if (e.again) S.play('ult2_' + st, me ? .9 : .4, me ? 0 : x); else S.play('ult_' + st, me ? 1 : .45, me ? 0 : x); },
+    guardian: (S, e) => { if (e.on !== 0 && e.on !== false) S.play('guardian'); }, fury: (S, e, n, V, x) => S.play('phase', .8, x), lair: (S, e, n) => { if (e.open) S.play('gong', .6); else if (e.won) S.play('done'); else if (n) S.play('gone', .8); }, gate: S => S.play('unlock', .8), boomBig: (S, e, n, V, x) => n && S.play('boomBig', clamp(.55 + (e.r || 3) * .07, .6, 1), x),
+  },
+});

@@ -1,6 +1,6 @@
 # Tablet games
 
-Six web games packed as Android apps, and the page that installs them: https://jhffmn82.github.io/tablet-games/
+Seven web games packed as Android apps, and the page that installs them: https://jhffmn82.github.io/tablet-games/
 
 | App | Game's repo |
 |---|---|
@@ -10,6 +10,7 @@ Six web games packed as Android apps, and the page that installs them: https://j
 | Canadian Healthcare | [canadian-healthcare](https://github.com/jhffmn82/canadian-healthcare) |
 | Doodle Heat | its own folder |
 | Rumble Trucks | its own folder, with its own Android project |
+| Spirit Ninjas | its own folder, with its own Android project |
 
 Each app is a full-screen WebView with the whole game inside, so it plays with no internet and keeps its own saves. `android/` is one
 project with a flavor per game. The games themselves live in their own repos.
@@ -41,7 +42,7 @@ To send out a change to the apps themselves (`android/`), raise `versionCode` in
 
 Android won't let an app replace itself quietly, so the old ones show a message that leads to the install page.
 
-Rumble Trucks is always sent from inside a finished, tested app, because its folder may be half-changed:
+Rumble Trucks and Spirit Ninjas (`ninjas`) are always sent from inside a finished, tested app, because their folders may be half-changed:
 
     python tools/publish.py trucks path/to/rumble-trucks.apk           # a change to the game
     python tools/publish.py trucks path/to/rumble-trucks.apk --apps    # and a new versionCode

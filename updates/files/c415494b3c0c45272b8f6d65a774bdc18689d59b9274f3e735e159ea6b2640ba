@@ -1,0 +1,844 @@
+// The eight areas: ground plans, waves, moments, what there is to find and do. Owned by the level design session.
+// This file is put together by dev/area-join.cjs from dev/area-1-kit.js, area-2-things.js, area-3-plans.js, area-4-runs.js: change those, then join.
+//
+// 1. Plan: the kit for drawing ground plans (runs once per area; only D, seeded, hash2, noise2).
+// 2. THING: everything to find and do (shrines, gates, plates, circles, escorts ...), hazards, special moments. Memory only in sim.S.area.
+// 3. The eight plans.   4. Their runs: waves and moments.
+// How the parts are named for looks (areas-look.js), sounds and the UI: see docs/areas.md.
+(() => {
+const R45 = Math.PI / 4, R90 = Math.PI / 2;
+// Metres inside a piece of ground (below 0: outside it): disc { x, y, r }, box { x, y, w, h, a }, or way { x0, y0, x1, y1, w }.
+const within = (s, x, y) => {
+  if (s.x0 !== undefined) { const ex = s.x1 - s.x0, ey = s.y1 - s.y0, t = clamp(((x - s.x0) * ex + (y - s.y0) * ey) / (ex * ex + ey * ey || 1), 0, 1); return s.w / 2 - D.len(x - s.x0 - ex * t, y - s.y0 - ey * t); }
+  const dx = x - s.x, dy = y - s.y; if (s.r !== undefined) return s.r - D.len(dx, dy); const c = s.a ? D.cos(s.a) : 1, n = s.a ? D.sin(s.a) : 0, u = Math.abs(dx * c + dy * n) - s.w / 2, v = Math.abs(dy * c - dx * n) - s.h / 2; const a = Math.max(u, 0), b = Math.max(v, 0); return -(Math.sqrt(a * a + b * b) + Math.min(Math.max(u, v), 0));
+};
+const odd = v => Math.floor(v / 2) * 2 + 1;
+const segs = (pts, w) => pts.slice(1).map((p, i) => ({ x0: pts[i][0], y0: pts[i][1], x1: p[0], y1: p[1], w }));
+
+// Lists by 8 m squares, each thing listed in every square within far metres of it, so looking round is quick.
+class Bins {
+  constructor(w, h, far) { this.w = Math.ceil(w / 8); this.h = Math.ceil(h / 8); this.far = far; this.b = Array.from({ length: this.w * this.h }, () => []); }
+  push(...L) { for (const s of L) { const way = s.x0 !== undefined, R = this.far + (way ? s.w / 2 : s.r !== undefined ? s.r : D.len(s.w, s.h) / 2), x0 = (way ? Math.min(s.x0, s.x1) : s.x) - R, x1 = (way ? Math.max(s.x0, s.x1) : s.x) + R, y0 = (way ? Math.min(s.y0, s.y1) : s.y) - R, y1 = (way ? Math.max(s.y0, s.y1) : s.y) + R; for (let y = Math.max(0, Math.floor(y0 / 8)); y <= Math.min(this.h - 1, Math.floor(y1 / 8)); y++) for (let x = Math.max(0, Math.floor(x0 / 8)); x <= Math.min(this.w - 1, Math.floor(x1 / 8)); x++) this.b[y * this.w + x].push(s); } }
+  at(x, y) { return this.b[clamp(Math.floor(y / 8), 0, this.h - 1) * this.w + clamp(Math.floor(x / 8), 0, this.w - 1)]; }
+}
+class Plan {
+  constructor(w, h, seed) { this.size = [w, h]; this.w = w; this.h = h; this.r = seeded(seed); this.solids = []; this.paint = []; this.deco = []; this.pois = []; this.jars = []; this.nooks = []; this.free = new Bins(w, h, 4); this.near = new Bins(w, h, 6.5); this.land = null; this.starts = [[w / 2 - 1, h / 2], [w / 2 + 1, h / 2]]; }
+  rnd(a, b) { return a + (b - a) * this.r(); }
+  // --- the ground's colours
+  spot(k, x, y, r, o) { this.paint.push({ k, x, y, r, ...o }); return this; }
+  area(k, x, y, w, h, a = 0, o) { this.paint.push({ k, x, y, w, h, a, ...o }); return this; }
+  way(k, line, w, o) { this.paint.push({ k, line, w, ...o }); return this; }
+  // Points along a smooth curve through pts.
+  curve(pts, n = 5) { const o = [], P = i => pts[clamp(i, 0, pts.length - 1)]; for (let i = 0; i + 1 < pts.length; i++) for (let j = 0; j < n; j++) { const t = j / n, a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2); o.push([0, 1].map(q => .5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t))); } o.push(pts[pts.length - 1]); return o; }
+  // --- solid things
+  add(s) { this.solids.push(s); this.near.push(s); return this; }
+  put(look, x, y, r, o) { return this.add({ x, y, r, look, n: this.r(), ...o }); }
+  block(look, x, y, w, h, a = 0, o) { return this.add({ x, y, w, h, a, look, n: this.r(), ...o }); }
+  // A wall from point to point. gaps: [[from, to] metres along it] left open; a gate of mine goes in { gate: n } gaps.
+  // Enemies find their way on squares of 2 m, looked at in the middle: a straight wall thinner than 1.35 m has to lie on an odd number or they would not see it.
+  wall(look, x0, y0, x1, y1, t, gaps = [], o) {
+    if (t < 1.35) { if (x0 === x1) x0 = x1 = odd(x0); if (y0 === y1) y0 = y1 = odd(y0); } const l = D.len(x1 - x0, y1 - y0), a = D.atan2(y1 - y0, x1 - x0), c = D.cos(a), s = D.sin(a), one = (p, q, L, m) => { if (q - p > .05) this.block(L, x0 + c * (p + q) / 2, y0 + s * (p + q) / 2, q - p, t, a, m); }; let at = 0;
+    for (const g of [...gaps].sort((p, q) => p[0] - q[0])) { one(at, g[0], look, o); if (g[2] && g[2].gate !== undefined) { one(g[0], g[1], '', { ...g[2], t }); this.poi('gate', x0 + c * (g[0] + g[1]) / 2, y0 + s * (g[0] + g[1]) / 2, { a, w: g[1] - g[0], keep: 3, ...g[2] }); } at = g[1]; } one(at, l, look, o); return this;
+  }
+  // Four walls round x, y. doors: { n: [middle offset, width, { gate }] or a list of them, e, s, w }
+  room(look, x, y, w, h, t, doors = {}, o) { if (t < 1.35) { const x0 = odd(x - w / 2), x1 = odd(x + w / 2), y0 = odd(y - h / 2), y1 = odd(y + h / 2), dx = x - (x0 + x1) / 2, dy = y - (y0 + y1) / 2, mv = (k, d) => { if (doors[k]) doors = { ...doors, [k]: (Array.isArray(doors[k][0]) ? doors[k] : [doors[k]]).map(q => [q[0] + d, q[1], q[2]]) }; }; mv('n', dx); mv('s', dx); mv('e', dy); mv('w', dy); x = (x0 + x1) / 2; y = (y0 + y1) / 2; w = x1 - x0; h = y1 - y0; } const X = w / 2, Y = h / 2, G = (k, len) => (doors[k] ? (Array.isArray(doors[k][0]) ? doors[k] : [doors[k]]) : []).map(d => [len / 2 + d[0] - d[1] / 2, len / 2 + d[0] + d[1] / 2, d[2]]); const e = t / 2; this.wall(look, x - X - e, y - Y, x + X + e, y - Y, t, G('s', w + t), o).wall(look, x - X - e, y + Y, x + X + e, y + Y, t, G('n', w + t), o).wall(look, x - X, y - Y, x - X, y + Y, t, G('w', h), o).wall(look, x + X, y - Y, x + X, y + Y, t, G('e', h), o); return this; }
+  // A gate of mine across a way: len metres long along a, gate: its number; key: true if a key opens it.
+  gate(n, x, y, len, a = 0, o = {}) { this.block('', x, y, len, o.t || 1, a, { gate: n }); return this.poi('gate', x, y, { a, w: len, t: o.t || 1, gate: n, keep: 3.5, ...o }); }
+  // A hedge: round things so close together that nobody gets through. It leaves the kept places open.
+  hedge(look, pts, r0, r1) { const c = this.curve(pts, 12); let x0 = 1e9, y0 = 0, was = 0; for (const [x, y] of c) { const r = this.rnd(r0, r1); if (D.len(x - x0, y - y0) < (r + was) * .72) continue; if (this.free.at(x, y).some(s => within(s, x, y) > -r) || Math.min(x, y, this.w - x, this.h - y) < r + 3.3) continue; if (D.len(x - x0, y - y0) > r + was && this.gap(x, y) < r + 3.3) continue; this.put(look, x, y, r); x0 = x; y0 = y; was = r; } return this; }
+  // Deep ground you can't walk on: water, lava. A line of it; bridges: [[metres along or [x, y] near it, width, look or 'ford'], ...].
+  river(line, w, bridges = [], o = {}) {
+    // A straight stretch at every bridge, so its ends are clear of the bends.
+    const at0 = L => { const c = [0]; for (let i = 1; i < L.length; i++) c.push(c[i - 1] + D.len(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1])); return c; }, put = (L, c, m) => { let i = 1; while (i < L.length - 1 && c[i] < m) i++; const k = (m - c[i - 1]) / (c[i] - c[i - 1]); return [L[i - 1][0] + (L[i][0] - L[i - 1][0]) * k, L[i - 1][1] + (L[i][1] - L[i - 1][1]) * k]; };
+    const along = (L, p) => { let l = 0, best = 1e9, m = 0; for (const s of segs(L, 0)) { const q = D.len(s.x1 - s.x0, s.y1 - s.y0), t = clamp(((p[0] - s.x0) * (s.x1 - s.x0) + (p[1] - s.y0) * (s.y1 - s.y0)) / (q * q), 0, 1), d = D.len(p[0] - s.x0 - (s.x1 - s.x0) * t, p[1] - s.y0 - (s.y1 - s.y0) * t); if (d < best) { best = d; m = l + q * t; } l += q; } return m; };
+    bridges = bridges.map(b => (Array.isArray(b[0]) ? b : [put(line, at0(line), b[0]), b[1], b[2]])); bridges = bridges.map(b => { const c = at0(line), end = c[c.length - 1], m = along(line, b[0]), q = b[1] / 2 + w / 2 + .3, lo = Math.max(0, m - q), hi = Math.min(end, m + q), p0 = put(line, c, lo), p1 = put(line, c, hi); line = [...line.filter((_, i) => c[i] < lo - .01), p0, p1, ...line.filter((_, i) => c[i] > hi + .01)]; return [[(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2], b[1], b[2]]; }).map(b => [along(line, b[0]), b[1], b[2]]);
+    this.way(3, line, w, { soft: .3, rough: .25, ...o.paint }); let at = 0; for (let i = 0; i + 1 < line.length; i++) { const [x0, y0] = line[i], [x1, y1] = line[i + 1], l = D.len(x1 - x0, y1 - y0), a = D.atan2(y1 - y0, x1 - x0), c = D.cos(a), s = D.sin(a), G = bridges.filter(b => b[0] >= at && b[0] < at + l).map(b => [b[0] - at - b[1] / 2, b[0] - at + b[1] / 2, b]).sort((p, q) => p[0] - q[0]);
+      let p = 0; for (const g of [...G, [l, l]]) { if (g[0] - p > .05) this.block('', x0 + c * (p + g[0]) / 2, y0 + s * (p + g[0]) / 2, g[0] - p, w, a, { low: 1 }); p = g[1]; if (g[2]) { const x = x0 + c * (g[0] + g[1]) / 2, y = y0 + s * (g[0] + g[1]) / 2; if (g[2][2] === 'hop') { const b = (w - 2.8) / 2, H = g[2][1]; this.block('', x, y, H + .2, 1.4, a, { low: 1 }); /* the middle one first: it pushes out to a side */ for (const k of [1, -1]) { this.area(o.bank === undefined ? 1 : o.bank, x - s * k * (1.4 + b / 2 + .4), y + c * k * (1.4 + b / 2 + .4), H, b + .9, a, { rough: 0, soft: .15 }); this.block('', x - s * k * .7, y + c * k * .7, H + .2, 1.4, a, { low: 1 }); } this.hop(x, y, a + R90); } else if (g[2][2] !== 'ford') this.deco.push({ x, y, w: w + 2.4, h: g[2][1], a: a + R90, look: g[2][2] || 'bridge' }); else this.area(2, x, y, g[2][1] + 1, w + 1.5, a, { soft: .8 }); this.free.push({ x, y, w: g[2][1] + 1, h: w + 8, a }); } }
+      if (i && !G.some(g => g[0] < w / 2)) this.put('', x0, y0, w / 2, { low: 1 }); at += l; } return this;
+  }
+  // A place to jump over: the look and the coins (see THING.hop). a: which way one jumps. What is jumped over must be up to 3 m of water or chasm, or a wall up to 1.4 m thick; both sides must hang together on foot.
+  hop(x, y, a, o) { return this.poi('hop', x, y, { a, keep: 2.6, ...o }).keepWay([[x - D.cos(a) * 6, y - D.sin(a) * 6], [x + D.cos(a) * 6, y + D.sin(a) * 6]], 4.6); }
+  // Two broken piers with 3 m of nothing between them, from land to land (areas with land). k: colour of the ground
+  piers(x0, y0, x1, y1, k = 1, w = 4) { const l = D.len(x1 - x0, y1 - y0), a = D.atan2(y1 - y0, x1 - x0), c = D.cos(a), s = D.sin(a), n = l / 2 - 1.5; for (const [m, e] of [[n / 2, -1.6], [l - n / 2, 1.6]]) { this.land.push({ x: x0 + c * (m + e), y: y0 + s * (m + e), w: n + 3.2, h: w, a }); this.area(k, x0 + c * m, y0 + s * m, n, w, a, { rough: 0, soft: 0 }); } return this.keepWay([[x0, y0], [x1, y1]], w).hop(x0 + c * l / 2, y0 + s * l / 2, a); }
+  pond(x, y, r, o) { return this.spot(3, x, y, r, { soft: .3, rough: .2, ...o }).put('', x, y, r, { low: 1 }); }
+  // --- room kept free of scattered things
+  keep(x, y, r) { this.free.push({ x, y, r }); return this; }
+  keepWay(pts, w) { this.free.push(...segs(pts, w)); return this; }
+  // A path: painted, and kept free.
+  path(k, pts, w, o) { const c = this.curve(pts, 5); this.way(k, c, w, o); return this.keepWay(c, w + .6); }
+  gap(x, y) { let d = 99; for (const s of this.near.at(x, y)) { const q = -within(s, x, y); if (q < d) d = q; } return d; }
+  // Scatter round things: only where nothing else is within gap metres, off the kept places. want: how many; o: { r: [least, most], gap, on(x, y), also: [look for small companions, how many] }
+  scatter(look, want, o) {
+    const [r0, r1] = o.r, g = o.gap === undefined ? 3.2 : o.gap; let n = 0; for (let i = 0; i < want * 14 && n < want; i++) { const x = this.rnd(0, this.w), y = this.rnd(0, this.h), r = this.rnd(r0, r1), e = Math.min(x, y, this.w - x, this.h - y) - r; if (e > -r * .6 && e < g + .3) continue; if (o.on && !o.on(x, y, r)) continue; if (this.land && !this.land.some(s => within(s, x, y) > r + g)) continue; if (this.free.at(x, y).some(s => within(s, x, y) > -r) || this.gap(x, y) < r + g) continue;
+      this.put(typeof look === 'string' ? look : look[Math.floor(this.r() * look.length)], x, y, r); n++; if (o.cluster) { const k = Math.floor(this.r() * (o.cluster + 1)); for (let j = 0; j < k; j++) { const a = this.r() * TAU, q = r * this.rnd(.45, .7), d = r + q * .35, X = x + D.cos(a) * d, Y = y + D.sin(a) * d; let ok = true; for (const s of this.near.at(X, Y)) if (D.len(s.x - x, s.y - y) > r * 2.2 && -within(s, X, Y) < q + g) { ok = false; break; } if (ok && !this.free.at(X, Y).some(s => within(s, X, Y) > -q) && Math.min(X, Y, this.w - X, this.h - Y) > q + g) this.put(typeof look === 'string' ? look : look[0], X, Y, q); } } } return this;
+  }
+  // The edge of the area, thickly planted, so it never looks like a bare line.
+  border(look, r0, r1) { const step = r0 * 1.9; for (let x = 0; x < this.w; x += step) for (const y of [-.2, this.h + .2]) this.put(look, x + this.rnd(-.5, .5), y, this.rnd(r0, r1)); for (let y = step; y < this.h; y += step) for (const x of [-.2, this.w + .2]) this.put(look, x, y + this.rnd(-.5, .5), this.rnd(r0, r1)); const d = r0 * .8, W = this.w, H = this.h; return this.block('', W / 2, d - 5, W + 10, 10, 0, { low: 1 }).block('', W / 2, H + 5 - d, W + 10, 10, 0, { low: 1 }).block('', d - 5, H / 2, 10, H, 0, { low: 1 }).block('', W + 5 - d, H / 2, 10, H, 0, { low: 1 }); }
+  // --- things to find. keep: metres round it left free (default 3).
+  poi(kind, x, y, o = {}) { if (kind === 'escort') this.keepWay(o.pts, 3.6); this.pois.push({ kind, x, y, ...o }); this.keep(x, y, o.keep === undefined ? 3 : o.keep); return this; }
+  jar(x, y, n = 1, r = 1.4) { for (let i = 0; i < n; i++) { const a = i / n * TAU + x; this.jars.push([x + (n > 1 ? D.cos(a) * r : 0), y + (n > 1 ? D.sin(a) * r : 0)]); } this.keep(x, y, 1.5 + (n > 1 ? r : 0)); return this; }
+  torii(x, y, a = 0, open = 4.4) { const c = D.cos(a + R90), s = D.sin(a + R90), q = open / 2 + .3; this.deco.push({ x, y, w: .8, h: open, a, look: 'torii' }); this.put('', x + c * q, y + s * q, .35).put('', x - c * q, y - s * q, .35); return this.keepWay([[x - D.cos(a) * 4, y - D.sin(a) * 4], [x + D.cos(a) * 4, y + D.sin(a) * 4]], open + 7); }
+  dec(look, x, y, w, h, a = 0) { this.deco.push(h === undefined ? { x, y, r: w, look } : { x, y, w, h, a, look }); return this; }
+  // What the ground is, metre by metre (for ice, mud, sinking sand): 0..3.
+  kinds() {
+    const [W, H] = this.size, G = new Uint8Array(W * H); for (const s of this.paint) { const L = s.line ? segs(s.line, s.w) : [s]; for (const q of L) { const R = q.x0 !== undefined ? q.w / 2 : q.r !== undefined ? q.r : D.len(q.w, q.h) / 2, x0 = Math.floor((q.x0 !== undefined ? Math.min(q.x0, q.x1) : q.x) - R), x1 = Math.ceil((q.x0 !== undefined ? Math.max(q.x0, q.x1) : q.x) + R), y0 = Math.floor((q.x0 !== undefined ? Math.min(q.y0, q.y1) : q.y) - R), y1 = Math.ceil((q.x0 !== undefined ? Math.max(q.y0, q.y1) : q.y) + R); for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) if (within(q, x + .5, y + .5) > 0) G[y * W + x] = s.k; } } return G;
+  }
+  // Small hidden places, off the ways and far from each other, for good power-ups. want: how many
+  hide(want = 11) { for (let i = 0; i < 4000 && this.nooks.length < want; i++) { const x = this.rnd(4, this.w - 4), y = this.rnd(4, this.h - 4); if (this.land && !this.land.some(s => within(s, x, y) > 1.6) || this.gap(x, y) < 1.7 || D.len(x - this.starts[0][0], y - this.starts[0][1]) < 22) continue; if (!this.land && this.free.at(x, y).some(s => within(s, x, y) > -2) || this.nooks.some(q => D.len(q[0] - x, q[1] - y) < (this.land ? 20 : 25)) || this.pois.some(q => D.len(q.x - x, q.y - y) < (q.kind === 'lair' ? q.r + 6 : 5))) continue; if (this.gap(x, y) > (i < 2500 ? 3.2 : 9)) continue; this.nooks.push([x, y]); } return this; }
+  done() { this.hide(); const { size, solids, paint, deco, pois, jars, nooks, land, starts } = this; pois.forEach((q, i) => { q.i = i; }); return { size, solids, paint, deco, pois, jars, nooks, starts, ...(land ? { land } : {}), ...(this.chests ? { chests: this.chests } : {}), kind: this.kinds() }; }
+}
+
+// ===================================================================== 2. things to find and do
+// S.area = { gates: bits of open gates, f: [one { s, t, ... } for each poi: s 0 asleep or untouched, 1 awake, 2 going on, 3 done], jars: [0 whole, 1 broken], ev: poi of the event going on or -1,
+//   goal: { i, kind, text, x, y, have, need, left } or null, key: keys in hand, keeper: { id, x, y } or null, secret: 0 | 1, n: { shrine: 2, hold: 1, ... } how often each was done, later: [{ at, m }], hz: [ticks to the next hazard], wp: [], m: {} the area's own }
+const alive = sim => sim.S.P.filter(p => !p.gone && !p.down), dd = (p, x, y) => (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+const nearNinja = (sim, x, y, r) => { let b = null, bd = r * r; for (const p of sim.S.P) if (!p.gone && !p.down) { const d = dd(p, x, y); if (d < bd) { bd = d; b = p; } } return b; };
+const fits = (sim, x, y, p) => (sim.fits ? sim.fits(x, y, p) : sim.map.walkable(x, y)), secsIn = sim => sim.S.time / TICKS;
+const say = (sim, text, kind = 'info', p = -1) => sim.tell('say', { p, say: text, tone: kind });      // words over the fight. p: only for that ninja (-1: everyone); tone info | goal | good | bad
+const show = (sim, what, x, y, o) => sim.tell('area', { what, x, y, ...o });                          // for looks and sounds
+const count = (sim, k) => { const n = sim.S.area.n; n[k] = (n[k] || 0) + 1; };
+const hit = (sim, n) => n * TUNE.dmg(secsIn(sim), sim.rank, sim.S.cfg.area);                                          // how hard a hazard hits now
+const later = (sim, secs, m) => { sim.S.area.later.push({ at: sim.S.time + sim.secs(secs), m }); };
+const coins = (sim, x, y, n, v = 1) => { for (let i = 0; i < n; i++) { const a = i / n * TAU; sim.drop('coin', x + D.cos(a) * 1.3, y + D.sin(a) * 1.3, v); } };
+// Hazards hurt enemies too: a share of their health. Luring them in is a good trick.
+const smash = (sim, L, share, x, y, push = 0) => { for (const e of L) sim.hurt(e, Math.max(3, e.max * share * (e.boss || ENEMIES[e.kind].guardian ? .02 : e.elite ? .3 : 1)), { by: -1, x, y, push, proc: 0, kind: 'area', quiet: 1 }); };
+const round = (sim, x, y, r) => { const L = []; sim.near(x, y, r, e => { L.push(e); }); return L; };
+// Slower on this ground, never faster than something else already made it.
+const slow = (p, k) => { if (p.slowT <= 1 || p.slow < k) { p.slow = k; p.slowT = Math.max(p.slowT, 3); } };
+const drift = (p, x, y) => { if (!(p.air > 0)) p.drift = p.drift ? [p.drift[0] + x, p.drift[1] + y] : [x, y]; };
+// A free place r0 to r1 metres from a ninja.
+const beside = (sim, p, r0, r1) => { for (let i = 0; i < 8; i++) { const a = sim.rand() * TAU, r = sim.range(r0, r1), x = p.x + D.cos(a) * r, y = p.y + D.sin(a) * r; if (fits(sim, x, y, p)) return [x, y]; } return null; };
+const kindAt = (sim, x, y) => { const P = sim.map.plan, W = P.size[0]; return P.kind ? P.kind[clamp(Math.floor(y), 0, P.size[1] - 1) * W + clamp(Math.floor(x), 0, W - 1)] : 0; };
+const role = (sim, k) => { const R = sim.map.def.roles || {}; return R[k] || R.mass || 'sprout'; };
+// More enemies while something is being done.
+const press = (sim, p, n, k = 'quick') => { const q = edge(sim, p); if (q) for (let i = 0; i < n; i++) { const x = q[0] + sim.range(-1.5, 1.5), y = q[1] + sim.range(-1.5, 1.5); if (fits(sim, x, y, p)) sim.spawn(role(sim, k), x, y); } };
+
+// Shrines: stand in the ring; it takes its price and gives its blessing. price and gift: pictures (fx cells) for the look.
+const SHRINES = [
+  { id: 'brave', say: 'Give health, hit harder', name: 'Shrine of Courage', ask: 'Takes a third of your health', give: 'Hit much harder for a while', price: 'heart', gift: 'bang', color: '#ff5a4a', can: (sim, p) => p.hp > p.max * .4, pay: (sim, p) => { p.hp -= p.max * .33; }, gift1: (sim, p) => { for (const q of alive(sim)) sim.buff(q, 'area.brave', 75, { dmg: .4 }); } },
+  { id: 'feast', say: '15 coins for a feast', name: 'Shrine of the Feast', ask: 'Costs 15 coins', give: 'Hearts for everyone', price: 'coin', gift: 'heart', color: '#ff8fb0', can: sim => sim.S.team.coins >= 15, pay: sim => { sim.S.team.coins -= 15; }, gift1: (sim, p) => { for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; sim.drop('heart', p.x + D.cos(a) * 2, p.y + D.sin(a) * 2, 30); } } },
+  { id: 'swift', say: 'Give spirit, run faster', name: 'Shrine of the Wind', ask: 'Takes your spirit', give: 'Run and strike faster', price: 'swirl', gift: 'line', color: '#7fe8d8', can: (sim, p) => p.ki >= 40, pay: (sim, p) => { p.ki = Math.max(0, p.ki - 70); }, gift1: sim => { for (const q of alive(sim)) sim.buff(q, 'area.swift', 90, { move: .2, haste: .2 }); } },
+  { id: 'duel', say: 'Fight a strong foe', name: 'Shrine of the Duel', ask: 'Calls a strong foe and its guards', give: 'It carries a chest', price: 'eye', gift: 'star', color: '#c58cff', can: () => true, pay: () => {}, gift1: (sim, p) => { const R = 9; for (let i = 0; i < 18; i++) { const a = i / 18 * TAU, x = p.x + D.cos(a) * R, y = p.y + D.sin(a) * R; if (fits(sim, x, y, p)) sim.spawn(role(sim, 'quick'), x, y); } const q = edge(sim, p); if (q) sim.spawn(role(sim, 'elite'), q[0], q[1], { elite: 1, chest: 1 }); } },
+  { id: 'oath', say: 'Less health, more power', name: 'Shrine of the Oath', ask: 'Less health until the end', give: 'More power until the end', price: 'heart', gift: 'moon', color: '#9fb4ff', can: (sim, p) => !p.buffs.some(b => b.id === 'area.oath'), pay: () => {}, gift1: (sim, p) => { sim.buff(p, 'area.oath', 7200, { hp: -.2, dmg: .2, area: .1 }); } },
+  { id: 'bond', say: 'Friends stand together', name: 'Shrine of Friends', ask: 'Two ninjas together are quicker', give: 'A shield and a full spirit', price: 'paw', gift: 'seal', color: '#8fe07a', slow: 2.2, can: () => true, pay: () => {}, gift1: sim => { for (const q of alive(sim)) { sim.guard(q, 50, 60); sim.ki(q, 200); } sim.S.team.bond = 1; } },
+  { id: 'wish', say: 'A level, but foes hurry', name: 'Wishing Shrine', ask: 'All foes grow quicker for a while', give: 'A level for the team', price: 'bolt', gift: 'gem', color: '#ffe07a', can: () => true, pay: sim => { sim.S.area.m.rush = sim.S.time + sim.secs(40); }, gift1: sim => { sim.gain(Math.max(1, sim.S.team.need - sim.S.team.xp)); } },
+  { id: 'fate', say: '10 coins, take a chance', name: 'Shrine of Chance', ask: 'Costs 10 coins', give: 'Nobody knows what', price: 'coin', gift: 'mark', color: '#ffb057', can: sim => sim.S.team.coins >= 10, pay: sim => { sim.S.team.coins -= 10; }, gift1: (sim, p) => { const r = sim.rand(); if (r < .25) sim.drop('chest', p.x + 1.5, p.y, 1); else if (r < .45) coins(sim, p.x, p.y, 10, 3); else if (r < .65) best(sim, p.x + 1.5, p.y); else if (r < .85) for (const q of alive(sim)) sim.heal(q, q.max); else ON['area.ring'](sim, { kind: 'quick', n: 22 }); } },
+];
+LOOKS.area = { shrines: SHRINES }; // for areas-look.js and the UI
+
+const THING = {};
+THING.shrine = (sim, q, f) => {
+  if (f.wait > 0) { f.wait--; return; } const T = SHRINES[f.a], need = Math.round(48 * (T.slow || 1)); let n = 0, who = null; for (const p of alive(sim)) if (dd(p, q.x, q.y) < 4) { n++; if (!who) who = p; }
+  if (!who) { f.t = Math.max(0, f.t - 2); return; } if (!f.said) { f.said = 1; say(sim, T.say, 'info', who.k); } f.t += T.slow && n > 1 ? 3 : 1; if (f.t < need) return; f.t = 0;
+  if (!T.can(sim, who)) { f.wait = 90; say(sim, 'Not enough yet', 'bad', who.k); return; } T.pay(sim, who); T.gift1(sim, who); f.s = 3; count(sim, 'shrine'); show(sim, 'shrine', q.x, q.y, { id: T.id, p: who.k }); say(sim, T.give, 'good');
+};
+// A locked gate: a key opens it. key: true ones only; the others open by plates or by the area itself.
+THING.gate = (sim, q, f) => {
+  if (!q.key) return; const p = nearNinja(sim, q.x, q.y, 3); if (!p) { f.said = 0; return; } const A = sim.S.area; if (A.key > 0) { A.key--; f.s = 3; open(sim, q.gate); count(sim, 'vault'); show(sim, 'unlock', q.x, q.y, { i: q.i }); say(sim, 'The gate opens!', 'good'); }
+  else if (!f.said) { f.said = 1; say(sim, 'You need a key', 'info', p.k); }
+};
+const open = (sim, n, on = 1) => { if (sim.gate) sim.gate(n, on); else sim.S.area.gates = on ? sim.S.area.gates | 1 << n : sim.S.area.gates & ~(1 << n); };
+// Two plates that must be down together: q.b: the other one's place. A plate stays down a moment after you leave it: alone, just long enough to run (and dash) across.
+THING.plates = (sim, q, f) => {
+  const two = sim.S.P.filter(p => !p.gone).length > 1, l = D.len(q.b[0] - q.x, q.b[1] - q.y), hold = two ? 24 : Math.round((l / 5.4 * 1.15 + .4) * TICKS); f.a = nearNinja(sim, q.x, q.y, 1.25) ? hold : Math.max(0, (f.a || 0) - 1); f.b = nearNinja(sim, q.b[0], q.b[1], 1.25) ? hold : Math.max(0, (f.b || 0) - 1);
+  if ((f.a || f.b) && !f.said) { f.said = 1; say(sim, two ? 'Stand on both plates together!' : 'Now the other plate!', 'goal'); }
+  if (f.a && f.b) { f.s = 3; count(sim, 'plates'); const c = q.chest || [(q.x + q.b[0]) / 2, (q.y + q.b[1]) / 2]; if (q.opens !== undefined) open(sim, q.opens); else { sim.drop('chest', c[0], c[1], 1); coins(sim, c[0], c[1], 4); best(sim, c[0] + 1.8, c[1]); } show(sim, 'plates', c[0], c[1], { i: q.i }); say(sim, 'Click! Something opened.', 'good'); }
+};
+// Events: asleep until 'area.wake'. One at a time.
+const finish = (sim, q, f, kind, x, y) => { f.s = 3; sim.S.area.ev = -1; count(sim, kind); count(sim, 'event'); sim.drop('chest', x, y, 1); coins(sim, x, y, 6, 2); best(sim, x + 1.8, y); show(sim, 'done', x, y, { i: q.i, kind }); say(sim, 'Well done!', 'good'); };
+const fail = (sim, q, f, text) => { f.s = 3; sim.S.area.ev = -1; show(sim, 'gone', q.x, q.y, { i: q.i }); say(sim, text || 'Too late!', 'bad'); };
+const waiting = (sim, q, f) => { if (f.s === 1 && --f.left <= 0) { fail(sim, q, f); return true; } return f.s < 1; };
+THING.hold = (sim, q, f) => { // stay in the circle
+  if (waiting(sim, q, f)) return; const R = q.r || 5; let n = 0, who = null; for (const p of alive(sim)) if (dd(p, q.x, q.y) < R * R) { n++; who = p; } f.need = sim.secs(q.secs || 24);
+  if (n) { if (f.s === 1) { f.s = 2; show(sim, 'start', q.x, q.y, { i: q.i }); } f.t += n > 1 ? 1.5 : 1; if (sim.S.time % 45 === 0) press(sim, who, 4 + Math.floor(secsIn(sim) / 100), sim.rand() < .3 ? 'heavy' : 'quick'); } else if (f.s === 2) { f.t = Math.max(0, f.t - .6); f.out = (f.out || 0) + 1; if (f.out > 900) return fail(sim, q, f, 'The circle has faded.'); }
+  if (f.t >= f.need) finish(sim, q, f, 'hold', q.x, q.y);
+};
+THING.escort = (sim, q, f) => { // stay beside it along q.pts; it stops while a foe is at it
+  if (waiting(sim, q, f)) return; const P = q.pts; if (f.x === undefined) { f.x = P[0][0]; f.y = P[0][1]; f.k = 1; f.h = 0; f.go = 0; } const who = nearNinja(sim, f.x, f.y, 5.5);
+  if (sim.S.tick % 6 === 0) f.stop = round(sim, f.x, f.y, 1).length ? 1 : 0; f.go = who && !f.stop ? 1 : 0; if (who && f.s === 1) { f.s = 2; show(sim, 'start', f.x, f.y, { i: q.i }); } if (f.s === 2 && !who) { f.out = (f.out || 0) + 1; if (f.out > 1500) return fail(sim, q, f, 'It got lost.'); }
+  if (who && sim.S.time % 60 === 0) press(sim, who, 3 + Math.floor(secsIn(sim) / 120)); if (!f.go) return;
+  const t = P[f.k], dx = t[0] - f.x, dy = t[1] - f.y, l = D.len(dx, dy), v = (q.v || 2.3) / TICKS; f.t += v; f.h = D.turn(f.h, D.atan2(dy, dx), .12); if (l <= v) { f.x = t[0]; f.y = t[1]; if (++f.k >= P.length) finish(sim, q, f, 'escort', f.x, f.y); } else { f.x += dx / l * v; f.y += dy / l * v; }
+};
+THING.race = (sim, q, f) => { // lights that wait one after another, not for long
+  if (waiting(sim, q, f)) return; const P = q.pts; f.k = f.k || 0; const t = P[f.k]; if (f.s === 2 && --f.left <= 0) { coins(sim, t[0], t[1], f.k * 2); return fail(sim, q, f, f.k + ' of ' + P.length + ' lights'); }
+  const p = nearNinja(sim, t[0], t[1], 1.7); if (!p) return; f.s = 2; f.k++; show(sim, 'light', t[0], t[1], { i: q.i, n: f.k }); sim.ki(p, 6); if (f.k >= P.length) return finish(sim, q, f, 'race', t[0], t[1]); const u = P[f.k]; f.left = f.lap = Math.round((D.len(u[0] - t[0], u[1] - t[1]) / 5.4 * 1.45 + 2.2) * TICKS);
+};
+THING.nests = (sim, q, f) => { // break them all
+  if (waiting(sim, q, f)) return; if (!f.ids) { f.ids = q.pts.map(t => { const e = sim.spawn('area.nest', t[0], t[1]); return e ? e.id : 0; }); f.n = f.ids.length; }
+  let n = 0; for (const id of f.ids) if (id && sim.enemy(id)) n++; if (n < f.n) { f.s = 2; f.n = n; } if (f.s === 2 && ++f.t > 2700) { for (const id of f.ids) { const e = sim.enemy(id); if (e) e.dead = 1; } return fail(sim, q, f); } if (!n) { const p = alive(sim)[0] || sim.S.P[0]; finish(sim, q, f, 'nests', p.x + 1.5, p.y); }
+};
+// Always there.
+THING.spring = (sim, q, f) => { if (f.a === undefined) f.a = 60; if (f.a < 60) f.a = Math.min(60, f.a + .7 / TICKS); if (f.dry) { if (f.a > 25) f.dry = 0; else return; } for (const p of alive(sim)) if (f.a > 0 && p.hp < p.max && dd(p, q.x, q.y) < 5.3) { const n = 9 / TICKS; p.hp = Math.min(p.max, p.hp + n); f.a -= n; if (f.a <= 0) { f.a = 0; f.dry = 1; count(sim, 'spring'); show(sim, 'dry', q.x, q.y, { i: q.i }); } } }; // healing water, until it is empty; it fills again slowly
+THING.gong = (sim, q, f) => { if (f.t > 0) { f.t--; return; } const p = nearNinja(sim, q.x, q.y, (q.r || 1.8) + 1.1); if (!p) return; f.t = sim.secs(q.secs || 60); count(sim, 'gong'); show(sim, 'gong', q.x, q.y, { i: q.i, r: q.reach || 13 }); sim.blast(q.x, q.y, q.reach || 13, 9 * (1 + secsIn(sim) / 60), { by: p.k, push: 6, proc: 0, kind: 'gong' }, e => sim.stun(e, 2.5)); }; // run up to it: everything round it is thrown back and stunned
+THING.warp = (sim, q) => { const W = sim.S.area.wp; for (const p of alive(sim)) { const d = dd(p, q.x, q.y); if (W[p.k] === q.i + 1 && d > 6) W[p.k] = 0; if (!W[p.k] && d < 1.2) { const L = sim.map.plan.pois, o = L.find(t => t.kind === 'warp' && t.id === q.to); if (o) { W[p.k] = o.i + 1; p.inv = Math.max(p.inv, 20); show(sim, 'warp', q.x, q.y, { i: q.i }); sim.warp(p, o.x, o.y); count(sim, 'warp'); } } } };
+THING.fire = (sim, q, f) => { if (nearNinja(sim, q.x, q.y, 4)) f.a = 1; }; // a brazier: warm (see peak)
+THING.belt = (sim, q) => { const c = D.cos(q.a), s = D.sin(q.a), vx = c * q.v, vy = s * q.v, In = o => Math.abs((o.x - q.x) * c + (o.y - q.y) * s) < q.w / 2 && Math.abs((o.y - q.y) * c - (o.x - q.x) * s) < q.h / 2; for (const p of alive(sim)) if (In(p)) drift(p, vx, vy); if (q.foes !== 0) sim.near(q.x, q.y, D.len(q.w, q.h) / 2, e => { const d = ENEMIES[e.kind]; if (e.boss || d.fly || d.ghost || !In(e)) return; const v = (D.cos(e.h) * c + D.sin(e.h) * s > .3 ? q.v : Math.min(q.v, e.spd * .45)) / TICKS; e.x += c * v; e.y += s * v; /* with it they ride, against it they only get slower: a slide in a gap must never shut it */ }); };
+// a place to jump: coins hang over the gap, now and then something good
+THING.hop = (sim, q, f) => { if ((sim.S.tick + q.i) % 15 || f.next > sim.S.time || sim.S.dir.boss || !nearNinja(sim, q.x, q.y, 26)) return; f.k = (f.k || 0) + 1; f.next = sim.S.time + sim.secs(75); const c = D.cos(q.a), s = D.sin(q.a), big = f.k % 2 === 0; for (const u of [-.9, 0, .9]) { if (big && !u) continue; const g = sim.drop('coin', q.x, q.y, 2); if (g) { g.x = q.x + c * u; g.y = q.y + s * u; } } if (big) best(sim, q.x, q.y); };
+THING.press = (sim, q) => { const t = (sim.S.time + (q.at || 0)) % q.every; if (t !== q.every - 1) return; if (!nearNinja(sim, q.x, q.y, 26)) return; show(sim, 'press', q.x, q.y, { i: q.i }); const In = o => Math.abs(o.x - q.x) < q.w / 2 + .2 && Math.abs(o.y - q.y) < q.h / 2 + .2; for (const p of alive(sim)) if (In(p)) sim.hurtNinja(p, hit(sim, 26), { x: q.x, y: q.y, push: 5, zone: 1 }); smash(sim, round(sim, q.x, q.y, D.len(q.w, q.h) / 2).filter(In), 1, q.x, q.y); };
+THING.pit = (sim, q) => { for (const p of alive(sim)) { const l = Math.sqrt(dd(p, q.x, q.y)); if (l < q.r) { slow(p, .35); if (l > .5) { const v = 1.7 * (1.15 - l / q.r); drift(p, (q.x - p.x) / l * v, (q.y - p.y) / l * v); } else if (sim.S.time % 30 === 0) sim.hurtNinja(p, hit(sim, 7), { zone: 1 }); } } }; // sinking sand
+// One secret in each area. how: lap (run round it q.n times), still (stand still), bump (walk against it q.n times), spots (touch all of q.pts), pay (give coins), art (use your ART beside it)
+THING.secret = (sim, q, f) => {
+  const S = sim.S; let done = false; const R = q.r || 3; f.a = f.a || 0; let p = nearNinja(sim, q.x, q.y, R); const step = () => show(sim, 'hint', p ? p.x : q.x, p ? p.y : q.y, { i: q.i, n: f.a });
+  if (q.how === 'lap') { if (!p) { f.a = 0; f.h = undefined; return; } const w = f.h !== undefined && alive(sim).find(o => o.k === f.w && dd(o, q.x, q.y) < R * R); if (w) p = w; const h = D.atan2(p.y - q.y, p.x - q.x); if (f.h !== undefined && f.w === p.k) { const was = Math.floor(Math.abs(f.a) / TAU); f.a += D.wrap(h - f.h); if (Math.floor(Math.abs(f.a) / TAU) > was) step(); } else f.a = 0; f.h = h; f.w = p.k; done = Math.abs(f.a) >= TAU * q.n; }
+  else if (q.how === 'still') { if (p && D.len(p.x - p.ox, p.y - p.oy) < .004) { f.a++; if (f.a % 45 === 0) step(); } else f.a = 0; done = f.a >= sim.secs(q.n); }
+  else if (q.how === 'bump') { const l = p ? Math.sqrt(dd(p, q.x, q.y)) - (q.big || 0) : 9; if (l < .8 && !f.w) { f.w = 1; f.a++; step(); } else if (l > 1.5) f.w = 0; done = f.a >= q.n; }
+  else if (q.how === 'spots') { q.pts.forEach((t, i) => { if (!(f.a >> i & 1) && nearNinja(sim, t[0], t[1], 1.5)) { f.a |= 1 << i; show(sim, 'hint', t[0], t[1], { i: q.i, n: i }); } }); done = f.a === (1 << q.pts.length) - 1; }
+  else if (q.how === 'pay') { if (!p) f.t = 0; else if (++f.t % 30 === 0 && S.team.coins >= 5) { S.team.coins -= 5; f.a++; step(); } done = f.a >= q.n; }
+  else if (q.how === 'art') { const n = S.P.reduce((m, o) => m + o.techN, 0); if (f.b === undefined) f.b = n; if (n > f.b && S.P.some(o => !o.gone && o.tech > 0 && dd(o, q.x, q.y) < R * R)) done = true; f.b = n; }
+  if (!done) return; f.s = 3; S.area.secret = 1; count(sim, 'secret'); const c = q.gives || [q.x, q.y - (q.big || 0) - 2]; sim.drop('chest', c[0], c[1], 1); coins(sim, c[0], c[1], 8, 3); best(sim, c[0] + 1.8, c[1]); show(sim, 'secret', q.x, q.y, { i: q.i }); say(sim, 'A secret! ' + (q.say || ''), 'good');
+};
+
+// Two enemies of my own: a nest that sends out foes until it is broken, and a coin sprite that runs away.
+ENEMIES['area.nest'] = { id: 'area.nest', name: 'Nest', hp: 55, speed: 0, dmg: 0, r: .95, mass: 60, xp: 8, ai: 'area.nest', stay: true, say: 'Break it, or more will come' };
+ENEMIES['area.thief'] = { id: 'area.thief', name: 'Coin Sprite', hp: 34, speed: 5, dmg: 0, r: .45, mass: 1.5, xp: 6, ai: 'area.thief', stay: true, none: true, say: 'Catch it before it is gone' };
+AI['area.nest'] = { tick(sim, e) { if (e.age % 105 === 60 && nearNinja(sim, e.x, e.y, 24)) { const S = sim.S; if (S.E.length < MAX.enemies - 60) for (let i = 0; i < 3; i++) { const a = sim.rand() * TAU; sim.spawn(role(sim, 'mass'), e.x + D.cos(a) * 1.4, e.y + D.sin(a) * 1.4); } e.act = 'spit'; e.actAt = S.tick; } } };
+AI['area.thief'] = {
+  tick(sim, e) { const p = nearNinja(sim, e.x, e.y, 60) || sim.S.P[0]; if (e.age > 840) { e.dead = 1; sim.tell('fade', { x: e.x, y: e.y, id: e.id, kind: e.kind, h: e.h, size: e.size }); say(sim, 'It got away', 'bad'); return; } const l = Math.sqrt(dd(p, e.x, e.y)); if (e.age % 45 === 0) sim.drop('coin', e.x, e.y, 1); if (e.age % 12 === 1) { let best = -1e9; const away = D.atan2(e.y - p.y, e.x - p.x); for (let i = -3; i <= 3; i++) { const h = away + i * .75, x = e.x + D.cos(h) * 3, y = e.y + D.sin(h) * 3, g = sim.map.gap(x, y), v = Math.min(g, 2) * 2 - Math.abs(i) * .5 + sim.rand() * .6; if (v > best) { best = v; e.a = h; } } } sim.walk(e, e.a, l < 7 ? 1 : l < 12 ? .55 : .12); },
+  death(sim, e) { coins(sim, e.x, e.y, 8, 3); best(sim, e.x, e.y); count(sim, 'thief'); say(sim, 'Caught it!', 'good'); },
+};
+ON['take.key'] = sim => { sim.S.area.key++; say(sim, 'You have a key! Find the locked gate.', 'goal'); };
+
+// --- special moments. m.do names these; kinds may be a role word: mass quick heavy shooter odd elite
+// A place to come in from. sim.edge gives up after 8 tries; among walls and islands that is not always enough, so it may try again.
+const edge = (sim, p, h) => { for (let i = 0; i < 5; i++) { const q = sim.edge(p, i > 2 ? undefined : h); if (q) return q; } return null; };
+const K = (sim, m) => (ENEMIES[m.kind] ? m.kind : role(sim, m.kind)), many = (sim, n) => Math.round(n * TUNE.keep(sim.S.P.filter(p => !p.gone).length || 1, sim.rank, sim.S.cfg.area, secsIn(sim))), hunted = sim => sim.pick(alive(sim).length ? alive(sim) : [sim.S.P[0]]);
+ON['area.if'] = (sim, m) => { if (sim.rank >= (m.min || 1) && sim.rank <= (m.max || 3)) for (const q of m.then) sim.moment(q); };     // only at some ranks
+ON['area.pick'] = (sim, m) => { const q = sim.pick(m.of); for (const o of Array.isArray(q) ? q : [q]) if (o.after) later(sim, o.after, { ...o, after: 0 }); else sim.moment(o); };      // one of several, by chance
+ON['area.all'] = (sim, m) => { for (const o of m.of) if (o.after) later(sim, o.after, { ...o, after: 0 }); else sim.moment(o); };
+ON['area.say'] = (sim, m) => say(sim, m.text, m.tone || 'info');
+ON['area.ring'] = (sim, m) => { const k = K(sim, m), n = many(sim, m.n); for (const p of alive(sim)) { const h = sim.rand() * TAU, R = m.r || 11; for (let i = 0; i < n; i++) { const a = h + i / n * (m.arc || TAU), x = p.x + D.cos(a) * R, y = p.y + D.sin(a) * R; if (fits(sim, x, y, p)) sim.spawn(k, x, y, { hp: m.hp || 1 }); } } show(sim, 'horn', hunted(sim).x, hunted(sim).y); };   // m.arc less than a whole turn leaves a way out
+ON['area.swarm'] = (sim, m) => { const k = K(sim, m), n = many(sim, m.n); for (const p of alive(sim)) { const q = edge(sim, p, m.h === undefined ? sim.rand() * TAU : m.h); if (q) for (let i = 0; i < n; i++) { const x = q[0] + sim.range(-3, 3), y = q[1] + sim.range(-3, 3); if (fits(sim, x, y, p)) sim.spawn(k, x, y, { hp: m.hp || 1 }); } } };
+ON['area.wall'] = (sim, m) => { const k = K(sim, m), n = many(sim, m.n), p = hunted(sim), h = m.h === undefined ? sim.rand() * TAU : m.h, c = D.cos(h), s = D.sin(h), R = 15; for (let j = 0; j < (m.rows || 1); j++) for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 1.25, x = p.x + c * (R + j * 1.4) - s * u, y = p.y + s * (R + j * 1.4) + c * u; if (fits(sim, x, y, p)) sim.spawn(k, x, y, { hp: m.hp || 1 }); } };       // a line, shoulder to shoulder
+ON['area.pincer'] = (sim, m) => { const h = sim.rand() * TAU; ON['area.wall'](sim, { ...m, h }); ON['area.wall'](sim, { ...m, h: h + Math.PI }); };
+ON['area.stream'] = (sim, m) => { const p = hunted(sim), h = m.h === undefined ? sim.rand() * TAU : m.h, q = edge(sim, p, h), n = Math.ceil(many(sim, m.n) / m.secs); if (q) for (let i = 0; i < n; i++) { const x = q[0] + sim.range(-1.5, 1.5), y = q[1] + sim.range(-1.5, 1.5); if (fits(sim, x, y, p)) sim.spawn(K(sim, m), x, y, { hp: m.hp || 1 }); } const left = (m.left === undefined ? m.secs : m.left) - 1; if (left > 0) later(sim, 1, { ...m, h, left }); };   // m.n of them over m.secs, all from one side
+ON['area.mini'] = (sim, m) => { const L = sim.map.def.minis || [], A = sim.S.area, i = m.n === 2 ? 1 - (A.m.mini || 0) : (A.m.mini = sim.int(2)), k = ENEMIES[L[i]] ? L[i] : null; if (k) sim.moment({ do: 'mini', kind: k }); else ON['area.elite'](sim, { kind: 'elite2', guards: 8 }); };   // one of the area's two big ones; n: 2 the other one
+ON['area.elite'] = (sim, m) => { const p = hunted(sim), n = m.n || 1; for (let i = 0; i < n; i++) { const q = edge(sim, p); if (q) { const e = sim.spawn(K(sim, { kind: m.kind || 'elite' }), q[0], q[1], { elite: 1, hp: m.hp || 1, chest: m.chest === undefined ? (i ? 0 : 1) : m.chest }); if (e && m.guards) for (let j = 0; j < many(sim, m.guards); j++) { const a = j / m.guards * TAU, x = q[0] + D.cos(a) * 2, y = q[1] + D.sin(a) * 2; if (fits(sim, x, y, p)) sim.spawn(role(sim, m.guard || 'mass'), x, y); } } } };
+ON['area.keeper'] = sim => { const A = sim.S.area, P = sim.map.plan.pois; if (A.keeper || A.key || !P.some(q => q.kind === 'gate' && q.key && A.f[q.i].s < 3)) return ON['area.elite'](sim, {}); const p = hunted(sim), q = edge(sim, p); if (!q) return later(sim, 2, { do: 'area.keeper' }); const e = sim.spawn(role(sim, 'elite'), q[0], q[1], { elite: 1, chest: 0 }); if (e) { A.keeper = { id: e.id, x: e.x, y: e.y }; say(sim, 'Beat the key keeper!', 'goal'); } };   // a strong one with the key to a locked gate
+ON['area.thief'] = sim => { const p = hunted(sim), q = beside(sim, p, 6, 9); if (q && sim.spawn('area.thief', q[0], q[1])) say(sim, 'A coin sprite! Catch it!', 'goal'); };
+ON['area.gift'] = (sim, m) => { for (const p of alive(sim)) for (let i = 0; i < (m.n || 14); i++) { const a = i / (m.n || 14) * TAU, r = 3 + (i % 3) * 1.3; sim.drop(m.what || 'xp', p.x + D.cos(a) * r, p.y + D.sin(a) * r, m.v || 1 + Math.floor(secsIn(sim) / 60)); } show(sim, 'gift', hunted(sim).x, hunted(sim).y); };
+ON['area.calm'] = (sim, m) => { sim.S.dir.acc = (m.secs || 10) * 2; };
+ON['area.jars'] = sim => { const A = sim.S.area, J = sim.map.plan.jars; J.forEach((q, i) => { if (A.jars[i] && !nearNinja(sim, q[0], q[1], 20)) A.jars[i] = 0; }); };   // broken jars far away are whole again
+ON['area.wake'] = (sim, m) => { // an event begins somewhere: one of m.of (kinds), or any, that is still asleep; rather one not too far away
+  const A = sim.S.area; if (A.ev >= 0) { if ((m.tries || 0) < 12) later(sim, 6, { ...m, tries: (m.tries || 0) + 1 }); return; } const p = hunted(sim), L = sim.map.plan.pois.filter(q => EVENTS[q.kind] && !A.f[q.i].s && (!m.of || m.of.includes(q.kind))); if (!L.length) return; L.sort((a, b) => dd(p, a.x, a.y) - dd(p, b.x, b.y)); const q = L[sim.int(Math.min(3, L.length))], f = A.f[q.i]; f.s = 1; f.left = sim.secs(q.wait || 100); A.ev = q.i; show(sim, 'wake', q.x, q.y, { i: q.i }); say(sim, q.say || EVENTS[q.kind], 'goal');
+};
+const EVENTS = { hold: 'Hold the glowing circle!', escort: 'Someone needs a guide!', race: 'Follow the lights, quick!', nests: 'Break all the nests!' };
+ON['area.hazard'] = (sim, m) => { for (let i = 0; i < (m.n || 1); i++) if (i && m.gap) later(sim, i * m.gap, { do: m.of }); else ON[m.of](sim, m); };
+
+// --- hazards. All warn first, all hurt enemies too.
+const warn = (sim, x, y, r, secs, dmg, look, o) => sim.zone({ look, x, y, r, foe: true, delay: Math.round(secs * TICKS), life: Math.round(secs * TICKS) + 2, every: 0, dmg: hit(sim, dmg), push: 5, end: 'area.crash', a: .7, ...o });
+ON['area.crash'] = (sim, z) => { let L; if (z.shape === 'line') { L = []; sim.inLine(z.x, z.y, z.h, z.len, z.r, e => { L.push(e); }); } else L = round(sim, z.x, z.y, z.r); smash(sim, L, z.a, z.x, z.y, 3); show(sim, 'crash', z.x, z.y, { look: z.look, r: z.r, h: z.h, len: z.len }); if (z.look === 'area.lantern' || z.look === 'area.lava') sim.zone({ look: 'area.embers', x: z.x, y: z.y, r: z.r * .85, foe: true, delay: 8, life: z.look === 'area.lava' ? 110 : 80, every: 15, dmg: hit(sim, 5) }); else if (z.look === 'area.icicle') sim.zone({ look: 'area.rime', x: z.x, y: z.y, r: 2.1, foe: true, delay: 9999, life: 270, every: 0, dmg: 0, think: 'area.rime' }); };
+const strew = (sim, n, r0, r1, fn) => { for (const p of alive(sim)) for (let i = 0; i < n; i++) { const q = i === 0 && sim.rand() < .5 ? [p.x + D.cos(p.h) * 2.5 * (p.mv ? 1 : 0), p.y + D.sin(p.h) * 2.5 * (p.mv ? 1 : 0)] : beside(sim, p, r0, r1); if (q) fn(q[0], q[1], i, p); } };
+ON['area.timber'] = sim => strew(sim, 1 + sim.rank, 2, 8, (x, y, i) => { const h = sim.rand() * TAU; warn(sim, x - D.cos(h) * 5, y - D.sin(h) * 5, .8, 1.25 + i * .3, 15, 'area.timber', { shape: 'line', h, len: 10 }); });       // a bamboo stem comes down
+ON['area.rime'] = (sim, z) => { for (const p of alive(sim)) if (!(p.air > 0) && dd(p, z.x, z.y) < z.r * z.r) p.slip = .8; }; // ice left by an icicle
+ON['area.lantern'] = sim => strew(sim, 2 + sim.rank, 1.5, 8, (x, y, i) => warn(sim, x, y, 1.7, 1.2 + i * .25, 13, 'area.lantern'));
+ON['area.icicle'] = sim => strew(sim, 3 + sim.rank, 1.5, 7, (x, y, i) => warn(sim, x, y, 1.3, 1 + i * .18, 13, 'area.icicle'));
+ON['area.lava'] = sim => strew(sim, 2 + sim.rank, 2, 9, (x, y, i) => warn(sim, x, y, 1.8, 1.3 + i * .2, 16, 'area.lava'));
+ON['area.star'] = sim => strew(sim, 2 + sim.rank, 1.5, 9, (x, y, i) => warn(sim, x, y, 1.9, 1.4 + i * .22, 15, 'area.star', { end: 'area.starfall' })); ON['area.starfall'] = (sim, z) => { ON['area.crash'](sim, z); if (sim.rand() < .5) sim.drop('xp', z.x, z.y, 3 + Math.floor(secsIn(sim) / 60)); };
+ON['area.worm'] = (sim, m) => { const p = hunted(sim), n = m && m.left !== undefined ? m.left : 2 + sim.rank; warn(sim, p.x + (p.mv ? D.cos(p.h) * 2.2 : 0), p.y + (p.mv ? D.sin(p.h) * 2.2 : 0), 2.3, 1.15, 19, m && m.look || 'area.worm', { push: 9, a: .9 }); if (n > 1) later(sim, 1.5, { do: 'area.worm', left: n - 1, look: m && m.look }); };       // comes up under you, again and again
+ON['area.gas'] = sim => strew(sim, 1 + sim.rank, 2, 9, (x, y) => sim.zone({ look: 'area.gas', x, y, r: .6, grow: .55, foe: true, delay: 40, life: 210, every: 15, dmg: hit(sim, 3.5), vx: sim.range(-.5, .5), vy: sim.range(-.5, .5) }));
+// Something big that rolls along and flattens everyone: a festival drum, a snowball, a wheel of fire. m.look, m.from ([x, y] and heading) or from the side of a ninja.
+ON['area.rolls'] = (sim, m) => { const p = hunted(sim); let h = sim.rand() * TAU, x, y; if (m.lanes) { let L = m.lanes[0], b = 1e9; for (const l of m.lanes) { const d = -within({ x0: l[0], y0: l[1], x1: l[2], y1: l[3], w: 0 }, p.x, p.y) + sim.rand() * 6; if (d < b) { b = d; L = l; } } const back = sim.rand() < .5; h = D.atan2(L[3] - L[1], L[2] - L[0]) + (back ? Math.PI : 0); const c = D.cos(h), s = D.sin(h), t = (p.x - L[0]) * c + (p.y - L[1]) * s - 19; x = L[0] + c * t; y = L[1] + s * t; } else { x = p.x - D.cos(h) * 17; y = p.y - D.sin(h) * 17; } sim.zone({ look: m.look || 'area.ball', x, y, r: m.r || 1.6, h, foe: true, delay: 0, life: Math.round((m.go || 38) / (m.v || 8) * TICKS), every: 7, dmg: hit(sim, m.dmg || 16), push: 8, vx: D.cos(h) * (m.v || 8), vy: D.sin(h) * (m.v || 8), think: 'area.roll', end: 'area.rolled' }); show(sim, 'rumble', p.x, p.y); };
+ON['area.roll'] = (sim, z) => { if (z.age % 5 === 0) smash(sim, round(sim, z.x, z.y, z.r), .8, z.x, z.y, 4); if (z.age > 30 && sim.map.gap(z.x, z.y) < -.6) z.life = 1; }; ON['area.rolled'] = (sim, z) => show(sim, 'crash', z.x, z.y, { look: z.look, r: z.r });
+// A long wave across the view: run out to a side or ahead of it, or jump. m.h: where it goes, m.look.
+ON['area.wave'] = (sim, m) => { const p = hunted(sim), h = m.h === undefined ? sim.rand() * TAU : m.h, c = D.cos(h), s = D.sin(h), L = m.len || 20, off = m.off ? sim.range(-m.off, m.off) : 0; sim.zone({ look: m.look || 'area.wave', shape: 'line', h: h + R90, len: L, r: .9, x: p.x - c * 16 + s * (L / 2 + off), y: p.y - s * 16 - c * (L / 2 + off), foe: true, delay: 1, life: Math.round(34 / (m.v || 7) * TICKS), every: 3, dmg: hit(sim, m.dmg || 9), vx: c * (m.v || 7), vy: s * (m.v || 7), on: 'area.swept', think: 'area.sweep', a: h }); show(sim, 'rumble', p.x, p.y); };
+ON['area.swept'] = (sim, z, p) => { if (!(p.air > 0)) sim.shove(p, z.a, 11); }; ON['area.sweep'] = (sim, z) => { if (z.age % 4) return; const c = D.cos(z.a), s = D.sin(z.a); sim.inLine(z.x, z.y, z.h, z.len, z.r + .3, e => { if (!e.boss) { e.px += c * 3.5 / Math.max(1, e.mass * .5); e.py += s * 3.5 / Math.max(1, e.mass * .5); } }); };
+// Water or wind that turns and pulls.
+ON['area.whirl'] = (sim, m) => { const p = hunted(sim), L = sim.map.plan.pois.filter(q => q.kind === 'pool' && dd(p, q.x, q.y) < 30 * 30), n = Math.min(L.length, m.n || 2); for (let i = 0; i < n; i++) { const q = L.splice(sim.int(L.length), 1)[0]; whirl(sim, q.x, q.y, q.r); } }; const whirl = (sim, x, y, r) => sim.zone({ look: 'area.whirl', x, y, r, foe: true, delay: 40, life: 270, every: 0, dmg: 0, think: 'area.pull', a: 3.4 }); ON['area.pull'] = (sim, z) => { if (z.age < z.delay) return; for (const p of alive(sim)) { const l = Math.sqrt(dd(p, z.x, z.y)); if (l < z.r && l > .4) { const k = z.a * (1.2 - l / z.r) / l; drift(p, (z.x - p.x) * k - (z.y - p.y) * k * .5, (z.y - p.y) * k + (z.x - p.x) * k * .5); } if (l < 1 && z.age % 15 === 0) sim.hurtNinja(p, hit(sim, 8), { zone: 1 }); } sim.near(z.x, z.y, z.r, e => { if (e.boss) return; const dx = z.x - e.x, dy = z.y - e.y, l = Math.sqrt(dx * dx + dy * dy) || 1; if (l > .7) { const k = z.a * .9 / l / TICKS; e.x += dx * k - dy * k * .6; e.y += dy * k + dx * k * .6; } }); if (z.age % 30 === 0) smash(sim, round(sim, z.x, z.y, 1.3), .25, z.x, z.y); };
+// --- threats that ask for moving. Each area uses three of the four (AREAS[id].moves), the first one is its own. lv 0: once, 1: twice, 2: three times.
+const MOVE = {
+  // arrows in lanes from one side; the next volley flies where the gaps were
+  arrows(sim, lv) { const p = hunted(sim); ON['area.volley'](sim, { h: sim.rand() * TAU, left: 2 + lv, off: 0, who: p.k }); },
+  // a ring closes round every ninja: jump over it
+  ring(sim, lv) { ON['area.noose'](sim, { left: 1 + lv }); },
+  // a herd runs across, along a lane shown before
+  run(sim, lv) { ON['area.herd'](sim, { left: 1 + lv }); },
+  // marks on the ground, one after the other, always where the ninja is going
+  marks(sim, lv) { ON['area.mark'](sim, { left: 6 + 3 * lv, look: sim.map.def.shell || 'area.shell' }); },
+};
+const TELL = { arrows: 'Arrows! Stand in a gap!', ring: 'Run out through the gap!', run: 'Out of the way!', marks: 'Keep moving!' };
+ON['area.move'] = (sim, m) => { const L = sim.map.def.moves || ['arrows', 'ring', 'run'], A = sim.S.area; if (sim.S.dir.boss || A.lairs.length) return; /* a corner fight is threat enough */ for (const i of [].concat(m.i)) { const k = L[i % L.length], n = 'told.' + k; if (!A.m[n]) { A.m[n] = 1; say(sim, TELL[k], 'bad'); } MOVE[k](sim, m.lv || 0); } };
+ON['area.volley'] = (sim, m) => { const q = sim.S.P[m.who], p = q && !q.down && !q.gone ? q : hunted(sim), c = D.cos(m.h), s = D.sin(m.h); for (let i = -3; i <= 3; i++) { const u = (i + (m.off ? .5 : 0)) * 2.7; warn(sim, p.x - c * 13 - s * u, p.y - s * 13 + c * u, .5, 1.15 + (i + 3) * .04, 10, 'area.arrow', { shape: 'line', h: m.h, len: 26, a: .3, push: 3 }); } if (m.left > 1) later(sim, 1.25, { do: 'area.volley', h: m.h, left: m.left - 1, off: m.off ? 0 : 1, who: p.k }); };
+ON['area.noose'] = (sim, m) => { const L = []; for (const p of alive(sim)) if (!L.some(q => dd(p, q.x, q.y) < 49)) L.push(p); for (const p of L) sim.zone({ look: 'area.noose', x: p.x, y: p.y, r: 8.5, h: D.wrap(openWay(sim, p).h + Math.PI), foe: true, delay: 9999, every: 0, life: 110, dmg: 0, a: 0, think: 'area.tight' }); if (m.left > 1) later(sim, 3, { do: 'area.noose', left: m.left - 1 }); };
+ON['area.tight'] = (sim, z) => { if (z.age < 24) return; z.r -= 3.2 / TICKS; if (z.r < .1) { z.life = 1; return; } for (const p of alive(sim)) { const bit = 1 << p.k, l = Math.sqrt(dd(p, z.x, z.y)); const w = Math.abs(D.wrap(D.atan2(p.y - z.y, p.x - z.x) - z.h)); if (!(z.a & bit) && Math.abs(l - z.r) < .45 && (l < .6 || w > Math.max(.55, Math.min(1.4, 1.7 / l)))) { z.a |= bit; sim.hurtNinja(p, hit(sim, 11), { x: z.x, y: z.y, zone: 1 }); } } };
+// a way that is open: from where, and in which direction, something can run at ninja p
+const openWay = (sim, p) => { let best = null; for (let i = 0; i < 12; i++) { const h = sim.rand() * TAU, c = D.cos(h), s = D.sin(h); let l = 0; while (l < 15 && sim.map.gap(p.x - c * (l + 1.5), p.y - s * (l + 1.5)) > .5) l += 1.5; if (!best || l > best.l) best = { h, l }; if (l >= 15) break; } return best; };
+ON['area.herd'] = (sim, m) => { const p = hunted(sim), w = openWay(sim, p); if (w.l > 5) { const x = p.x - D.cos(w.h) * w.l, y = p.y - D.sin(w.h) * w.l; sim.zone({ look: 'area.lane', shape: 'line', h: w.h, len: w.l + 14, r: 2.6, x, y, foe: true, delay: 9999, every: 0, life: sim.secs(1.2), dmg: 0, end: 'area.charge' }); show(sim, 'rumble', p.x, p.y); } if (m.left > 1) later(sim, 1.6, { do: 'area.herd', left: m.left - 1 }); };
+ON['area.charge'] = (sim, z) => { const k = 'area.run.' + sim.S.cfg.area, c = D.cos(z.h), s = D.sin(z.h); for (let j = 0; j < 4; j++) for (let i = -1; i <= 1; i++) { const u = i * 1.65 + (j % 2 ? .5 : -.3), x = z.x - c * j * 1.5 - s * u, y = z.y - s * j * 1.5 + c * u; if (sim.map.gap(x, y) < .3) continue; const e = sim.spawn(k, x, y); if (e) { e.a = z.h; e.h = z.h; } } };
+AI['area.run'] = { tick(sim, e) { e.h = e.a; const v = 9.5 / TICKS; if (e.age > 100 || e.age > 12 && sim.map.gap(e.x + D.cos(e.a) * .5, e.y + D.sin(e.a) * .5) < -.1) { e.dead = 1; sim.tell('fade', { x: e.x, y: e.y, id: e.id, kind: e.kind, h: e.h, size: e.size }); return; } e.x += D.cos(e.a) * v; e.y += D.sin(e.a) * v; } };
+ON['area.mark'] = (sim, m) => { for (const p of alive(sim)) { const l = p.mv ? 2.4 : 0; warn(sim, p.x + D.cos(p.h) * l + sim.range(-.7, .7), p.y + D.sin(p.h) * l + sim.range(-.7, .7), 1.5, 1.15, 8, m.look, { a: .35 }); } if (m.left > 1) later(sim, .42, { ...m, do: 'area.mark', left: m.left - 1 }); };
+// Good things: a beam of light to stand in. Fills spirit and heals a little.
+// --- one minute that exists only here (8:07, in place of a threat): AREAS[id].watch
+ON['area.watch'] = sim => { const w = sim.map.def.watch; if (w && !sim.S.dir.boss && !sim.S.area.lairs.length) ON['area.all'](sim, w); };
+// the forest falls: stems come down in rows, one behind the other. Stand between two rows, or step back over where one has fallen.
+ON['area.march'] = sim => { const p = hunted(sim), h = sim.rand() * TAU, c = D.cos(h), s = D.sin(h); for (let j = 0; j < 9; j++) for (const k of [-10, 0]) warn(sim, p.x + c * (j * 3.2 - 12) - s * k, p.y + s * (j * 3.2 - 12) + c * k, .7, 1.5 + j * .45, 13, 'area.timber', { shape: 'line', h: h + R90, len: 10 }); };
+// the floor glows like a draughtboard: every second field, then the others
+ON['area.board'] = (sim, m) => { const q = m.x === undefined ? hunted(sim) : m, x = q.x, y = q.y; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if ((i + j + m.left) % 2 === 0) warn(sim, x + i * 3.2, y + j * 3.2, 1.55, 1.7, 13, 'area.lava', { end: 'area.cool' }); if (m.left > 1) later(sim, 2, { do: 'area.board', x, y, left: m.left - 1 }); };
+ON['area.cool'] = (sim, z) => { smash(sim, round(sim, z.x, z.y, z.r), z.a, z.x, z.y, 3); show(sim, 'crash', z.x, z.y, { look: z.look, r: z.r }); };
+// the storm of the peak at once; the wind of the dunes that turns again and again; the castle that turns at once
+ON['area.snow'] = (sim, m) => { const A = sim.S.area.m, t = sim.S.time; A.snow = t + sim.secs(m.secs); A.next = Math.max(A.next || 0, A.snow + sim.secs(40)); show(sim, 'storm', 0, 0); };
+ON['area.wind'] = (sim, m) => { const A = sim.S.area.m; A.wind = sim.S.time + sim.secs(6); A.next = Math.max(A.next || 0, A.wind + sim.secs(40)); A.h = sim.rand() * TAU; show(sim, 'storm', 0, 0, { h: A.h }); };
+ON['area.turn'] = sim => { sim.S.area.m.next = sim.S.time + sim.secs(4) + 1; };
+ON['area.beam'] = sim => { const p = hunted(sim), q = beside(sim, p, 6, 10); if (q) { sim.zone({ look: 'area.beam', x: q[0], y: q[1], r: 2.4, delay: 9999, every: 0, life: 420, dmg: 0, think: 'area.shine' }); show(sim, 'beam', q[0], q[1]); } }; ON['area.shine'] = (sim, z) => { for (const p of alive(sim)) if (dd(p, z.x, z.y) < 6.8) { sim.ki(p, 14 / TICKS); if (z.age % 15 === 0) sim.heal(p, 2, true); } };
+
+// --- one run
+const begin = sim => {
+  const S = sim.S, d = sim.map.def, P = sim.map.plan, bag = SHRINES.map((_, i) => i); S.area = { gates: 0, f: P.pois.map(() => ({ s: 0, t: 0 })), jars: P.jars.map(() => 0), ev: -1, goal: null, key: 0, keeper: null, secret: 0, n: {}, later: [], hz: (d.hazards || []).map(h => sim.secs(h.from || 60)), pk: [], wp: S.P.map(() => 0), m: {}, lairs: [], call: null, pair: null, nk: (P.nooks || []).map(() => Math.round(sim.secs(70) * sim.rand())), pow: 0 };
+  for (const q of P.pois) if (q.kind === 'shrine') S.area.f[q.i].a = bag.length ? bag.splice(sim.int(bag.length), 1)[0] : 0; for (const c of P.chests || []) sim.drop('chest', c[0], c[1], 1); if (d.first) d.first(sim, S.area);
+};
+const jars = (sim, A, J) => {
+  const S = sim.S, t = secsIn(sim); for (let i = 0; i < J.length; i++) { if (A.jars[i]) continue; const [x, y] = J[i], p = nearNinja(sim, x, y, 11); if (!p) continue; let hit1 = dd(p, x, y) < .95; if (!hit1) for (const b of S.B) if (b.by >= 0 && b.mode !== 'lob' && (b.x - x) * (b.x - x) + (b.y - y) * (b.y - y) < (b.r + .5) * (b.r + .5)) { hit1 = true; break; } if (!hit1) continue;
+    A.jars[i] = 1; count(sim, 'jar'); show(sim, 'jar', x, y); if (sim.rand() < clamp((S.time - A.pow) / TICKS / 90 - .06, .03, .5)) { A.pow = S.time; power(sim, x, y); continue; } const r = sim.rand(); if (r < .48) for (let k = 1 + sim.int(3); k > 0; k--) sim.drop('coin', x + sim.range(-.6, .6), y + sim.range(-.6, .6), 1); else if (r < .78) sim.drop('xp', x, y, 4 + Math.floor(t / 40)); else if (r < .84) sim.drop('heart', x, y, 20); else if (r < .88) sim.drop('coin', x, y, 12); else if (t > 40) for (let k = 0; k < 4; k++) { const a = k / 4 * TAU; sim.spawn(role(sim, 'mass'), x + D.cos(a) * .8, y + D.sin(a) * .8); } }
+};
+const goal = (sim, A, P) => {
+  let g = lairGoal(sim, A, P); if (g) { A.goal = g; return; } if (A.ev >= 0) { const q = P[A.ev], f = A.f[A.ev], t = { i: q.i, kind: q.kind, text: q.say || EVENTS[q.kind], x: q.x, y: q.y, have: 0, need: 0, left: f.s === 1 ? Math.ceil(f.left / TICKS) : 0 }; if (q.kind === 'hold') { t.have = Math.floor(f.t); t.need = f.need || 1; } else if (q.kind === 'escort') { if (f.x !== undefined) { t.x = f.x; t.y = f.y; } t.have = Math.round(f.t); t.need = Math.round(q.far); } else if (q.kind === 'race') { const u = q.pts[f.k || 0] || q.pts[0]; t.x = u[0]; t.y = u[1]; t.have = f.k || 0; t.need = q.pts.length; if (f.s === 2) t.left = Math.ceil(f.left / TICKS); } else if (q.kind === 'nests' && f.ids) { t.need = f.ids.length; let bd = 1e9; const p = alive(sim)[0] || sim.S.P[0]; for (const id of f.ids) { const e = id && sim.enemy(id); if (!e) { t.have++; continue; } const d = dd(p, e.x, e.y); if (d < bd) { bd = d; t.x = e.x; t.y = e.y; } } } g = t; }
+  else if (A.key > 0) { const p = alive(sim)[0] || sim.S.P[0]; let b = null, bd = 1e9; for (const q of P) if (q.kind === 'gate' && q.key && A.f[q.i].s < 3) { const d = dd(p, q.x, q.y); if (d < bd) { bd = d; b = q; } } if (b) g = { i: b.i, kind: 'key', text: 'Open the locked gate', x: b.x, y: b.y, have: 0, need: 0, left: 0 }; }
+  else if (A.m.snow > sim.S.time) { const p = alive(sim)[0] || sim.S.P[0]; let b = null, bd = 1e9; for (const q of P) if (q.kind === 'fire') { const d = dd(p, q.x, q.y); if (d < bd) { bd = d; b = q; } } if (b) g = { i: b.i, kind: 'fire', text: 'Get warm by a fire!', x: b.x, y: b.y, have: 0, need: 0, left: Math.ceil((A.m.snow - sim.S.time) / TICKS) }; }
+  else if (A.keeper) g = { i: -1, kind: 'keeper', text: 'Beat the key keeper', x: A.keeper.x, y: A.keeper.y, have: 0, need: 0, left: 0 }; A.goal = g;
+};
+const tick = sim => {
+  const S = sim.S, A = S.area, d = sim.map.def, L = sim.map.plan, P = L.pois, t0 = secsIn(sim), floor = d.floor || {}; for (const p of S.P) { p.drift = null; if (p.slip) p.slip = 0; if (p.gone || p.down || p.air > 0) continue; const g = floor[kindAt(sim, p.x, p.y)]; if (g) { if (g.slow) slow(p, g.slow); if (g.slip) p.slip = g.slip; if (g.drift) drift(p, g.drift[0], g.drift[1]); } }
+  if (S.dir.boss && !A.m.bossAt) A.m.bossAt = S.tick;
+  for (const g of S.G) if (g.to >= 0 && g.t === 0 && g.kind.startsWith('pow.')) count(sim, 'power'); // on its way to a ninja
+  for (let i = 0; i < A.later.length; i++) if (A.later[i].at <= S.time) { const m = A.later.splice(i--, 1)[0].m; if (ON[m.do]) ON[m.do](sim, m); else sim.moment(m); }
+  for (let i = 0; i < P.length; i++) { const f = A.f[i]; if (f.s !== 3) { const t = THING[P[i].kind]; if (t) t(sim, P[i], f); } } if (S.tick % 3 === 0) jars(sim, A, L.jars); if (S.tick % 15 === 0 && L.nooks) nooks(sim, A, L.nooks);
+  if (A.keeper) { const e = sim.enemy(A.keeper.id); if (e) { A.keeper.x = e.x; A.keeper.y = e.y; } else { const k = A.keeper; A.keeper = null; if (!sim.drop('key', k.x, k.y, 1)) ON['take.key'](sim); show(sim, 'key', k.x, k.y); } }
+  if (A.m.rush > S.time) for (const e of S.E) if (!e.boss && e.stunT <= 0 && (S.tick + e.id) % 2) { e.x += D.cos(e.h) * e.spd * .5 / TICKS; e.y += D.sin(e.h) * e.spd * .5 / TICKS; }
+  (d.hazards || []).forEach((h, i) => { if (sim.rank < (h.min || 1) || --A.hz[i] > 0) return; A.hz[i] = Math.round(sim.secs(h.every) * sim.range(.75, 1.25) * (S.dir.boss ? 1.7 : 1) / (1 + .2 * (sim.rank - 1))); ON[h.of](sim, h); });
+  // Kinds that come in packs, or one at a time: [from second, kind, seconds between, [least, most], how many of them at most]
+  if (S.time % 15 === 0) (d.packs || []).forEach((k, i) => { if (t0 < k[0] || S.dir.boss || (A.pk[i] = (A.pk[i] || 0) - .5) > 0 || S.E.length > MAX.enemies - 60) return; A.pk[i] = k[2] * sim.range(.7, 1.3); let n = 0; for (const e of S.E) if (e.kind === k[1] && !e.elite) n++; if (n >= k[4]) return; const p = hunted(sim), q = edge(sim, p); if (q) for (let j = k[3][0] + sim.int(k[3][1] - k[3][0] + 1); j > 0; j--) { const x = q[0] + sim.range(-1.6, 1.6), y = q[1] + sim.range(-1.6, 1.6); if (fits(sim, x, y, p)) sim.spawn(k[1], x, y); } });
+  if (S.cfg.endless && S.time > (d.length || TUNE.length) * TICKS && S.time % 1350 === 0) ON['area.pick'](sim, { of: d.beyond || BEYOND }); if (S.tick % 8 === 0) goal(sim, A, P); if (d.own) d.own(sim, A);
+};
+// After the boss, going on for ever.
+const BEYOND = [{ do: 'area.ring', kind: 'heavy', n: 18 }, { do: 'area.pincer', kind: 'quick', n: 14, rows: 2 }, { do: 'area.elite', n: 3, guards: 6 }, { do: 'area.stream', kind: 'mass', n: 60, secs: 12 }, { do: 'area.keeper' }, { do: 'area.thief' }, { do: 'area.wake' }];
+// Where the edge of the screen points (see world() in ui-hud.js): what is asked for now, and up to two things not found yet that are not far.
+const PIC = { shrine: ['spirit', '#ffe07a'], gate: ['lock', '#ffc629'], plates: ['bond', '#7fe0ff'], hold: ['shield', '#7dffb0'], escort: ['heart', '#ff9ac0'], race: ['star', '#ffe07a'], nests: ['ogre', '#ff6a4a'], fire: ['e-ember', '#ff8a2a'], key: ['lock', '#ffc629'], keeper: ['ogre', '#ffc629'], lair: ['treasure', '#d07aff'] };
+const marks = (sim, p) => { const A = sim.S.area, P = sim.map.plan.pois, out = []; if (!A.f || !p) return out; const g = A.goal, my = mine2(sim, p); const two = markPair(sim, p); out.push(...two); if (g && !(my && (g.kind === 'lair' || g.kind === 'keeper'))) out.push({ x: g.x, y: g.y, pic: (PIC[g.kind] || PIC.race)[0], color: (PIC[g.kind] || PIC.race)[1] }); if (two.length) return out; /* only the two corners then */ const L = P.filter(q => (q.kind === 'shrine' || q.kind === 'plates' || q.kind === 'gate' && q.key && !A.key) && A.f[q.i].s < 3 && dd(p, q.x, q.y) < 42 * 42).sort((a, b) => dd(p, a.x, a.y) - dd(p, b.x, b.y)); for (const q of L.slice(0, 2)) out.push({ x: q.x, y: q.y, pic: PIC[q.kind][0], color: PIC[q.kind][1] }); /* the nearest corner; with none near, the hardest one that is called by now */ const C = P.filter(q => q.kind === 'lair' && A.f[q.i].s < 2 && !(g && g.i === q.i)), at = lairAt(sim.map.def), now = secsIn(sim) + 60, l = C.filter(q => dd(p, q.x, q.y) < 1600).sort((a, b) => dd(p, a.x, a.y) - dd(p, b.x, b.y))[0] || C.sort((a, b) => (at[b.step] <= now) - (at[a.step] <= now) || (at[a.step] <= now ? b.step - a.step : a.step - b.step))[0]; if (l) out.push({ x: l.x, y: l.y, pic: PIC.lair[0], color: PIC.lair[1] }); return out; };
+// Which enemies play which part. Named by the biome session; whatever is missing becomes a stand-in.
+const part = R => { const o = {}; for (const k in R) o[k] = ENEMIES[R[k]] ? R[k] : { mass: 'sprout', quick: 'runner', heavy: 'brute', shooter: 'runner', odd: 'runner', elite: 'brute', elite2: 'brute' }[k]; return o; };
+// the same number of moments at the same strength, but in another order in every area: what a stretch of the run holds is dealt out anew
+const FIXED = ['area.move', 'area.watch', 'area.new', 'area.call', 'area.gift', 'area.keeper'], deal = (id, L) => { const R0 = RHYTHM[id], r = seeded(id.length * 31 + id.charCodeAt(0) * 7 + id.charCodeAt(1)); for (const [a, b] of [[240, 303], [310, 415], [417, 468], [470, 592]]) { const S = L.filter(m => m.at > a && m.at < b && !FIXED.includes(m.do) && !m.own), D1 = S.map(({ at, ...m }) => m); for (let i = D1.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [D1[i], D1[j]] = [D1[j], D1[i]]; } S.forEach((m, i) => { const at = beatAt(id, m.at + (id === 'bamboo' ? 0 : R0.shift * .5 + Math.floor(r() * 9) - 4)); for (const k in m) delete m[k]; Object.assign(m, D1[i], { at }); }); } return L.sort((p, q) => p.at - q.at); };
+const beatAt = (id, t) => { const R = RHYTHM[id]; if (!R.snap) return Math.min(591, t); let s = R.from; const n = R.beat.reduce((a, q) => a + q[0], 0); s += Math.round((t - R.from) / n) * n; return Math.min(591, s + (Math.floor(t * 7) % 10) / 10 * R.snap); };   // for a beat: the moment falls into its loud part
+const area = (id, o) => { const roles = part(o.roles), herd = ENEMIES[o.herd || o.roles.quick] || ENEMIES[roles.mass]; ENEMIES['area.run.' + id] = { ...herd, id: 'area.run.' + id, ai: 'area.run', none: true, stay: true, fly: false, ghost: false, hp: 9, dmg: 8, r: .5, mass: 6, xp: 1, chest: 0 }; const R = k => (ENEMIES[k] ? k : roles[k] || roles.mass); AREAS[id] = { id, biome: id, start: begin, tick, marks, look: (V, sim, dt) => { if (LOOKS.areaDraw) LOOKS.areaDraw(V, sim, dt); }, ...o, moments: deal(id, o.moments), get boss() { return ENEMIES[o.boss] ? o.boss : 'standboss'; }, roles, waves: o.waves.map(([at, kinds, keep, every, group]) => ({ at, kinds: kinds.split(' ').map(s => { const m = /^([a-z.]+)([\d.]*)$/i.exec(s); return [R(m[1]), +(m[2] || 1)]; }), keep, every, group: group || [2, 4] })), build() { const p = o.build(); for (const q of p.pois) if (q.kind === 'escort') q.far = q.pts.slice(1).reduce((l, t, i) => l + D.len(t[0] - q.pts[i][0], t[1] - q.pts[i][1]), 0); AREAS[id].lairs = p.pois.filter(q => q.kind === 'lair').map(q => ({ id: id + '.' + q.id, name: q.name, say: LAIRS[id][q.id].tease, x: q.x, y: q.y, step: q.step })); return p; } }; };
+const rank = (min, ...then) => ({ do: 'area.if', min, then }), any = (...of) => ({ do: 'area.pick', of }), at = (t, m) => ({ at: t, ...m });
+
+// ===================================================================== 2b. lairs: guarded places in the far corners, each with a treasure
+// step 1..4: how strong its guardian is (1 can be done around minute 3, 4 around minute 7). tease: said once when its time has come. ask: what to do there, said when you come in.
+// wake: near | grab (reach for the bait) | still | pay (10 coins) | touch (light q.pts) | bump (walk against the bell) | pack (beat the sleeping guards first).
+// adds: what the place itself does in the fight: [[name in ADDS, its numbers], ...]. land: the landmark on its rim, for the looks.
+const LAIRS = {
+  bamboo: {
+    sw: { step: 1, name: 'Sprout Throne', land: 'stump', tease: 'Someone is snoring', ask: 'Shh! Do you dare to go closer?', wake: 'near', adds: [['help', { k: 'mass', n: 4, every: 6 }]] },
+    nw: { step: 2, name: 'Hollow Tree', land: 'hollowtree', tease: 'Tok, tok, tok!', ask: 'Knock on all four hollow logs', wake: 'touch', adds: [['fall', { look: 'area.timber', n: 1, every: 5, line: 1 }]] },
+    se: { step: 3, name: 'Root Tangle', land: 'roots', tease: 'The ground hums', ask: 'Stand still and listen to the ground', wake: 'still', adds: [['wards', { n: 3 }], ['help', { k: 'mass', n: 5, every: 7 }]] },
+    ne: { step: 4, name: "Master Bao's Table", land: 'riceBowl', tease: 'It smells of dumplings', ask: 'One dumpling is left. Take it?', wake: 'grab', adds: [['fall', { look: 'area.timber', n: 2, every: 5, line: 1 }], ['help', { k: 'heavy', n: 2, every: 9 }]] },
+  },
+  festival: {
+    sw: { step: 1, name: 'Lamp Garden', land: 'lampstand', tease: 'The garden is dark', ask: "Light grandmother's four lamps", wake: 'touch', adds: [['fall', { look: 'area.lantern', n: 1, every: 4.6, r: 1.6 }]] },
+    se: { step: 2, name: 'Firework Store', land: 'rockets', tease: 'The firework store is open', ask: 'One big rocket is left. Take it?', wake: 'grab', adds: [['fall', { look: 'area.lantern', n: 3, every: 4, r: 1.6 }]] },
+    nw: { step: 3, name: 'Toy Theatre', land: 'stagelet', tease: 'Old toys move', ask: 'Knock over all the sleeping dolls', wake: 'pack', pack: ['tumbler', 8], adds: [['help', { k: 'odd', n: 3, every: 7 }], ['shrink', { to: .7, secs: 26 }]] },
+    ne: { step: 4, name: 'Golden Cat', land: 'catshrine', tease: 'A golden paw waves', ask: 'The paw wants 10 coins', wake: 'pay', adds: [['wards', { n: 3, again: 1 }], ['help', { k: 'heavy', n: 2, every: 8 }]] },
+  },
+  falls: {
+    sw: { step: 1, name: 'Broken Boat', land: 'boatwreck', tease: 'Click, clack! The old boat', ask: 'What clicks in there? Go closer', wake: 'near', adds: [['pull', { look: 'area.whirl', r: 5, every: 12 }]] },
+    nw: { step: 2, name: "Heron's Nest", land: 'heronnest', tease: 'A white bird waits', ask: 'Stand as still as the heron', wake: 'still', adds: [['help', { k: 'quick', n: 4, every: 6 }]] },
+    se: { step: 3, name: 'Pearl Bed', land: 'bigshell', tease: 'A pearl shines', ask: 'The biggest pearl of all. Take it?', wake: 'grab', adds: [['help', { k: 'mass', n: 7, every: 6 }], ['pull', { look: 'area.whirl', r: 4.5, every: 13 }]] },
+    ne: { step: 4, name: "King's Pool", land: 'kingseat', tease: 'The river king sleeps', ask: 'Beat his sleeping guards', wake: 'pack', pack: ['kappa', 9], adds: [['wards', { n: 3, again: 1 }], ['pull', { look: 'area.whirl', r: 5, every: 12 }]] },
+  },
+  peak: {
+    sw: { step: 1, name: 'Snowman Yard', land: 'snowmen', tease: 'One snowman moved!', ask: 'Which snowman is alive? Go and see', wake: 'near', adds: [['help', { k: 'mass', n: 3, every: 6 }]] },
+    se: { step: 2, name: "Ram's Bell", land: 'bellframe', tease: 'Horns crash together', ask: 'Touch the great bell', wake: 'bump', adds: [['fall', { look: 'area.icicle', n: 3, every: 4.6, r: 1.3 }]] },
+    nw: { step: 3, name: 'Wolf Stones', land: 'wolfstone', tease: 'A wolf howls', ask: 'Light the four cold fires', wake: 'touch', adds: [['shrink', { to: .64, secs: 26 }], ['help', { k: 'quick', n: 3, every: 8 }]] },
+    ne: { step: 4, name: 'Frozen Giant', land: 'iceblock', tease: 'Something sleeps in the ice', ask: 'Pull the crystal out of the ice?', wake: 'grab', adds: [['wards', { n: 4 }], ['fall', { look: 'area.icicle', n: 4, every: 5, r: 1.4 }]] },
+  },
+  dunes: {
+    sw: { step: 1, name: 'Rolling Sun', land: 'sundisc', tease: 'A golden ball rolls', ask: 'Who pushes that ball? Go closer', wake: 'near', adds: [['help', { k: 'mass', n: 4, every: 6 }]] },
+    se: { step: 2, name: 'Snake Basket', land: 'basket', tease: 'A flute plays', ask: 'Stand still and hear the flute', wake: 'still', adds: [['pull', { look: 'area.sink', r: 5, every: 11 }]] },
+    nw: { step: 3, name: 'Scorpion Nest', land: 'claws', tease: 'The sand crawls', ask: 'Beat the sleeping scorpions', wake: 'pack', pack: ['stinger', 8], adds: [['pull', { look: 'area.sink', r: 5.5, every: 11 }], ['bite', { look: 'area.worm', every: 4.4 }]] },
+    ne: { step: 4, name: 'Riddle Stones', land: 'mirrors', tease: 'Mirrors flash', ask: 'Turn the four mirrors to the sun', wake: 'touch', adds: [['beam', { arms: 2, every: 8 }], ['help', { k: 'mass', n: 6, every: 7 }]] },
+  },
+  marsh: {
+    sw: { step: 1, name: 'Mushroom Ring', land: 'bigshroom', tease: 'The mushrooms sing', ask: 'Stand still in the mushroom ring', wake: 'still', adds: [['gas', { n: 2, every: 5 }]] },
+    se: { step: 2, name: 'Quiet Pond', land: 'logjaw', tease: 'A fish on a string', ask: 'A fish for you! Who hung it there?', wake: 'grab', adds: [['bite', { look: 'area.mire', every: 4 }]] },
+    e: { step: 3, name: 'Needle Nest', land: 'spools', tease: 'Zzzz! Something sews', ask: 'Swat the sleeping needles', wake: 'pack', pack: ['needlefly', 12], adds: [['help', { k: 'quick', n: 4, every: 6 }], ['gas', { n: 1, every: 7 }]] },
+    nw: { step: 4, name: 'Last Ferry', land: 'ferrylamp', tease: 'A lamp in the fog', ask: 'The ferry costs 10 coins', wake: 'pay', adds: [['wards', { n: 4, again: 1 }], ['bite', { look: 'area.mire', every: 5 }]] },
+  },
+  forge: {
+    sw: { step: 1, name: 'Coal Heap', land: 'coalheap', tease: 'The coal heap breathes', ask: 'The coal is warm. Go closer?', wake: 'near', adds: [['fall', { look: 'area.lava', n: 1, every: 4.6, r: 1.7 }]] },
+    se: { step: 2, name: "Jack's Anvil", land: 'hammer', tease: 'Clang! Clang! Who works?', ask: 'Touch the big anvil', wake: 'bump', adds: [['help', { k: 'quick', n: 3, every: 6 }]] },
+    nw: { step: 3, name: 'Gear Yard', land: 'scrap', tease: 'A golden gear shines', ask: 'A golden gear! Pull it out?', wake: 'grab', adds: [['wards', { n: 3 }], ['help', { k: 'mass', n: 6, every: 7 }]] },
+    ne: { step: 4, name: 'Cold Furnace', land: 'boiler', tease: 'One furnace went out', ask: 'Turn all four valves', wake: 'touch', adds: [['beam', { arms: 2, every: 9 }], ['shrink', { to: .7, secs: 24 }]] },
+  },
+  moon: {
+    sw: { step: 1, name: "Rabbit's Mortar", land: 'mortar', tease: 'Thump, thump!', ask: 'It smells of rice cakes. Go closer', wake: 'near', adds: [['help', { k: 'mass', n: 4, every: 6 }]] },
+    se: { step: 2, name: 'Owl Tower', land: 'telescope', tease: 'Two big eyes blink', ask: 'Stand still. It looks at you', wake: 'still', adds: [['beam', { arms: 1, every: 8 }]] },
+    nw: { step: 3, name: 'Paper Fort', land: 'paperfort', tease: 'A paper flag flies', ask: 'Beat the folded guards', wake: 'pack', pack: ['papersamurai', 7], adds: [['help', { k: 'quick', n: 4, every: 7 }], ['shrink', { to: .7, secs: 26 }]] },
+    ne: { step: 4, name: 'Star Harbour', land: 'starcage', tease: 'Someone sings to the stars', ask: 'Free the four little stars', wake: 'touch', adds: [['wards', { n: 4, again: 1 }], ['fall', { look: 'area.star', n: 2, every: 5, r: 1.8 }]] },
+  },
+};
+for (const a in LAIRS) for (const k in LAIRS[a]) LAIRS[a][k].id = a + '.' + k;
+LOOKS.area.lairs = LAIRS;
+const LAIR_AT = [0, 150, 232, 326, 408]; // seconds: when a corner is called; before that its guardian is already as tough as it will be then. LOOKS: red stars until then, golden ones after
+const lairAt = d => d.calls || LAIR_AT; // every area has its own times: RHYTHM
+LOOKS.area.lairAt = lairAt;
+const LAIR_HP = [0, 2.2, 2.4, 2.4, 2.2]; // times what the guardian has anyway: in bamboo a fight then takes a ninja without upgrades about 40 to 60 seconds
+// One of them in a plan: round ground r metres wide, a landmark behind it (north, so it hides nobody), posts round it. ground: its colour (0..3). from: a way that leads there.
+const lair = (P, area, id, x, y, r, o = {}) => {
+  const L = LAIRS[area][id], g = o.ground === undefined ? 1 : o.ground, h = o.land === undefined ? (x < P.w / 2 ? 1.95 : 1.19) : o.land; if (o.from) P.path(g, [...o.from, [x, y]], o.way || 4.4); if (g >= 0) P.spot(g, x, y, r + .8, { soft: P.land ? .1 : 1.4, rough: P.land ? 0 : .8 }); P.keep(x, y, r + 1);
+  const lx = x + D.cos(h) * (r + .6), ly = y + D.sin(h) * (r + .6); P.put('', lx, ly, 1.7).keep(lx, ly, 3); const pts = []; for (let i = 0; i < 4; i++) { const a = i * R90 + R45 * .55; pts.push([x + D.cos(a) * r * .68, y + D.sin(a) * r * .68]); }
+  if (o.post) for (let i = 0; i < 7; i++) { const a = h + (i + 1) / 8 * TAU, px = x + D.cos(a) * (r + .5), py = y + D.sin(a) * (r + .5); if (px > 3 && py > 3 && px < P.w - 3 && py < P.h - 3 && !(P.land && !P.land.some(s => within(s, px, py) > 1)) && !(o.from && segs([o.from[o.from.length - 1], [x, y]], 6).some(s => within(s, px, py) > 0))) P.put(o.post, px, py, o.pr || .45); }
+  return P.poi('lair', x, y, { id, r, big: 0, land: [lx, ly], keep: r, wake: L.wake, step: L.step, name: L.name, ...(L.wake === 'touch' ? { spots: pts } : {}) });
+};
+const lairOf = (sim, q) => LAIRS[sim.S.cfg.area][q.id];
+const guardianOf = (sim, q) => { const a = sim.S.cfg.area; return Object.keys(ENEMIES).find(k => ENEMIES[k].guardian && ENEMIES[k].area === a && ENEMIES[k].step === q.step) || (sim.map.def.minis || []).find(k => ENEMIES[k]) || role(sim, 'elite'); };
+const mine = (sim, q, f, e) => { if (e) { e.lair = q.i + 1; f.own.push(e.id); } return e; };                                    // what belongs to this lair stays in it
+const inside = (sim, q, f, r1 = .85) => { const a = sim.rand() * TAU, r = Math.sqrt(sim.rand()) * f.r * r1; return [q.x + D.cos(a) * r, q.y + D.sin(a) * r]; };
+const guests = (sim, q, r) => alive(sim).filter(p => dd(p, q.x, q.y) < r * r);
+
+// A stone that shields the guardian until it is broken.
+ENEMIES['area.ward'] = { id: 'area.ward', name: 'Ward Stone', hp: 34, speed: 0, dmg: 0, r: .7, mass: 60, xp: 5, ai: 'area.ward', stay: true, none: true, say: 'Break them all, they shield the guardian' };
+AI['area.ward'] = { tick() {}, death(sim, e) { sim.drop('xp', e.x, e.y, 6); } };
+
+// What starts it: true as soon as it does. here: the ninjas inside.
+const WAKE = {
+  near: (sim, q, f, here) => { if (here.some(p => dd(p, q.x, q.y) < 11)) f.t++; return f.t > 12; },
+  grab: (sim, q, f, here) => here.some(p => dd(p, q.x, q.y) < 2.2),
+  still: (sim, q, f, here) => { if (here.some(p => dd(p, q.x, q.y) < q.r * q.r * .5 && D.len(p.x - p.ox, p.y - p.oy) < .004)) { if (++f.t % 25 === 0) show(sim, 'hint', q.x, q.y, { i: q.i, n: f.t }); } else f.t = Math.max(0, f.t - 1); return f.t >= 78; },
+  pay: (sim, q, f, here) => { const p = here.find(p => dd(p, q.x, q.y) < 6.5), T = sim.S.team; if (!p) return false; if (T.coins < 1) { if (!f.poor) { f.poor = 1; say(sim, 'Come back with more coins', 'bad', p.k); } return false; } if (++f.t % 6 === 0) { T.coins--; f.a = (f.a || 0) + 1; show(sim, 'coin', q.x, q.y, { i: q.i, n: f.a }); } return f.a >= 10; },
+  touch: (sim, q, f, here) => { q.spots.forEach((t, i) => { if (!((f.a || 0) >> i & 1) && here.some(p => dd(p, t[0], t[1]) < 1.9)) { f.a = (f.a || 0) | 1 << i; show(sim, 'light', t[0], t[1], { i: q.i, n: i }); } }); return f.a === 15; },
+  bump: (sim, q, f, here) => here.some(p => dd(p, q.x, q.y) < 6.8),
+  pack: (sim, q, f) => f.pack && guests(sim, q, q.r + 6).length > 0 && !f.pack.some(id => sim.enemy(id)),
+};
+// The guards of a 'pack' lair sleep until someone comes in or hits one.
+const packs = (sim, q, f, L, here) => {
+  if (!f.pack) { if (!nearNinja(sim, q.x, q.y, q.r + 15)) return; const n = L.pack[1] + (sim.humans > 1 ? 4 : 0), k = ENEMIES[L.pack[0]] ? L.pack[0] : role(sim, L.pack[0]); f.pack = []; f.zz = 1; for (let i = 0; i < n; i++) { const a = i / n * TAU, r = q.r * (i % 2 ? .45 : .72), e = sim.spawn(k, q.x + D.cos(a) * r, q.y + D.sin(a) * r, { hp: 2 }); if (e) { e.h = a + Math.PI; f.pack.push(e.id); } } if (!f.pack.length) f.pack = null; return; }
+  if (!f.zz) return; let up = here.length > 0; for (const id of f.pack) { const e = sim.enemy(id); if (!e || e.hp < e.max) up = true; if (e) { e.stunT = Math.max(e.stunT, 4); e.far = 0; } } if (up) { f.zz = 0; show(sim, 'horn', q.x, q.y); }
+};
+const beginLair = (sim, q, f, L) => {
+  const kind = guardianOf(sim, q), e = sim.spawn(kind, q.x, q.y); if (!e) return; f.s = 2; f.t = 0; f.r = q.r; f.own = []; f.e = e.id; f.w = null; f.away = 0; f.again = 0; f.at = L.adds.map(([, o]) => sim.secs((o.every || 1) * .6 + 1.4)); mine(sim, q, f, e); f.big = 0;
+  L.adds.forEach(([n, o]) => { if (ADDS[n].start) ADDS[n].start(sim, q, f, o, e); }); sim.S.area.lairs.push({ i: q.i, id: L.id, name: L.name, e: e.id }); sim.tell('lair', { id: L.id, open: 1, x: q.x, y: q.y }); show(sim, 'lair', q.x, q.y, { i: q.i }); say(sim, ENEMIES[kind].name + '!', 'bad');
+};
+const twin = (sim, q) => { const W = sim.S.area.pair; return !!W && W.i.includes(q.i) && sim.S.time < W.till; }; // one of two that call at once
+const endLair = (sim, q, f, won) => {
+  const L = lairOf(sim, q), A = sim.S.area; A.lairs = A.lairs.filter(o => o.i !== q.i); for (const id of f.own) { const e = sim.enemy(id); if (e && id !== f.e) { if (won && e.kind !== 'area.ward') sim.kill(e, { by: -1 }); else { e.dead = 1; sim.tell('fade', { x: e.x, y: e.y, id: e.id, kind: e.kind, h: e.h, size: e.size }); } } } for (const z of sim.S.Z) if (z.lair === q.i + 1) z.life = 1; sim.tell('lair', { id: L.id, open: 0, won: won ? 1 : 0, x: q.x, y: q.y });
+  if (won) { f.s = 3; f.own = []; f.w = null; count(sim, 'lair'); count(sim, 'lair.' + q.id); { const p = guests(sim, q, q.r + 7)[0] || alive(sim)[0]; if (p && typeof POWERS !== 'undefined' && POWERS.magnet) POWERS.magnet.got(sim, p); } /* the gems left outside the ring come too */ sim.drop('treasure', q.x, q.y); best(sim, q.x - 2.4, q.y - 1); if (L.step > 1) best(sim, q.x + 2.4, q.y - 1); if (L.step > 2 || twin(sim, q)) sim.drop('chest', q.x, q.y - 3, 1); if (L.step > 3) sim.drop('chest', q.x, q.y + 3, 1); coins(sim, q.x, q.y, 5 + 5 * L.step, 2); const W = A.pair; if (W && W.i.includes(q.i) && W.i.every(i => A.f[i].s === 3)) { A.pair = null; if (sim.S.time < W.till) { sim.drop('treasure', q.x, q.y + 2); count(sim, 'both'); say(sim, 'Both! One more treasure!', 'good'); } } show(sim, 'lairwon', q.x, q.y, { i: q.i }); say(sim, 'The treasure is yours!', 'good'); return; }
+  const e = sim.enemy(f.e); if (e) { e.dead = 1; sim.tell('fade', { x: e.x, y: e.y, id: e.id, kind: e.kind, h: e.h, size: e.size }); } f.s = 0; f.t = 0; f.a = 0; f.pack = null; f.wait = 150; f.own = []; f.w = null; say(sim, 'It went back to sleep', 'info');
+};
+// Holes are never cut into the crowd outside: the ring keeps the lair's own in and all others out. A ninja may walk in freely; walking out costs one hit (or a jump).
+const fightLair = (sim, q, f, L) => {
+  const S = sim.S, e = sim.enemy(f.e); if (!e) return endLair(sim, q, f, true); f.t++; if (e.mode === 'sleep') { if (f.big) return endLair(sim, q, f, false); if (f.t > 90) for (const p of guests(sim, q, q.r)) sim.shove(p, D.atan2(q.y - p.y, q.x - p.x), 6); } else if (!f.big) { f.big = 1; const n = S.P.filter(p => !p.gone).length || 1, now = secsIn(sim), T = t => TUNE.hp(t, sim.rank, n, S.cfg.area); const W = S.area.pair, alone = W && W.i.includes(q.i); /* one of two that called at once: for one ninja */ e.max = e.hp = Math.round(e.max * LAIR_HP[L.step] * (alone ? TUNE.hp(now, sim.rank, 1, S.cfg.area) : T(Math.max(now, lairAt(sim.map.def)[L.step]))) / T(now)); } f.away = guests(sim, q, q.r + 7).length ? 0 : f.away + 1; if (f.away > 240) return endLair(sim, q, f, false); const R = f.r;
+  for (const id of f.own) { const o = sim.enemy(id); if (!o) continue; o.far = 0; const dx = o.x - q.x, dy = o.y - q.y, l = D.len(dx, dy), m = R - Math.min(1, o.r) - .2; if (l > m) { o.x = q.x + dx / l * m; o.y = q.y + dy / l * m; } } if (f.t % 60 === 0) f.own = f.own.filter(id => sim.enemy(id));
+  if (f.t > 20) { if (S.tick % 2 === 0) { const out = []; sim.near(q.x, q.y, R + 1, o => { if (!o.lair && !o.boss) out.push(o); }); for (const o of out) { const dx = o.x - q.x, dy = o.y - q.y, l = D.len(dx, dy); if (l < R + .9) { const m = l > R - 1.8 ? R + .9 : l + .7, h = l > .1 ? 1 / l : 0; const to = sim.map.push(q.x + (h ? dx * h : 1) * m, q.y + dy * h * m, o.r || .4); o.x = to[0]; o.y = to[1]; } } }
+    for (const p of alive(sim)) { const dx = p.x - q.x, dy = p.y - q.y, l = D.len(dx, dy); if (l < R && l > R - .45 && p.inv <= 0) { const k = (R + 1) / l; sim.hurtNinja(p, hit(sim, 9), { x: q.x + dx * k, y: q.y + dy * k, push: 7, zone: 1 }); } } }
+  if (e.stunT <= 0 || f.t > 60) L.adds.forEach(([n, o], i) => { const a = ADDS[n]; if (a.tick) a.tick(sim, q, f, o, e); if (a.go && f.t >= f.at[i]) { f.at[i] = f.t + Math.round(sim.secs(o.every) / (1 + .15 * (sim.rank - 1))); a.go(sim, q, f, o, e); } });
+};
+const lairZone = (sim, q, o) => { const z = sim.zone({ foe: true, ...o }); if (z) z.lair = q.i + 1; return z; };
+const ADDS = {
+  // things come down: at places in the lair, one always near a ninja. line: across the whole place
+  fall: { go(sim, q, f, o) { const n = o.n + Math.floor((sim.rank - 1) / 2), L = guests(sim, q, f.r + 1); for (let i = 0; i < n + (L.length ? 1 : 0); i++) { const p = i ? null : L.length ? sim.pick(L) : null, [x, y] = p ? [p.x + D.cos(p.h) * p.mv * 1.5, p.y + D.sin(p.h) * p.mv * 1.5] : inside(sim, q, f), t = 1.15 + i * .22; if (o.line) { const h = sim.rand() * TAU; warn(sim, x - D.cos(h) * 5, y - D.sin(h) * 5, .8, t, 13, o.look, { shape: 'line', h, len: 10 }); } else warn(sim, x, y, o.r, t, 13, o.look, o.look === 'area.star' ? { end: 'area.starfall' } : undefined); } } },
+  help: { go(sim, q, f, o) { let have = 0; for (const id of f.own) if (id !== f.e && sim.enemy(id)) have++; const n = Math.min(o.n + sim.rank - 1 + (sim.humans > 1 ? 1 : 0), 16 - have), h = sim.rand() * TAU; for (let i = 0; i < n; i++) { const a = h + i / Math.max(1, n) * TAU; mine(sim, q, f, sim.spawn(role(sim, o.k), q.x + D.cos(a) * (f.r - 1.4), q.y + D.sin(a) * (f.r - 1.4))); } } },
+  // stones that shield it. again: they come back once, when it has lost half its health
+  wards: {
+    start(sim, q, f, o, e) { ADDS.wards.up(sim, q, f, o); }, up(sim, q, f, o) { f.w = []; const h = sim.rand() * TAU; for (let i = 0; i < o.n; i++) { const a = h + i / o.n * TAU, w = mine(sim, q, f, sim.spawn('area.ward', q.x + D.cos(a) * f.r * .62, q.y + D.sin(a) * f.r * .62, { hp: 1 + sim.S.time / TICKS / 300 })); if (w) f.w.push(w.id); } if (f.w.length) say(sim, 'Break the stones, they shield it!', 'goal'); },
+    tick(sim, q, f, o, e) { if (f.w) { if (f.w.some(id => sim.enemy(id))) { e.guard = .85; e.guardT = 0; } else { f.w = null; e.guard = 0; e.stunT = Math.max(e.stunT, 60); show(sim, 'unshield', e.x, e.y, { i: q.i }); say(sim, 'Its shield is gone! Now!', 'good'); } } else if (o.again && !f.again && e.hp < e.max * .5) { f.again = 1; ADDS.wards.up(sim, q, f, o); } },
+  },
+  // a beam that turns round the middle
+  beam: { go(sim, q, f, o) { const h = sim.rand() * TAU, s = sim.rand() < .5 ? -1 : 1; for (let i = 0; i < o.arms; i++) lairZone(sim, q, { look: 'area.ray', shape: 'line', x: q.x, y: q.y, h: h + i / o.arms * TAU, len: q.r, r: .5, delay: 42, life: 42 + 165, every: 4, dmg: hit(sim, 11), push: 5, think: 'area.ray', a: s * (.62 + .06 * sim.rank) }); show(sim, 'ray', q.x, q.y, { i: q.i }); } },
+  pull: { go(sim, q, f, o) { const z = whirl(sim, q.x, q.y, o.r); if (z) { z.look = o.look; z.lair = q.i + 1; } } },
+  shrink: { tick(sim, q, f, o) { const t = f.t % sim.secs(o.secs + 9) / TICKS, k = t < 5 ? 0 : t < o.secs ? (t - 5) / (o.secs - 5) : t < o.secs + 5 ? 1 : 1 - (t - o.secs - 5) / 4; f.r = q.r * (1 - (1 - o.to) * clamp(k, 0, 1)); } },
+  bite: { go(sim, q, f, o) { const L = guests(sim, q, f.r + 1); for (const p of L) warn(sim, p.x + (p.mv ? D.cos(p.h) * 1.8 : 0), p.y + (p.mv ? D.sin(p.h) * 1.8 : 0), 2.1, 1.15, 16, o.look, { push: 9, a: .3 }); } },
+  gas: { go(sim, q, f, o) { for (let i = 0; i < o.n + (sim.rank > 2 ? 1 : 0); i++) { const [x, y] = inside(sim, q, f, .7); lairZone(sim, q, { look: 'area.gas', x, y, r: .6, grow: .5, delay: 40, life: 200, every: 15, dmg: hit(sim, 3.5) }); } } },
+};
+ON['area.ray'] = (sim, z) => { if (z.age > z.delay - 1) z.h = D.wrap(z.h + z.a / TICKS); };
+THING.lair = (sim, q, f) => {
+  const L = lairOf(sim, q); if (f.s === 2) return fightLair(sim, q, f, L); const S = sim.S, here = guests(sim, q, q.r); f.here = here.length ? 1 : 0; if (f.wait > 0) { f.wait--; return; } if (S.dir.boss) return; if (L.wake === 'pack') packs(sim, q, f, L, here);
+  if (here.length) { if (f.seen === undefined || S.time - f.seen > 450) say(sim, L.name + ': ' + L.ask, 'goal'); f.seen = S.time; } else if (L.wake !== 'pack') { if (L.wake !== 'touch') f.t = Math.max(0, f.t - 1); return; } if (WAKE[L.wake](sim, q, f, here)) beginLair(sim, q, f, L);
+};
+// Its time has come: say so once, and point there for a while. m.step
+ON['area.call'] = (sim, m) => { const A = sim.S.area, open = sim.map.plan.pois.filter(p => p.kind === 'lair' && A.f[p.i].s < 2).sort((a, b) => a.step - b.step), L = alive(sim), two = m.two && L.length > 1, q = open.find(q => q.step === m.step) || (two ? open[0] : null); if (!q) return; A.call = { i: q.i, till: sim.S.time + sim.secs(28) }; say(sim, lairOf(sim, q).tease, 'goal'); show(sim, 'wake', q.x, q.y, { i: q.i });
+  // two ninjas: a second corner calls at the same moment, as strong as one ninja can manage. While both call there is a chest beside each treasure (the markers show it). Both won in time: one more treasure
+  if (!two) return; const o = open.find(p => p.i !== q.i); if (!o) return;
+  const way = (p, t) => D.len(p.x - t.x, p.y - t.y), swap = way(L[0], q) + way(L[1], o) > way(L[0], o) + way(L[1], q), who = [0, 0]; who[L[0].k] = swap ? o.i : q.i; who[L[1].k] = swap ? q.i : o.i;
+  A.pair = { i: [q.i, o.i], who, till: sim.S.time + sim.secs(90) }; A.call.till = sim.S.time + sim.secs(45); show(sim, 'wake', o.x, o.y, { i: o.i }); say(sim, 'Two corners! Treasure in each!', 'goal'); };
+// the corner that is this ninja's while two call at once
+const mine2 = (sim, p) => { const W = sim.S.area.pair; if (!W || sim.S.time > W.till || sim.S.dir.boss) return null; const i = W.who[p.k]; return sim.S.area.f[i].s < 3 ? sim.map.plan.pois[i] : null; };
+LOOKS.area.mine = mine2;
+// what the markers show while two corners call: treasure and chest at one's own, the friend's in another colour
+const markPair = (sim, p) => { const my = mine2(sim, p), out = []; if (my) for (const pic of ['treasure', 'chest']) out.push({ x: my.x, y: my.y, pic, color: '#ffd24a' }); for (const o of alive(sim)) if (o !== p) { const q = mine2(sim, o); if (q) out.push({ x: q.x, y: q.y, pic: 'treasure', color: '#7fe0ff' }); } return out; };
+// What the pointer says about lairs: a fight that is on, what to do where someone stands, or a call.
+const lairGoal = (sim, A, P) => {
+  const p0 = alive(sim)[0] || sim.S.P[0], near = L => { let b = L[0], bd = 1e9; for (const t of L) { const d = dd(p0, t[0], t[1]); if (d < bd) { bd = d; b = t; } } return b; };
+  for (const o of A.lairs) { const q = P[o.i], f = A.f[o.i], w = (f.w || []).map(id => sim.enemy(id)).filter(Boolean).map(e => [e.x, e.y]), e = sim.enemy(o.e); if (!e || !guests(sim, q, q.r + 4).length) continue; const t = w.length ? near(w) : [e.x, e.y]; return { i: -1, kind: 'keeper', text: w.length ? 'Break the ward stones' : 'Beat the guardian', x: t[0], y: t[1], have: w.length ? f.w.length - w.length : 0, need: w.length ? f.w.length : 0, left: 0 }; }
+  for (const q of P) if (q.kind === 'lair') { const f = A.f[q.i], L = LAIRS[sim.S.cfg.area][q.id], on = A.call && A.call.i === q.i && A.call.till > sim.S.time; if (f.s >= 2 || f.wait > 0 || !f.here && !on) continue; let x = q.x, y = q.y, have = 0, need = 0; if (f.here && L.wake === 'touch') { const b = f.a || 0, t = near(q.spots.filter((_, i) => !(b >> i & 1))); if (t) { x = t[0]; y = t[1]; } need = 4; for (let i = 0; i < 4; i++) have += b >> i & 1; } else if (f.here && L.wake === 'pack' && f.pack) { const E = f.pack.map(id => sim.enemy(id)).filter(Boolean); need = f.pack.length; have = need - E.length; if (E.length) [x, y] = near(E.map(e => [e.x, e.y])); } else if (L.wake === 'pay' && f.here) { have = f.a || 0; need = 10; } return { i: q.i, kind: 'lair', text: f.here ? L.ask : L.name, x, y, have, need, left: 0 }; }
+  return null;
+};
+
+// ===================================================================== 2c. power-ups lying about
+// One of the strong ones (POWERS with a small weight) that is open; for places off the straight way.
+const best = (sim, x, y) => { const L = []; if (typeof POWERS !== 'undefined') for (const id in POWERS) if (POWERS[id].weight <= 6 && sim.S.cfg.players.some(c => !c.powers || c.powers.includes(id))) L.push([id, POWERS[id].weight]); return L.length ? sim.drop('pow.' + sim.weigh(L), x, y) : power(sim, x, y); };
+const power = (sim, x, y) => (sim.power ? sim.power(x, y) : sim.drop('heart', x, y, 20));
+ON['area.power'] = (sim, m) => { for (const p of alive(sim)) for (let i = 0; i < (m.n || 1); i++) { const q = beside(sim, p, 4, 7); if (q) power(sim, q[0], q[1]); } show(sim, 'gift', hunted(sim).x, hunted(sim).y); };
+// Small hidden places (plan.nooks): one of the good ones waits there, and after a while there is another. S.area.nk: the time from which it is full again.
+const NOOK = 130;
+const nooks = (sim, A, N) => { const S = sim.S; for (let i = 0; i < N.length; i++) { if (S.time < A.nk[i]) continue; const [x, y] = N[i]; if (!nearNinja(sim, x, y, 26)) continue; A.nk[i] = S.time + Math.round(sim.secs(NOOK) * sim.range(.8, 1.3)); best(sim, x, y); if (secsIn(sim) > 90) for (let k = 0; k < 3; k++) { const e = sim.spawn(role(sim, 'heavy'), x + D.cos(k * 2.1) * 1.6, y + D.sin(k * 2.1) * 1.6); if (e) e.stunT = 45; } } };
+
+// ===================================================================== 3. the eight ground plans
+const PLAN = {};
+// Something to run into that rings out: a solid middle with a gong on it.
+const gong = (P, x, y, o = {}) => { if (!o.landmark) P.put('', x, y, .9); return P.poi('gong', x, y, { r: o.landmark ? o.r : .9, keep: (o.r || .9) + 3.4, ...o }); };
+
+// 1. Whispering Bamboo: thickets with narrow ways, clearings to breathe in.
+PLAN.bamboo = () => {
+  const P = new Plan(144, 144, 11);
+  // clearings
+  for (const [x, y, r] of [[72, 72, 12], [72, 112, 12], [112, 76, 13], [26, 76, 13], [74, 28, 11], [28, 116, 11], [112, 114, 11], [116, 30, 13], [26, 26, 9]]) P.spot(1, x, y, r - 2, { soft: 2, rough: 1 }).keep(x, y, r - 1);
+  // ways between them
+  const W = 5; P.path(1, [[72, 72], [64, 88], [74, 98], [72, 112]], W).path(1, [[72, 72], [90, 66], [102, 74], [112, 76]], W).path(1, [[72, 72], [56, 78], [42, 72], [26, 76]], W).path(1, [[72, 72], [80, 56], [70, 42], [74, 28]], W);
+  P.path(1, [[26, 76], [20, 94], [28, 116]], 4.4).path(1, [[28, 116], [48, 122], [72, 112]], 4.4).path(1, [[72, 112], [90, 118], [100, 108]], 4.4).path(1, [[112, 76], [124, 94], [112, 104]], 4.4).path(1, [[112, 76], [122, 54], [116, 30]], 4.4).path(1, [[74, 28], [94, 22], [116, 30]], 4.4).path(1, [[74, 28], [50, 34], [26, 26]], 4.4).path(1, [[26, 26], [18, 50], [26, 76]], 4.4);
+  // the old giant, in the north: run round it
+  P.put('giant', 72, 113, 2.4).poi('secret', 72, 113, { how: 'lap', n: 3, r: 7, big: 2.4, keep: 7.5, say: 'The old giant hid this.' });
+  for (const [x, y] of [[62, 106], [82, 106], [62, 120], [82, 120]]) P.put('stonelamp', x, y, .45).keep(x, y, 3);
+  // the pond in the east
+  P.pond(113, 79, 5).pond(118, 74, 3.6).poi('spring', 104, 71, { keep: 3.5 }).put('rock', 109, 88, 1.1).jar(122, 84, 3);
+  // the village in the west
+  P.block('hut', 15, 84, 7, 6, 0).block('hut', 14, 68, 6, 7, 0).block('hut', 30, 90, 7, 5, .15).block('fence', 24, 63, 8, .6, 0).block('log', 36, 82, 4.4, 1, 1.1).jar(21, 88, 3).jar(20.5, 72, 2).jar(34, 67, 1).poi('shrine', 26, 76);
+  // the lamp garden in the south: a place to hold
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .3; P.put('stonelamp', 74 + D.cos(a) * 8.5, 28 + D.sin(a) * 8.5, .45); } P.poi('hold', 74, 28, { r: 5.5, secs: 24 }).torii(73, 41.5, R90, 5);
+  // the windy corner in the north-west
+  P.poi('hold', 28, 116, { r: 5.5, secs: 24 }).put('rock', 36, 109, 1).jar(16, 108, 3);
+  // two plates in the south-west
+  P.poi('plates', 24, 21, { b: [44, 31], chest: [30, 29], keep: 3 }).keep(44, 31, 3).jar(17, 31, 2);
+  // the locked grove in the north-east
+  P.room('fence', 116, 114, 17, 14, .9, { w: [0, 4, { gate: 0, key: 1 }] }).keep(116, 114, 11).chests = [[119, 116], [119, 112]]; P.jar(122, 118.5, 1).jar(122, 109.5, 1).jar(111, 119, 1).jar(111, 109, 1);
+  // the fence maze in the south-east
+  P.wall('fence', 107, 38, 126, 38, .9, [[7, 11.5]]).wall('fence', 107, 21, 126, 21, .9, [[12, 16.5]]).wall('fence', 107, 21, 107, 38, .9, [[4, 8.5]]).wall('fence', 126, 21, 126, 38, .9, [[8, 12.5]]).block('fence', 116, 33.6, 9, .9, 0).block('fence', 112.5, 26.5, 5, .9, 0).poi('shrine', 117, 29, { keep: 2 }).jar(110.5, 34.6, 1).jar(122.5, 24.5, 1);
+  // a brook in the south, one bridge and two places to jump
+  P.river(P.curve([[62, -2], [62, 12], [57, 24], [59, 34], [57, 44]], 4), 5, [[[59, 32], 5], [[57.5, 41], 4.6, 'hop']]).hop(110, 38, R90);
+  // the four lairs
+  lair(P, 'bamboo', 'sw', 13.5, 12.5, 8, { from: [[26, 26], [20, 20]], post: 'stalk', pr: .5 }); lair(P, 'bamboo', 'nw', 15, 129, 8.5, { from: [[28, 116], [22, 122]], post: 'stonelamp' }); lair(P, 'bamboo', 'se', 129, 11.5, 8, { from: [[116, 30], [131, 32], [132, 22]], post: 'rock', pr: .6 }); lair(P, 'bamboo', 'ne', 129, 130, 8.5, { from: [[112, 104], [130, 106], [131, 118]], post: 'rock', pr: .8 });
+  gong(P, 44, 96); P.path(1, [[56, 78], [46, 88], [44, 96], [48, 108], [48, 122]], 4); P.poi('shrine', 94, 94).path(1, [[102, 74], [96, 84], [94, 94], [90, 118]], 4).poi('shrine', 52, 52).path(1, [[42, 72], [50, 62], [52, 52], [50, 34]], 4);
+  // events that move
+  P.poi('escort', 30, 80, { pts: P.curve([[31, 77], [42, 73], [56, 78], [64, 88], [74, 98], [71, 105]], 4), say: 'Guide the lost lamp home!', keep: 2 });
+  P.poi('race', 80, 58, { pts: [[80, 58], [73, 43], [84, 24], [104, 25], [121, 46], [118, 62], [103, 73]], keep: 2 }).poi('nests', 52, 47, { pts: [[52, 47], [92, 90], [47, 104], [92, 58]], keep: 0 }); for (const [x, y] of [[92, 58], [92, 90], [47, 104]]) P.keep(x, y, 3);
+  for (const [x, y] of [[66, 36], [86, 40], [90, 52], [40, 58], [12, 46], [132, 62], [131, 100], [60, 134], [10, 104], [69, 12], [96, 132]]) P.jar(x, y, 1);
+  for (const h of [[[82, 84], [92, 80], [99, 88]], [[60, 62], [66, 52], [64, 42]], [[34, 42], [46, 44], [60, 42]], [[84, 12], [90, 34], [100, 46]], [[133, 110], [134, 92], [130, 70]], [[8, 56], [28, 52], [38, 46]], [[34, 104], [36, 92], [44, 82]], [[56, 108], [60, 98], [56, 88]], [[84, 102], [94, 104], [100, 94]], [[84, 134], [98, 128], [104, 134]], [[40, 134], [54, 130], [64, 134]], [[94, 56], [108, 62], [110, 46]], [[52, 12], [60, 22], [56, 30]], [[6, 114], [9, 108], [8, 100]], [[92, 42], [100, 34], [98, 28]], [[32, 14], [36, 24], [32, 38]]]) P.hedge('clump', h, 1.2, 1.9);
+  P.border('clump', 1.8, 2.8).scatter('clump', 170, { r: [1.1, 2.3], gap: 3.3, cluster: 2 }).scatter(['rock', 'stalk', 'stalk'], 26, { r: [.35, .5], gap: 3.2 }); for (const s of P.solids) if (s.look === 'clump') P.paint.unshift({ k: 2, x: s.x, y: s.y, r: s.r + 1.3, soft: 1.2, rough: 1 }); return P.done();
+};
+
+// 2. Lantern Town: streets, alleys, a market and a canal.
+PLAN.festival = () => {
+  const P = new Plan(156, 132, 22); P.starts = [[77, 60], [79, 60]];
+  // streets and squares stay free
+  P.keepWay([[6, 66], [150, 66]], 10).keepWay([[78, 6], [78, 126]], 9).keepWay([[6, 104], [150, 104]], 7).free.push({ x: 78, y: 68, w: 34, h: 32, a: 0 }); P.area(1, 78, 60, 20, 12, 0, { rough: 0, soft: 0 }).area(2, 78, 8, 156, 18, 0, { soft: 1 });
+  // the canal in the south
+  P.river([[-2, 22], [158, 22]], 7, [[30, 5], [80, 7], [128, 5], [56, 5, 'hop'], [105, 5, 'hop']]); P.area(1, 78, 28.2, 156, 3.4, 0, { rough: 0, soft: .1 });
+  // the drum tower
+  P.block('drumtower', 78, 80, 6, 6); gong(P, 78, 80, { landmark: 1, r: 3.6, reach: 15 });
+  const lamp = (x, y) => P.put('lamppost', x, y, .3), house = (x, y, w = 9, h = 6) => P.block('house', x, y, w, h);
+  // north-west: two rows of houses with a long yard between, and the wishing well
+  for (const x of [14, 27, 40, 53]) { house(x, 76); house(x, 95.5); lamp(x + 4.9, 72.7); } P.put('well', 34, 86, 1.1).poi('secret', 34, 86, { how: 'pay', n: 4, r: 3, big: 1.1, keep: 4.5, say: 'The well gives back.' }).jar(12, 86, 3).jar(57, 87, 2).put('crates', 46, 86, .9).block('cart', 21, 86, 2.6, 1.5, .4).jar(33.5, 76, 1).jar(46.5, 95, 1);
+  // north-east: houses, and the locked storehouse yard
+  for (const x of [103, 145]) { house(x, 76); house(x, 95.5); } house(116, 95.5); P.room('fence', 124, 81.5, 20, 13, 1, { s: [0, 4, { gate: 0, key: 1 }] }).keep(124, 81.5, 9).chests = [[119, 83], [129, 83]]; P.jar(116.5, 78, 1).jar(131.5, 78, 1).jar(124, 85, 2).put('crates', 104, 86, .9).jar(108, 87, 2).jar(146, 86, 3);
+  house(130.5, 95.5); for (const x of [98.2, 140.2]) lamp(x, 72.7);
+  // south-west: the open-air theatre
+  P.area(1, 32, 45, 26, 17, 0, { rough: 0, soft: 0 }).block('stage', 32, 52, 14, 4).poi('hold', 32, 42, { r: 5.5, secs: 24, say: 'Hold the theatre!' }); house(12, 55, 9, 6); house(53, 55); house(53, 36, 9, 6); house(12, 35, 8, 6); P.jar(20, 53, 2).jar(44, 53, 2).jar(43, 35, 1).put('crates', 60.4, 45, .8);
+  // south-east: the market, rows of stalls to weave through
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) if (!(i === 3 && j === 1)) P.block('stall', 102 + i * 8 + (j % 2) * 1.2, 34.8 + j * 7.6, 3.4, 1.9, 0); P.poi('shrine', 127.4, 42.4, { keep: 2 }).block('cart', 145, 56, 2.6, 1.5, 1.2).jar(97, 38, 2).jar(98, 53, 2).jar(149, 34, 2);
+  // the four lairs, in the gardens
+  lair(P, 'festival', 'sw', 14, 9.6, 7.4, { from: [[36, 10], [26, 9]], ground: 2, post: 'lamppost', pr: .3 }); lair(P, 'festival', 'se', 142, 9.6, 7.4, { from: [[127, 14], [134, 11]], post: 'crates', pr: .55 }); lair(P, 'festival', 'nw', 13.5, 119, 8.5, { from: [[24, 104], [20, 110]], post: 'lamppost', pr: .3 }); lair(P, 'festival', 'ne', 142.5, 119, 8.5, { from: [[132, 104], [136, 110]], post: 'lamppost', pr: .3 });
+  // the north: temple garden, more houses, the two plates
+  for (const x of [54, 68, 90]) house(x, 119, 9, 7); P.area(2, 122, 118, 54, 20, 0, { soft: 1 }).area(2, 24, 118, 40, 20, 0, { soft: 1 }).torii(110, 113, R90, 4.6).poi('shrine', 110, 121).poi('plates', 30, 122, { b: [46, 110], chest: [38, 116], keep: 3 }).keep(46, 110, 3).jar(100, 124, 1).jar(124, 124, 3).jar(30, 113, 2);
+  // the garden across the water
+  P.poi('hold', 118, 8, { r: 5, secs: 22, say: 'Hold the garden!' }).poi('shrine', 40, 9).poi('spring', 100, 8.5).torii(78, 13, R90, 6).jar(28, 6, 3).jar(62, 6, 2);
+  // strings of lanterns over the streets
+  for (const x of [18, 34, 50, 106, 122, 138]) P.dec('lanterns', x, 66, 10, .4, R90); for (const y of [36, 46, 94, 114]) P.dec('lanterns', 78, y, 9, .4, 0);
+  P.poi('shrine', 145, 66, { keep: 2.5 }).poi('escort', 14, 66, { pts: [[14, 66], [58, 66], [67, 73], [70, 87], [78, 93], [78, 104], [106, 104]], say: 'Walk with the little float!', keep: 2 });
+  P.poi('race', 92, 57, { pts: [[92, 57], [94.5, 43], [118, 38.6], [142, 46], [134, 60], [110, 66], [93, 78]], keep: 1.5 }).poi('nests', 27, 86, { pts: [[27, 86], [98, 90], [60, 34], [122, 60]], keep: 2 }).keep(98, 90, 2).keep(60, 34, 2);
+  P.border('hedge', .9, 1.3).scatter('cherry', 40, { r: [.55, .7], gap: 3.4, on: (x, y) => y < 17 || y > 110 }).scatter(['crates', 'lamppost'], 14, { r: [.5, .8], gap: 3.3, on: (x, y) => y > 30 && y < 100 }); return P.done();
+};
+
+// 3. Koi Falls: a river that parts round an island, bridges and fords.
+PLAN.falls = () => {
+  const P = new Plan(160, 152, 33); P.starts = [[79, 84], [81, 84]];
+  P.keep(80, 84, 11); P.block('waterfall', 80, 148, 18, 9).spot(3, 80, 140, 9); const top = [80, 141], fork = [80, 118], join = [80, 50];
+  const west = P.curve([fork, [60, 107], [50, 86], [58, 64], join], 4), east = P.curve([fork, [102, 106], [111, 84], [101, 62], join], 4);
+  P.river([top, fork], 9, [[[80, 128], 5]]).river(west, 8, [[[52, 96], 5], [[52, 72], 7, 'ford']]).river(east, 8, [[[110, 88], 5], [[107, 73], 7, 'ford'], [[96, 111], 5]]); P.river([join, [82, 34], [76, 16], [80, -2]], 9, [[[82, 40], 5], [[78, 22], 8, 'ford'], [[80, 31], 4.6, 'hop']]);
+  // a brook from the east, one from the west
+  P.river(P.curve([[162, 64], [142, 58], [126, 58], [114, 54], [101, 61]], 4), 5, [[[150, 61], 4.4], [[126, 58], 6, 'ford'], [[139, 58], 5, 'hop']]); P.river(P.curve([[-2, 42], [18, 46], [36, 38], [48, 48], [59, 63]], 4), 5, [[[12, 45], 4.4], [[35, 38], 6, 'ford']]);
+  P.pond(80, 137, 7.5).block('', 80, 141, 18, 8, 0, { low: 1 });
+  // shallow pools where whirlpools turn
+  for (const [x, y, r] of [[30, 58, 6], [108, 26, 6.5], [62, 114, 0], [138, 78, 0], [48, 134, 6], [116, 134, 6]]) if (r) P.spot(2, x, y, r, { soft: .8, rough: .7 }).poi('pool', x, y, { r: r - 1, keep: r - .5 });
+  // paths
+  P.path(1, [[80, 84], [64, 92], [48, 98], [26, 92]], 4).path(1, [[80, 84], [96, 86], [116, 90], [136, 92]], 4).path(1, [[80, 84], [74, 72], [60, 72], [44, 72], [24, 74]], 3.6).path(1, [[80, 84], [94, 78], [112, 70], [126, 78]], 3.6).path(1, [[26, 92], [36, 114], [62, 126], [88, 128], [112, 124], [136, 92]], 4).path(1, [[24, 74], [14, 58], [12, 44], [20, 24], [50, 22], [78, 22], [110, 24], [134, 34], [148, 52], [150, 66], [136, 92]], 4).path(1, [[82, 40], [60, 32], [50, 22]], 3.6).path(1, [[82, 40], [104, 40], [126, 58], [130, 70]], 3.6).path(1, [[80, 84], [90, 98], [98, 114], [112, 124]], 3.6);
+  // the island: a place to hold, in the middle of everything
+  P.poi('hold', 80, 93, { r: 5.5, secs: 24, say: 'Hold the island!' }).put('willow', 66, 80, .9).put('willow', 93, 92, .9).put('statue', 80, 74, .5).jar(90, 70, 2).jar(71, 101, 2); gong(P, 88, 78);
+  // the mill in the west
+  P.block('mill', 24, 84, 9, 7).block('wheel', 47.5, 85, 1.4, 4.4).jar(18, 90, 2).jar(16, 80, 3).block('fence', 33, 65, 9, .9, 0).poi('shrine', 32, 100).poi('spring', 13, 68);
+  // behind the falls: dash through the curtain of water
+  P.poi('secret', 68, 139, { how: 'still', n: 4, r: 3, keep: 3.5, gives: [60, 138], say: 'Behind the water was a cave.' }).keepWay([[68, 139], [62, 128]], 5).poi('spring', 98, 136);
+  // smiling stone figures in the east
+  for (let i = 0; i < 7; i++) P.put('statue', 116 + i * 4.6, 98 + (i % 2) * 5, .5); P.poi('shrine', 150, 112).jar(148, 94, 3).poi('plates', 118, 112, { b: [138, 108], chest: [128, 108], keep: 3 }).keep(138, 108, 3);
+  // the cave in the south-east
+  P.room('cliff', 116, 11, 20, 14, 1.6, { n: [0, 4, { gate: 0, key: 1 }] }).keep(116, 11, 9).chests = [[111, 9], [121, 9]]; P.jar(116, 7.8, 2, 1).jar(109, 14, 1).jar(123, 14, 1);
+  // the four lairs
+  lair(P, 'falls', 'sw', 14, 13.5, 8.5, { from: [[20, 24], [17, 19]], post: 'rock', pr: .7 }); lair(P, 'falls', 'nw', 14, 131, 8.5, { from: [[36, 114], [24, 122]], post: 'rock', pr: .6 }); lair(P, 'falls', 'se', 145, 13.5, 8.5, { from: [[136, 35], [144, 26]], post: 'statue', pr: .5 }); lair(P, 'falls', 'ne', 145, 131, 8.5, { from: [[124, 111], [136, 120]], post: 'statue', pr: .5 });
+  // willow grove in the south-west
+  P.poi('hold', 34, 14, { r: 5, secs: 22, say: 'Hold the grove!' }).poi('shrine', 93, 9).jar(34, 24, 3).jar(56, 10, 2).jar(118, 48, 2).jar(140, 74, 2).poi('shrine', 34, 132).jar(10, 108, 2).jar(48, 118, 1).jar(120, 138, 2);
+  P.poi('escort', 134, 88, { pts: P.curve([[134, 91], [116, 90], [96, 86], [84, 88], [64, 92], [48, 98], [32, 95]], 4), say: 'Bring the paper boat to the mill!', keep: 2 }).poi('race', 84, 112, { pts: [[92, 105], [98, 113], [110, 124], [88, 128], [66, 126], [40, 116], [28, 94]], keep: 1.5 }).poi('nests', 70, 62, { pts: [[70, 62], [24, 60], [100, 26], [132, 78]], keep: 2 }).keep(132, 78, 2.5);
+  for (const [x, y, w] of [[24, 148.5, 50], [136, 148.5, 50], [58.7, 147, 25.4], [101.3, 147, 25.4]]) P.block('cliff', x, y, w, 8); P.block('', 80, 159, 170, 30, 0, { low: 1 });
+  P.border('boulder', 1.4, 2.4).scatter('boulder', 30, { r: [1.5, 2.6], gap: 3.4 }).scatter(['pine', 'willow', 'pine'], 95, { r: [.55, .9], gap: 3.4 }).scatter('rock', 40, { r: [.6, 1.1], gap: 3.3 }); return P.done();
+};
+
+// 4. Snow Peak: four terraces, stairs up, ice slides down, a frozen lake.
+PLAN.peak = () => {
+  const P = new Plan(144, 168, 44); P.starts = [[71, 30], [73, 30]]; P.keep(72, 28, 10);
+  const ledge = (y, stairs, slide, hops) => { P.wall('ledge', 0, y, 144, y, 1.8, [...stairs.map(([x, w]) => [x - w / 2, x + w / 2]), [slide - 2.4, slide + 2.4], ...hops.map(x => [x - 2.4, x + 2.4])]); for (const x of hops) P.block('ledge', x, y, 4.8, 1.4).hop(x, y, R90); for (const [x, w] of stairs) { P.dec('steps', x, y, 6, w, R90).area(1, x, y, w, 9, 0, { rough: 0, soft: .1 }).keepWay([[x, y - 8], [x, y + 8]], w + 1); } P.area(3, slide, y - 1, 4.4, 17, 0, { rough: 0, soft: .1 }).poi('belt', slide, y - 1, { a: -R90, w: 17, h: 4.4, v: 7.6, look: 'slide', keep: 0 }).keepWay([[slide, y - 14], [slide, y + 11]], 6); };
+  ledge(46, [[28, 7], [112, 7]], 70, [48]); ledge(88, [[18, 6], [82, 7]], 122, []); ledge(128, [[72, 9], [130, 6]], 34, [90]);
+  // the frozen lake
+  P.spot(3, 76, 66, 14, { soft: .4 }).spot(3, 60, 64, 10, { soft: .4 }).spot(3, 92, 70, 9, { soft: .4 }).keep(76, 67, 12).keep(59, 64, 8).poi('hold', 76, 66, { r: 5.5, secs: 24, say: 'Hold the ice!' }); for (const [x, y, r] of [[46, 74, 1.8], [104, 62, 2.2], [99, 80, 1.4], [44, 56, 1.3]]) P.put('crag', x, y, r);
+  // fires to warm yourself at. Lighting (touching) all of them is this area's secret.
+  const fires = [[40, 24], [104, 24], [22, 66], [118, 74], [50, 108], [98, 110], [54, 148]]; for (const [x, y] of fires) P.poi('fire', x, y, { keep: 4 }); P.poi('secret', 72, 140, { how: 'spots', pts: fires, r: 1, gives: [72, 140], keep: 2, say: 'All the fires are burning!' });
+  // the village at the foot
+  P.block('hut', 32, 12, 8, 6).block('hut', 108, 12, 8, 6, .1).block('hut', 12, 34, 6, 7).block('fence', 44, 11, 7, .9).jar(26, 22, 2).jar(116, 20, 3).jar(20, 34, 2).poi('shrine', 58, 14);
+  // the four lairs
+  lair(P, 'peak', 'sw', 13.5, 13, 8.5, { from: [[40, 24], [24, 20]], post: 'rock', pr: .6 }); lair(P, 'peak', 'se', 130.5, 13, 8.5, { from: [[104, 24], [122, 21]], post: 'stonelamp', pr: .45 }); lair(P, 'peak', 'nw', 14, 154, 8.5, { from: [[54, 148], [30, 147]], ground: 3, post: 'crag', pr: .8 }); lair(P, 'peak', 'ne', 130.5, 152, 8.5, { from: [[130, 124], [130, 140]], post: 'pillar', pr: .55 }); P.poi('shrine', 132, 34); gong(P, 86, 14);
+  // the hall of pillars
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) P.put('pillar', 58 + i * 5.6, 100 + j * 13, .55); P.area(1, 72, 106.5, 36, 17, 0, { rough: 0, soft: .3 }).poi('hold', 72, 106.5, { r: 5.5, secs: 24, say: 'Hold the hall of pillars!' }).poi('plates', 14, 104, { b: [36, 114], chest: [25, 110], keep: 3 }).keep(36, 114, 3).poi('shrine', 132, 104).jar(130, 118, 2).jar(10, 118, 3).jar(112, 98, 1);
+  // the temple with the great bell
+  P.block('temple', 72, 163.8, 18, 9).put('bell', 72, 148, 1.8); gong(P, 72, 148, { landmark: 1, r: 1.8, reach: 16 }); P.area(1, 72, 146, 34, 22, 0, { rough: 0, soft: .3 }); for (const s of [-1, 1]) for (const y of [136, 145, 154]) P.put('stonelamp', 72 + s * 11.5, y, .45); P.torii(72, 134.5, R90, 7).jar(60, 162, 2).jar(84, 162, 2);
+  P.room('ledge', 105, 151, 20, 14, 1.4, { w: [0, 4, { gate: 0, key: 1 }] }).keep(105, 151, 9).chests = [[108, 154], [108, 148]]; P.jar(112, 151, 2).jar(100, 156, 1).jar(100, 146, 1).poi('shrine', 20, 136).poi('spring', 38, 158).jar(46, 160, 3);
+  P.poi('spring', 128, 58).poi('shrine', 34, 80).jar(8, 80, 2).jar(136, 80, 2).jar(8, 54, 2).jar(94, 54, 1);
+  P.poi('escort', 98, 34, { pts: [[92, 32], [110, 36], [112, 54], [106, 74], [90, 80], [82, 84], [83.2, 95], [83.2, 106]], say: 'Lead the lost snow fox up!', keep: 2 }).poi('race', 60, 38, { pts: [[60, 38], [36, 36], [28, 50], [30, 72], [18, 84], [20, 98], [44, 101]], keep: 1.5 }).poi('nests', 52, 38, { pts: [[52, 38], [108, 48.5 + 6], [40, 122], [106, 122]], keep: 2 }).keep(40, 122, 2.5).keep(106, 122, 2.5);
+  P.border('crag', 1.2, 2.2).scatter('pine', 90, { r: [.55, .75], gap: 3.4 }).scatter(['rock', 'crag'], 34, { r: [.8, 1.6], gap: 3.4 }); return P.done();
+};
+
+// 5. Red Dunes: wide open, old walls half under the sand, and places that swallow you.
+PLAN.dunes = () => {
+  const P = new Plan(176, 156, 55); P.starts = [[87, 74], [89, 74]]; P.keep(88, 74, 11);
+  for (let i = 0; i < 13; i++) { const y = 8 + i * 12.4, o = i * 1.7; P.way(2, P.curve([[-4, y + 3 * D.sin(o)], [44, y + 5 * D.cos(o * 1.3)], [88, y - 4 * D.sin(o * .7)], [132, y + 5 * D.cos(o)], [180, y]], 6), 2.6, { soft: 1.4, rough: .8 }); }
+  // sinking sand
+  for (const [x, y, r] of [[66, 48, 7], [116, 62, 8], [56, 132, 6.5], [156, 78, 7], [24, 70, 6.5], [100, 22, 7], [122, 138, 6]]) P.spot(3, x, y, r, { soft: .8, rough: .4 }).poi('pit', x, y, { r, keep: r + 1.5 });
+  // the buried temple: broken walls, many ways through
+  P.area(1, 88, 112, 46, 30, 0, { soft: 1.5, rough: 1 }).wall('ruin', 66, 98, 110, 98, 1.4, [[6, 11], [19, 25], [36, 40]]).wall('ruin', 66, 126, 110, 126, 1.4, [[3, 8], [22, 28], [38, 44]]).wall('ruin', 66, 98, 66, 126, 1.4, [[5, 10], [18, 23]]).wall('ruin', 110, 98, 110, 126, 1.4, [[2, 7], [12, 17]]).wall('ruin', 81, 104, 81, 126, 1.4, [[4, 9], [15, 20]]).wall('ruin', 96, 98, 96, 120, 1.4, [[2, 7], [13, 18]]).keep(88, 112, 6).poi('hold', 88.5, 111.5, { r: 5.2, secs: 24, say: 'Hold the buried temple!' }).poi('shrine', 73.5, 119).jar(103, 104, 3).jar(73, 104, 2).jar(103, 121, 2);
+  // the giant head in the east
+  P.put('head', 142, 110, 3.2); gong(P, 142, 110, { landmark: 1, r: 3.2, reach: 15 }); for (const [x, y] of [[133, 118], [151, 118], [133, 101], [152, 102]]) P.put('column', x, y, .7).keep(x, y, 4); P.poi('shrine', 136, 124);
+  // the colonnade in the north-west; its four corner columns, touched, are the secret
+  P.area(1, 34, 108, 34, 24, 0, { soft: 1.5, rough: 1 }); for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) P.put('column', 20 + i * 7, 99 + j * 9, .7); P.poi('secret', 34, 113, { how: 'spots', r: 1, pts: [[18, 96.6], [50, 96.6], [18, 119.4], [50, 119.4]], gives: [34, 112.5], keep: 2, say: 'The old floor opened.' }).poi('plates', 34, 142, { b: [32, 126], chest: [30, 134], keep: 3 }).keep(32, 126, 3);
+  // the oasis in the south-west
+  P.spot(0, 36, 34, 15).pond(35, 34, 6).pond(41, 30, 4).poi('spring', 27, 27).keep(36, 34, 12); for (const [x, y] of [[26, 38], [45, 38], [48, 27], [33, 22.5], [24, 32]]) P.put('palm', x, y, .4); P.jar(40, 42, 3).poi('shrine', 52, 34).block('wagon', 20, 44, 4, 2, .5);
+  // the locked tomb in the south-east
+  P.room('ruin', 146, 30, 22, 15, 1.4, { n: [0, 4, { gate: 0, key: 1 }] }).block('tomb', 146, 24.6, 11, 4).keep(146, 31, 9).chests = [[141, 30], [151, 30]]; P.jar(137, 27, 1).jar(155, 27, 1).jar(137, 34, 1).jar(155, 34, 1).put('column', 140, 43, .7).put('column', 152, 43, .7);
+  // a ravine: walk round, or jump
+  P.river(P.curve([[60, 91], [84, 88], [112, 92]], 5), 5, [[[74, 89.2], 5, 'hop'], [[98, 90], 5, 'hop']]);
+  // the four lairs
+  lair(P, 'dunes', 'sw', 14, 14, 9, { post: 'rock', pr: .7 }); lair(P, 'dunes', 'se', 162, 11.5, 8, { post: 'column', pr: .6 }); lair(P, 'dunes', 'nw', 14.5, 141, 9, { post: 'column', pr: .6 }); lair(P, 'dunes', 'ne', 161, 141, 9, { post: 'rock', pr: .6 });
+  // things lying about
+  P.block('ruin', 118, 88, 12, 2, .5).block('ruin', 52, 82, 11, 1.6, -.4).block('block', 126, 34, 3, 2.4, .3).block('wagon', 70, 24, 4, 2, 1.2).block('ruin', 92, 44, 10, 1.6, .15).poi('shrine', 128, 50).poi('hold', 60, 14, { r: 5.5, secs: 24 }).poi('spring', 164, 52).jar(12, 50, 3).jar(84, 14, 2).jar(168, 100, 3).jar(140, 144, 2).jar(90, 146, 3).jar(116, 104, 1).jar(28, 150, 2).jar(168, 28, 2).jar(110, 46, 1).jar(48, 62, 1);
+  P.poi('escort', 100, 84, { pts: P.curve([[98, 82], [110, 80], [126, 84], [136, 92], [146, 100], [157, 110], [150, 126]], 4), say: 'Help the little camel home!', keep: 2 }).poi('race', 76, 66, { pts: [[76, 66], [54, 60], [42, 48], [44, 18], [72, 16], [82, 32], [88, 58]], keep: 1.5 }).poi('nests', 40, 84, { pts: [[40, 84], [120, 118], [108, 40], [76, 138]], keep: 2 });
+  P.border('rock', 1.4, 2.4).scatter('rock', 26, { r: [1, 2.2], gap: 5 }).scatter('cactus', 34, { r: [.45, .55], gap: 5 }).scatter('column', 10, { r: [.6, .75], gap: 6 }); return P.done();
+};
+
+// 6. Misty Marsh: islands in black water, causeways between them, spirit gates across.
+PLAN.marsh = () => {
+  const P = new Plan(168, 156, 66); P.starts = [[83, 74], [85, 74]]; P.land = []; P.area(3, 84, 78, 172, 160);
+  const isle = (x, y, r) => { P.land.push({ x, y, r }); P.spot(0, x, y, r + .3, { soft: .4, rough: .3 }); }, road = (pts, w = 5) => { for (const s of segs(pts, w)) P.land.push(s); P.way(1, pts, w + .4, { soft: .3, rough: .15 }).keepWay(pts, w - 1); };
+  const C = [84, 78], N = [84, 126], NE = [132, 120], E = [144, 74], SE = [128, 28], S = [82, 24], SW = [32, 32], W = [24, 80], NW = [36, 126];
+  isle(...C, 18); isle(...N, 16); isle(...NE, 16); isle(...E, 15); isle(...SE, 16); isle(...S, 15); isle(...SW, 16); isle(...W, 15); isle(...NW, 16); isle(60, 100, 8); isle(110, 98, 8); isle(108, 54, 8); isle(58, 56, 8); isle(154, 146, 9); isle(14, 144, 10); isle(13.5, 12.5, 10); isle(154, 12.5, 10); isle(154.5, 100, 10);
+  road([C, [60, 100], NW]); road([C, [110, 98], NE]); road([C, [108, 54], SE]); road([C, [58, 56], SW]); road([C, [92, 100], N], 5.6); road([C, [76, 50], S], 5.6); road([N, [106, 130], NE], 5.4); road([NE, [146, 98], E], 5.4); road([E, [146, 50], SE], 5.4); road([SE, [104, 18], S], 5.4); road([S, [58, 20], SW], 5.4); road([SW, [20, 56], W], 5.4); road([W, [22, 104], NW], 5.4); road([NW, [60, 134], N], 5.4); road([[132, 120], [145, 135], [154, 146]], 4.4); road([NW, [24, 137], [14, 144]], 4.4); road([SW, [22, 21], [13.5, 12.5]], 4.4); road([SE, [143, 19], [154, 12.5]], 4.4);
+  lair(P, 'marsh', 'sw', 13.5, 12.5, 8.4, { ground: 0 }); lair(P, 'marsh', 'se', 154, 12.5, 8.4, { ground: 0 }); lair(P, 'marsh', 'e', 154.8, 100, 8.4, { ground: 0 }); lair(P, 'marsh', 'nw', 14, 144, 8.4, { ground: 0 });
+  P.piers(78, 94.5, 78, 112.5).piers(114, 57.5, 131.5, 67);
+  P.keep(...C, 9);
+  for (const [x, y, r] of [[91, 86, 3], [74, 84, 2.6], [128, 126, 3.4], [138, 80, 3.4], [122, 24, 3.2], [40, 38, 3.4], [30, 84, 3], [30, 132, 3.2], [88, 20, 3]]) P.spot(2, x, y, r, { soft: .5, rough: .8 });
+  // the half-sunken shrine, north
+  P.block('shrine', 84, 134.5, 9, 6).poi('hold', 84, 124, { r: 5.2, secs: 24, say: 'Hold the sunken shrine!' }).jar(75.5, 131, 2).jar(93, 130, 2);
+  // the frog that guards the east: be still beside it
+  P.put('statue', 146, 78, .9).poi('secret', 146, 78, { how: 'still', n: 6, r: 3.4, big: .9, keep: 4.5, say: 'The stone frog winked.' }).jar(137, 67, 2).poi('shrine', 141, 67);
+  // spirit gates: step in here, come out there
+  P.poi('warp', 28, 122, { id: 'nw', to: 'se', keep: 2.5 }).poi('warp', 135, 21, { id: 'se', to: 'nw', keep: 2.5 }).poi('warp', 24, 25, { id: 'sw', to: 'ne', keep: 2.5 }).poi('warp', 139, 125, { id: 'ne', to: 'sw', keep: 2.5 });
+  // the locked island in the corner
+  P.keep(154, 147, 5.5).gate(0, 146.4, 136.6, 5.4, -.62, { key: 1, t: 1.4 }).chests = [[156, 149], [152, 149]]; P.jar(159, 143, 1).jar(151, 141, 1).jar(158, 151, 1);
+  P.poi('plates', 24, 36, { b: [42, 28], chest: [32, 24], keep: 2.6 }).keep(42, 28, 2.6).poi('shrine', 34, 41); gong(P, 60, 100); P.poi('shrine', 108, 54).poi('spring', 58, 56).poi('shrine', 40, 118).poi('spring', 124, 34).poi('hold', 24, 79, { r: 5, secs: 22, say: 'Hold the west isle!' }).poi('shrine', 82, 17).jar(76, 30, 2).jar(16, 86, 2).jar(134, 131, 3).jar(120, 20, 2).jar(44, 134, 2).jar(110, 102, 1).jar(94, 68, 2).jar(72, 70, 2).jar(136, 36, 1).jar(24, 42, 1).jar(16, 74, 1);
+  P.poi('escort', 84, 66, { pts: [[83, 68], [79, 58], [76, 50], [79, 37], [82, 26], [92, 21], [104, 18], [118, 24], [128, 28]], say: 'Light the way for the little ghost!', keep: 1.5 }).poi('race', 98, 72, { pts: [[97, 66], [108, 58], [122, 38], [140, 44], [146, 58], [146, 90], [134, 110]], keep: 1 }).keep(108, 58, 2).poi('nests', 20, 70, { pts: [[20, 70], [134, 112], [90, 32], [46, 122]], keep: 1.5 }).keep(134, 112, 2).keep(90, 32, 2).keep(46, 122, 2);
+  P.scatter(['mangrove', 'deadtree'], 40, { r: [.7, 1.3], gap: 3.3 }).scatter(['stump', 'rock', 'deadtree'], 60, { r: [.55, .85], gap: 3.3 }); return P.done();
+};
+
+// 7. Fire Forge: halls of iron between channels of lava; belts that carry you, presses that come down.
+PLAN.forge = () => {
+  const P = new Plan(168, 140, 77); P.starts = [[83, 58], [85, 58]]; P.keep(84, 60, 10); P.area(1, 84, 69, 64, 58, 0, { rough: 0, soft: 0 }).area(1, 21, 70, 34, 128, 0, { rough: 0, soft: 0 }).area(1, 147, 70, 34, 128, 0, { rough: 0, soft: 0 });
+  // lava: two long channels and two short ones
+  for (const x of [46, 122]) P.river([[x, -2], [x, 142]], 6, [[18, 5, 'grate'], [54, 5, 'grate'], [71, 5, 'hop'], [88, 5, 'grate'], [126, 5, 'grate']], { paint: { rough: 0 } }); P.river([[46, 104], [122, 104]], 5.4, [[20, 5, 'grate'], [56, 5, 'grate']], { paint: { rough: 0 } }).river([[46, 32], [122, 32]], 5.4, [[11, 5, 'grate'], [38, 6, 'grate'], [52, 5, 'hop'], [65, 5, 'grate']], { paint: { rough: 0 } });
+  // the great hall with the anvil
+  P.put('anvil', 84, 78, 2.6); gong(P, 84, 78, { landmark: 1, r: 2.6, reach: 15 }); P.poi('secret', 84, 78, { how: 'bump', n: 3, r: 6, big: 2.6, keep: 7, say: 'Three strikes on the anvil!' }); for (const [x, y] of [[62, 86], [106, 86], [62, 50], [106, 50]]) P.put('gear', x, y, 1.5).keep(x, y, 5); P.wall('ironwall', 54, 68, 68, 68, 1, [[5, 9]]).wall('ironwall', 100, 68, 114, 68, 1, [[5, 9]]).poi('hold', 84, 46, { r: 5.5, secs: 24, say: 'Hold the great hall!' }).jar(56, 94, 2).jar(112, 94, 2).jar(56, 42, 2).jar(112, 42, 2).poi('shrine', 57, 60).poi('shrine', 111, 77);
+  // west wing: belts
+  for (const [x, a] of [[13, R90], [25, -R90]]) P.poi('belt', x, 70, { a, w: 64, h: 5, v: 4.2, look: 'belt', keep: 0 }).keepWay([[x, 36], [x, 104]], 5.6); P.poi('belt', 19, 107.5, { a: 0, w: 17, h: 5, v: 4.2, look: 'belt', keep: 0 }).poi('belt', 19, 32.5, { a: Math.PI, w: 17, h: 5, v: 4.2, look: 'belt', keep: 0 }).keepWay([[8, 107.5], [30, 107.5]], 6).keepWay([[8, 32.5], [30, 32.5]], 6); P.poi('shrine', 19, 70, { keep: 2 }).jar(19, 90, 1).jar(19, 50, 1).jar(36, 78, 3).jar(36, 62, 2).block('pipe', 37, 100, 1.1, 12).block('pipe', 37, 42, 1.1, 10).put('slag', 36, 26, .9).jar(33, 6, 3).poi('spring', 34, 15, { keep: 3 }).poi('shrine', 34, 126).jar(34, 115, 2);
+  // the four lairs
+  lair(P, 'forge', 'sw', 14.5, 13.5, 9, { from: [[19, 32], [17, 24]], post: 'barrel', pr: .6 }); lair(P, 'forge', 'nw', 14.5, 126, 9, { from: [[19, 107], [17, 116]], post: 'barrel', pr: .6 }); lair(P, 'forge', 'se', 152.5, 13.5, 9, { from: [[147, 38], [149, 24]], post: 'gear', pr: .8 }); lair(P, 'forge', 'ne', 152.5, 126.5, 9, { from: [[133, 100], [134, 116], [142, 121]], post: 'chimney', pr: .8 });
+  // east wing: the row of presses, quick but dangerous, and the slow way round it
+  P.wall('ironwall', 140, 42, 140, 98, 1, [[14, 18.4], [36, 40.4]]).wall('ironwall', 154, 42, 154, 98, 1, [[24, 28.4]]); [47, 57.5, 73, 83.5, 93].forEach((y, i) => { P.poi('press', 147, y, { w: 11, h: 5, every: 135, at: i * 27, keep: 0 }); }); P.free.push({ x: 147, y: 70, w: 13, h: 64, a: 0 }); P.jar(147, 65.3, 2, .8).poi('shrine', 162, 58).jar(163, 88, 2).jar(131, 96, 2).poi('spring', 132, 40).jar(131, 66, 1);
+  P.poi('plates', 94, 6, { b: [113, 23], chest: [107, 10], keep: 3 }).keep(113, 23, 3).jar(133, 8, 2).put('slag', 158, 30, 1.1); P.poi('hold', 84, 119, { r: 5.5, secs: 24, say: 'Hold the furnaces!' });
+  // the locked treasury in the north-east
+  P.room('ironwall', 150, 107, 20, 12, 1.2, { w: [0, 4, { gate: 0, key: 1 }] }).keep(150, 107, 8).chests = [[154, 109], [154, 105]]; P.jar(157, 107, 2).jar(143, 111, 1).jar(143, 103, 1);
+  // north: the furnaces
+  P.block('furnace', 84, 132, 12, 7).block('furnace', 62, 133, 8, 6).block('furnace', 106, 133, 8, 6).keepWay([[54, 121], [114, 121]], 8).put('chimney', 54, 131, 1.3).put('chimney', 114, 131, 1.3).put('barrel', 73, 126.5, .6).put('barrel', 95, 126.5, .6).jar(72.5, 132, 2).jar(95.5, 132, 2);
+  // south: the mine track
+  P.dec('rail', 84, 14, 64, 1.6).keepWay([[52, 14], [116, 14]], 5).block('crane', 70, 24, 3, 3).block('block', 98, 24, 3, 2.4, .2).put('barrel', 60, 5, .6).jar(66, 6, 2).jar(104, 20, 2).poi('shrine', 84, 6);
+  P.poi('escort', 56, 14, { pts: [[56, 14], [80, 14], [84, 20], [84, 38], [94, 44], [98, 56], [97, 74], [92, 88], [84, 92]], say: 'Push the ore cart to the hall!', keep: 1.5 }).poi('race', 70, 60, { pts: [[70, 60], [52, 54], [40, 54], [31, 70], [36, 88], [52, 88], [68, 92]], keep: 1.5 }).poi('nests', 70, 40, { pts: [[70, 40], [34, 110], [132, 78], [70, 114]], keep: 2 });
+  P.border('ironblock', 1, 1.4).scatter(['slag', 'barrel', 'gear'], 34, { r: [.7, 1.2], gap: 3.5 }).scatter('barrel', 26, { r: [.55, .65], gap: 3.4 }); return P.done();
+};
+
+// 8. Moon Castle: courts in the sky, joined by bridges whose gates open and shut as the castle turns.
+const MOON = { shut: [[0, 2, 5, 9], [1, 3, 7, 11], [4, 6, 8, 10], []] };                 // which bridges are shut in each phase; every place can always be reached
+PLAN.moon = () => {
+  const P = new Plan(172, 172, 88); P.starts = [[85, 74], [87, 74]]; P.land = []; P.area(3, 86, 86, 180, 180, 0, { rough: 0 });
+  const court = (x, y, w, h, k = 0) => { P.land.push({ x, y, w, h, a: 0 }); P.area(k, x, y, w, h, 0, { rough: 0, soft: 0 }); }, disc = (x, y, r) => { P.land.push({ x, y, r }); P.spot(0, x, y, r, { rough: 0, soft: 0 }); }, bridge = (n, x0, y0, x1, y1, w = 6) => { P.land.push({ x0, y0, x1, y1, w }); const l = D.len(x1 - x0, y1 - y0), a = D.atan2(y1 - y0, x1 - x0); P.way(1, [[x0, y0], [x1, y1]], w, { rough: 0, soft: 0 }).dec('bridge', (x0 + x1) / 2, (y0 + y1) / 2, l, w, a).keepWay([[x0, y0], [x1, y1]], w); P.gate(n, (x0 + x1) / 2, (y0 + y1) / 2, w + 2, a + R90, { t: 1.5, timed: 1, keep: 0 }); };
+  court(86, 86, 50, 46); court(86, 146, 42, 32); court(86, 24, 42, 30); court(146, 86, 32, 42); court(26, 86, 32, 42); disc(36, 36, 14); disc(136, 36, 14); disc(36, 138, 14); disc(136, 138, 14); disc(162, 122, 8.5); disc(14.5, 14.5, 10.5); disc(157.5, 14.5, 10.5); disc(14.5, 157.5, 10.5); disc(157.5, 157.5, 10.5);
+  for (const [x0, y0, x1, y1] of [[28, 28, 20, 20], [144, 28, 152, 20], [28, 146, 20, 152], [144, 146, 152, 152]]) { P.land.push({ x0, y0, x1, y1, w: 5 }); P.way(1, [[x0, y0], [x1, y1]], 5, { rough: 0, soft: 0 }).keepWay([[x0, y0], [x1, y1]], 5); }
+  lair(P, 'moon', 'sw', 14.5, 14.5, 8.8, { ground: -1 }); lair(P, 'moon', 'se', 157.5, 14.5, 8.8, { ground: -1 }); lair(P, 'moon', 'nw', 14.5, 157.5, 8.8, { ground: -1 }); lair(P, 'moon', 'ne', 157.5, 157.5, 8.8, { ground: -1 });
+  bridge(0, 86, 107, 86, 132); bridge(1, 109, 86, 132, 86); bridge(2, 86, 37, 86, 65); bridge(3, 40, 86, 63, 86); bridge(4, 105, 146, 126, 142, 5); bridge(5, 137, 126, 142, 105, 5); bridge(6, 142, 67, 137, 48, 5); bridge(7, 125, 32, 105, 26, 5); bridge(8, 67, 26, 47, 32, 5); bridge(9, 35, 48, 30, 67, 5); bridge(10, 30, 105, 35, 126, 5); bridge(11, 46, 142, 67, 146, 5);
+  P.piers(49, 37, 66, 37, 0).piers(40, 106, 40, 126, 0);     // past the gates, for good jumpers
+  // the locked star platform
+  P.land.push({ x0: 146, y0: 134, x1: 158, y1: 125, w: 4.6 }); P.way(1, [[146, 134], [158, 125]], 4.6, { rough: 0, soft: 0 }).gate(12, 152, 129.5, 6, D.atan2(-9, 12) + R90, { key: 1, t: 1.5, keep: 1.5 }).chests = [[165, 122], [162, 118]]; P.jar(167, 125, 1).jar(163, 127, 1).jar(157, 118, 1);
+  // the keep and its court
+  P.block('keep', 86, 99, 18, 11).area(2, 86, 99, 20, 13, 0, { rough: 0, soft: 0 }).keep(86, 78, 9); for (const s of [-1, 1]) { P.wall('wall', 86 + s * 25.1, 64, 86 + s * 25.1, 108, 1.8, [[17.5, 26.5]]).put('stonelamp', 86 + s * 6, 90.6, .45); for (const y of [70, 77]) P.put('pillar', 86 + s * 16, y, .5); } P.wall('wall', 60.6, 62.9, 111.4, 62.9, 1.8, [[21, 29.8]]).wall('wall', 60.6, 109.1, 111.4, 109.1, 1.8, [[21, 29.8]]).torii(86, 69.5, R90, 7).jar(65.5, 105, 2, .9).jar(106.5, 105, 2, .9).jar(66, 67.5, 1).jar(106, 67.5, 1).poi('shrine', 69, 94).poi('shrine', 103, 94);
+  // north: the moon garden with the floating stone
+  P.area(1, 86, 146, 34, 24, 0, { rough: 0, soft: .2 }).put('orb', 86, 150, 2).poi('secret', 86, 150, { how: 'art', r: 7, big: 2, keep: 6.5, say: 'The moon stone sings.' }).poi('hold', 86, 139, { r: 4.8, secs: 24, say: 'Hold the moon garden!' }); for (const [x, y] of [[71, 156], [101, 156], [71, 138], [101, 138]]) P.put('moontree', x, y, .7); P.jar(68, 150, 2).jar(104, 150, 2).poi('spring', 94.5, 157.5, { keep: 3 });
+  // south: the great gate court
+  P.wall('wall', 64.8, 8.9, 107.2, 8.9, 1.8).poi('hold', 86, 22, { r: 5.4, secs: 24, say: 'Hold the gate court!' }).put('statue', 74, 32, .9).put('statue', 98, 32, .9).jar(70, 14, 3).jar(102, 14, 3);
+  // east: the hall of mirrors, west: the training yard with plates
+  P.block('hall', 150, 97, 14, 7).block('hall', 150, 75, 14, 7).area(2, 150, 97, 16, 9, 0, { rough: 0, soft: 0 }).area(2, 150, 75, 16, 9, 0, { rough: 0, soft: 0 }).poi('shrine', 150, 86).jar(159, 86, 2).jar(140, 104, 1).jar(140, 68, 1);
+  P.area(1, 26, 86, 24, 30, 0, { rough: 0, soft: .2 }).poi('plates', 15, 98, { b: [15, 74], chest: [20, 86], keep: 3 }).keep(15, 74, 3).put('pillar', 24, 93, .5).put('pillar', 24, 79, .5).jar(38, 103, 1).jar(38, 69, 1).poi('spring', 32.5, 99);
+  for (const [x, y] of [[36, 36], [136, 36], [36, 138], [136, 138]]) P.keep(x, y, 5); gong(P, 36, 138); gong(P, 136, 36); P.poi('shrine', 36, 36).poi('shrine', 136, 138, { keep: 2 }).jar(28, 28, 3).jar(144, 28, 3).jar(28, 146, 3).jar(127, 145, 2);
+  P.poi('escort', 95, 72, { pts: [[96, 74], [104, 86], [122, 86], [138, 86], [141.5, 67], [137.5, 50], [132, 38], [122, 31], [104, 25], [92, 24]], say: 'Guide the moon hare!', keep: 1.5 }).poi('race', 72, 84, { pts: [[76, 82], [66, 86], [46, 86], [33, 88], [32, 106], [36, 128], [48, 142]], keep: 1.5 }).poi('nests', 98, 82, { pts: [[98, 82], [134, 92], [30, 78], [92, 32]], keep: 2 });
+  P.scatter(['pillar', 'stonelamp', 'moontree'], 44, { r: [.45, .7], gap: 3.4 }); return P.done();
+};
+
+// ===================================================================== 4. what comes when
+// Every area has the same bones (calm start, a first strong foe, things to do, breathers, two big ones, a last push) but its own enemies, tricks and surprises.
+// waves: [from second, 'enemy or part + weight ...', how many at least, seconds between groups, [least, most in a group]]
+// Harder every minute, in teeth: up, a short breath, further up. Each minute brings one new kind (NEWS below), and from then on it is in the crowd too.
+// w: { a, b, c, e } = what the crowd is made of beside 'mass': quick from 0:30, odd from 1:35, heavy from 2:20, special from 5:40. Left out: it only comes in packs. [weights of mass, a, b, c, e]
+const CROWD = [[0, [1], 14, 1.3, [2, 3]], [30, [4, 1], 36, .95, [2, 4]], [68, [3, 1], 56, .8, [3, 5]], [96, [3, 1, 1], 76, .68, [3, 5]], [124, [1], 40, 1.3, [2, 3]], [140, [3, 1, 1, .8], 100, .58, [3, 6]], [186, [2, 1, 1, 1], 130, .48, [3, 6]], [228, [2, 2, 1, 1.4], 160, .42, [4, 7]],
+  [262, [3, 1], 70, 1, [2, 4]], [276, [2, 1, 1.5, 2], 200, .34, [4, 8]], [302, [2, 1], 70, 1.1, [2, 4]], [318, [3, 2, 1, 2], 210, .34, [4, 8]], [342, [2, 1, 2, 2, .6], 240, .3, [5, 9]], [398, [3, 1], 100, .9, [3, 5]], [414, [2, 2, 2, 3, .8], 270, .27, [5, 10]], [468, [2, 2, 2, 3, 1], 305, .24, [6, 11]],
+  [504, [2, 1], 130, .8, [3, 6]], [520, [3, 2, 2, 3, 1.2], 340, .2, [6, 12]], [558, [4, 3, 2, 3, 1.5], 380, .17, [7, 13]], [593, [1], 30, 2, [1, 2]]];
+// Every area has a rhythm that one remembers; together they bring as many foes and gems as Bamboo's (test/area-rhythm.cjs measures it).
+//   shift: seconds later (or earlier) for the crowd and the new foes. moves: the same for the threats once a minute. calls: when the four corners call.
+//   beat: [seconds, how big the crowd is] in turn from `from` on; size: puts the total right. early: [second, what] for the first four minutes. snap: later moments fall on the first `snap` seconds of a beat.
+const RHYTHM = {
+  bamboo: { shift: 0, moves: 0, calls: [0, 150, 232, 326, 408], early: { open: 52, elite: 76, wake: 108, rest: 126, group: 168, keeper: 188, mini: 220 } },                                                   // the gentle classic: up, a breath, further up
+  festival: { shift: 8, moves: 10, calls: [0, 138, 246, 318, 420], from: 40, beat: [[18, 1.8], [24, .4]], snap: 14, size: 1, early: { open: 41, keeper: 84, wake: 105, group: 125, rest: 148, elite: 167, mini: 209 } },       // short parades, and the market is calm between them
+  falls: { shift: -6, moves: -8, calls: [0, 160, 222, 338, 396], from: 47, beat: [[30, 1.3], [30, .7]], size: .84, early: { wake: 57, open: 71, group: 92, elite: 113, rest: 134, mini: 173, keeper: 214 } },                     // floods of foes from upriver, once a minute
+  peak: { shift: 12, moves: 5, calls: [0, 164, 240, 334, 414], from: 48, beat: [[80, 1.2], [24, .2]], size: 1, early: { elite: 59, open: 83, rest: 104, group: 129, keeper: 152, mini: 196, wake: 221 } },                    // long sieges, then silence
+  dunes: { shift: -10, moves: 14, calls: [0, 142, 226, 312, 404], from: 43, beat: [[60, .85], [30, 1.3]], size: .9, early: { mini: 55, rest: 74, open: 101, wake: 128, keeper: 149, group: 178, elite: 209 } },                 // a giant before the first minute is over
+  marsh: { shift: -13, moves: -12, calls: [0, 136, 218, 330, 400], from: 36, beat: [[25, .8]], size: 1, early: { open: 47, group: 66, wake: 91, elite: 127, keeper: 167, rest: 195, mini: 229 } },                              // never many, but from all sides, again and again
+  forge: { shift: 4, moves: 13, calls: [0, 155, 245, 335, 415], from: 30, beat: [[10, 1.9], [20, .55]], snap: 1, size: .96, early: { elite: 60, group: 90, wake: 119, keeper: 150, rest: 165, open: 180, mini: 210 } },        // a machine: every 30 seconds it strikes
+  moon: { shift: 15, moves: -5, calls: [0, 164, 236, 320, 392], from: 52, beat: [[45, 1.1], [15, .7]], size: .95, early: { rest: 54, keeper: 80, open: 103, mini: 137, wake: 160, elite: 187, group: 216 } },                    // the big ones come to you
+};
+const WAVES = (id, w, keep = 1, fast = 1) => {
+  const R = RHYTHM[id], L = CROWD.map(([at, k, n, every, group]) => [at && at < 590 ? Math.max(14, at + R.shift) : at, k, n, every, group]); let out = L;
+  if (R.beat) { // without the breaths of the classic; the beat has its own
+    const S = L.filter((q, i) => !i || i === L.length - 1 || q[2] >= L[i - 1][2] || q[2] > (L[i + 1] || q)[2]), end = L[L.length - 1][0], cut = [], B = R.beat; let t = R.from, i = 0; while (t < end) { cut.push([t, B[i % B.length][1]]); t += B[i % B.length][0]; i++; }
+    const has = (t, M) => { let q = M[0]; for (const o of M) if (o[0] <= t) q = o; return q; }; const times = [...new Set([...S.map(q => q[0]), ...cut.map(q => q[0])])].sort((a, b) => a - b);
+    out = times.map(t => { const [, k, n, every, group] = has(t, S), f = (t < R.from || t >= end ? 1 : has(t, cut)[1]) * (t && t < end ? R.size : 1); return [t, k, n * f, every / f, group]; });
+  }
+  return out.map(([at, k, n, every, group]) => [at, k.map((v, i) => (i ? w['abce'[i - 1]] : 'mass') && [i ? w['abce'[i - 1]] : 'mass', v].join('')).filter(Boolean).join(' '), Math.round(n * keep), every / fast, group]);
+};
+const REST = [{ do: 'area.beam' }, { do: 'area.gift', n: 18 }, { do: 'area.thief' }, { do: 'area.power' }];
+// A new kind of foe: its name, and at once a good many of them. m.i: which of the area's news
+ON['area.new'] = (sim, m) => { const k = (sim.map.def.news || [])[m.i]; if (!k || !ENEMIES[k]) return; say(sim, 'New foe: ' + ENEMIES[k].name + '!', 'bad'); ON[m.i % 2 ? 'area.pincer' : 'area.swarm'](sim, { kind: k, n: m.n }); };
+// o: { open, early, mid, trick, late, last: lists to pick one of; more: [extra moments] }
+// The first event of a run is the one a trial of that place asks for, so nobody waits for it by luck.
+const FIRST = { falls: ['escort'], peak: ['hold'], dunes: ['nests'] };
+const STORY = (id, o) => { const R = RHYTHM[id], E = R.early, C = R.calls, elite = q => ({ do: 'area.elite', ...q }), call = (step, two) => ({ do: 'area.call', step, two }), fresh = (i, n) => ({ do: 'area.new', i, n }), move = (i, lv) => ({ do: 'area.move', i, lv }), big = o.strong || 'elite'; return [
+  // once a minute something that asks for moving, not for hitting; later twice as much; never two of them together
+  at(62 + R.moves, move(0, 0)), at(122 + R.moves, move(1, 0)), at(182 + R.moves, move(2, 0)), at(243 + R.moves, move(0, 1)), at(303 + R.moves, move(1, 1)), at(363 + R.moves, move(2, 1)), at(425 + R.moves, move(0, 2)), at(487 + R.moves, { do: 'area.watch' }), at(549 + R.moves, move(2, 2)), at(309 + R.shift, fresh(5, 4)), at(423 + R.shift, fresh(6, 3)),
+  // minute 1 to 3: something new each minute, the first lair
+  at(16, { do: 'area.gift', n: 10 }), at(Math.max(24, 32 + R.shift), fresh(0, 10)), at(E.open, any(...o.open)), at(E.elite, id === 'moon' ? { do: 'area.mini', n: 2 } : elite({ guards: 5 })), at(97 + R.shift, fresh(1, 6)), at(E.wake, { do: 'area.wake', of: FIRST[id] }), at(E.rest, any(...REST)), at(141 + R.shift, fresh(2, 5)), at(C[1], call(1)), at(E.group, any(...o.early)),
+  // minute 4 and 5: the first wall. Whoever is not strong by now goes down here
+  at(E.keeper, { do: 'area.keeper' }), at(204 + R.shift, fresh(3, 3)), at(E.mini, { do: 'area.mini' }), at(C[2], call(2, 1)), at(238, elite({ kind: 'elite2', n: 2, guards: 8 })), at(249, { do: 'area.ring', kind: 'heavy', n: 14, arc: 5 }), at(258, any(...o.mid)), at(266, any(...REST)), at(276, { do: 'area.mini' }), at(281, elite({ n: 3, guards: 5 })), at(288, any(...o.early)), at(294, { do: 'area.ring', kind: 'quick', n: 24, arc: 5.2 }), at(300, { do: 'area.jars' }),
+  // minute 6 and 7
+  at(308, { do: 'area.gift', n: 16 }), at(314, { do: 'area.wake' }), at(C[3], call(3, 1)), at(343 + R.shift, fresh(4, 5)), at(356, any(...o.trick)), at(372, elite({ kind: 'elite2', n: 2, guards: 6 })), at(388, any(...o.mid)), at(401, any(...REST)), at(C[4], call(4, 1)), at(416, { do: 'area.mini', n: 2 }), at(432, { do: 'area.ring', kind: 'heavy', n: 16, arc: 5 }), at(444, { do: 'area.wake' }), at(458, any(...o.trick)),
+  // minute 8 to 10: everything at once, and more of it
+  at(470, elite({ kind: big, n: 3, guards: 4 })), at(484, any(...o.late)), at(494, rank(2, { do: 'area.mini' })), at(506, any(...REST)), at(514, { do: 'area.wake' }), at(521, elite({ kind: 'elite2', n: 3, guards: 5, chest: 0 })), at(533, any(...o.trick)), at(545, any(...o.late)), at(559, any(...o.last)), at(570, elite({ n: 4, chest: 0 })), at(576, { do: 'area.ring', kind: 'heavy', n: 20, arc: 5.2 }), at(584, any(...o.last)), at(594, { do: 'area.gift', what: 'heart', n: 2, v: 30 }), ...(o.more || []).map(m => ({ ...m, own: 1 })),
+].sort((p, q) => p.at - q.at); };
+const swarm = (kind, n, o) => ({ do: 'area.swarm', kind, n, ...o }), ring = (kind, n, o) => ({ do: 'area.ring', kind, n, ...o }), wall = (kind, n, rows = 1) => ({ do: 'area.wall', kind, n, rows }), pincer = (kind, n, rows = 1) => ({ do: 'area.pincer', kind, n, rows }), stream = (kind, n, secs) => ({ do: 'area.stream', kind, n, secs }), haz = (of, n, gap, o) => ({ do: 'area.hazard', of, n, gap, ...o }), both = (...of) => ({ do: 'area.all', of });
+
+area('bamboo', { name: 'Whispering Bamboo', say: 'Narrow ways and hidden clearings', boss: 'mantis', minis: ['boar', 'rollpanda'], build: PLAN.bamboo, moves: ['arrows', 'run', 'ring'], herd: 'whisp',
+  roles: { mass: 'sprout', quick: 'whisp', heavy: 'stalk', shooter: 'piper', odd: 'brolly', elite: 'hatguard', elite2: 'stalk' },
+  hazards: [{ of: 'area.timber', every: 34, from: 140 }, { of: 'area.timber', every: 26, from: 60, min: 2 }, { of: 'area.rolls', look: 'area.trunk', r: 1.5, v: 9, every: 34, from: 180, min: 3 }],
+  packs: [[318, 'bowreed', 12, [1, 3], 7], [432, 'polemonkey', 11, [1, 3], 7], [212, 'piper', 11, [2, 3], 8], [350, 'hatguard', 16, [2, 3], 8]],
+  news: ['whisp', 'brolly', 'stalk', 'piper', 'hatguard', 'bowreed', 'polemonkey'],
+  waves: WAVES('bamboo', { a: 'quick', b: 'odd', c: 'heavy', e: 'hatguard' }),
+  watch: { of: [{ do: 'area.say', text: 'The forest falls!', tone: 'bad' }, { do: 'area.march', after: 1.5 }, { do: 'area.march', after: 9 }] },
+  calls: RHYTHM.bamboo.calls, moments: STORY('bamboo', { open: [swarm('quick', 12), wall('mass', 14), { do: 'area.thief' }], early: [ring('mass', 26, { arc: 5 }), pincer('mass', 14), swarm('odd', 12)], mid: [stream('quick', 46, 9), swarm('odd', 18), wall('hatguard', 7)], trick: [haz('area.timber', 5, 1.3), both(haz('area.timber', 3, 1), ring('mass', 24, { arc: 4.6 })), ring('stalk', 14)], late: [stream('mass', 90, 12), wall('stalk', 12, 2)], last: [pincer('quick', 14, 2), ring('odd', 20, { arc: 5 })] }) });
+
+area('festival', { name: 'Lantern Town', say: 'Streets, alleys and a night market', boss: 'puppeteer', minis: ['liondance', 'thunderer'], build: PLAN.festival, moves: ['marks', 'ring', 'run'], shell: 'area.lantern', herd: 'maskling',
+  roles: { mass: 'chochin', quick: 'maskling', heavy: 'tumbler', shooter: 'fishbowl', odd: 'cracker', elite: 'tumbler', elite2: 'fishbowl' },
+  hazards: [{ of: 'area.lantern', every: 30, from: 100 }, { of: 'area.rolls', look: 'area.drum', r: 1.7, v: 8.5, every: 42, from: 170, min: 2, lanes: [[8, 66, 148, 66], [78, 14, 78, 74], [10, 104, 146, 104]] }, { of: 'area.lantern', every: 19, from: 200, min: 3 }],
+  packs: [[318, 'sparkler', 11, [1, 3], 7], [432, 'stilter', 15, [1, 2], 4], [45, 'maskling', 14, [5, 8], 22], [350, 'drummer', 22, [1, 1], 2], [212, 'fishbowl', 14, [2, 3], 8]],
+  news: ['maskling', 'cracker', 'tumbler', 'fishbowl', 'drummer', 'sparkler', 'stilter'],
+  waves: WAVES('festival', { b: 'odd', c: 'heavy', e: 'maskling' }),
+  watch: { of: [{ do: 'area.say', text: 'The great parade!', tone: 'bad' }, ...[2, 4, 6, 8, 10, 12, 14].map(after => ({ do: 'area.rolls', look: 'area.drum', r: 1.7, v: 8.5, after, lanes: [[8, 66, 148, 66], [78, 14, 78, 74], [10, 104, 146, 104]] }))] },
+  calls: RHYTHM.festival.calls, moments: STORY('festival', { more: [at(40, { do: 'area.say', text: 'A parade!', tone: 'bad' })], strong: 'stilter', open: [swarm('maskling', 10), { do: 'area.thief' }, wall('mass', 12)], early: [stream('maskling', 30, 6), pincer('mass', 13), ring('odd', 14, { arc: 4.8 })], mid: [wall('tumbler', 9), swarm('odd', 18), stream('maskling', 50, 10)], trick: [both({ do: 'area.say', text: 'The parade is coming!', tone: 'bad' }, { do: 'area.rolls', look: 'area.drum', r: 1.7, v: 8.5, after: 2, lanes: [[8, 66, 148, 66], [78, 14, 78, 74], [10, 104, 146, 104]] }, { do: 'area.rolls', look: 'area.drum', r: 1.7, v: 8.5, after: 5, lanes: [[8, 66, 148, 66], [78, 14, 78, 74], [10, 104, 146, 104]] }), haz('area.lantern', 5, 1.2), ring('cracker', 18, { arc: 5 })], late: [stream('mass', 90, 12), wall('tumbler', 12, 2)], last: [pincer('maskling', 14, 2), ring('odd', 22, { arc: 5 })] }) });
+
+area('falls', { name: 'Koi Falls', say: 'Rivers, bridges and fords', boss: 'dragonkoi', minis: ['shrineturtle', 'stormeel'], build: PLAN.falls, moves: ['run', 'ring', 'marks'], herd: 'snapper', floor: { 2: { slow: .15, drift: [0, -.9] } },
+  roles: { mass: 'frogling', quick: 'skykoi', heavy: 'snapper', shooter: 'kappa', odd: 'dewdrop', elite: 'snapper', elite2: 'dewdrop' },
+  hazards: [{ of: 'area.whirl', every: 26, from: 60, n: 2 }, { of: 'area.wave', look: 'area.flood', h: -R90, v: 7, every: 48, from: 160, min: 2 }, { of: 'area.whirl', every: 20, from: 200, n: 3, min: 3 }],
+  packs: [[318, 'spoutshell', 16, [1, 2], 3], [432, 'netotter', 11, [1, 3], 7], [45, 'skykoi', 15, [6, 9], 24], [212, 'kappa', 10, [2, 3], 9], [350, 'lotus', 24, [1, 1], 1]],
+  news: ['skykoi', 'dewdrop', 'snapper', 'kappa', 'lotus', 'spoutshell', 'netotter'],
+  waves: WAVES('falls', { b: 'odd', c: 'heavy', e: 'dewlet' }, 1.05),
+  watch: { of: [{ do: 'area.say', text: 'The great flood!', tone: 'bad' }, ...[2, 7, 12, 17].map(after => ({ do: 'area.wave', look: 'area.flood', v: 7, len: 15, after }))] },
+  calls: RHYTHM.falls.calls, moments: STORY('falls', { more: [at(45, { do: 'area.say', text: 'They come down the river!', tone: 'bad' }), ...[46, 105, 165, 225, 285, 345, 405, 465, 525].map((t, i) => at(t, { do: 'area.stream', kind: i % 3 === 2 ? 'quick' : 'mass', n: 16 + i * 6, secs: 8, h: R90 }))], strong: 'spoutshell', open: [swarm('skykoi', 10), wall('mass', 13), { do: 'area.thief' }], early: [ring('mass', 26, { arc: 5 }), stream('skykoi', 30, 6), swarm('dewdrop', 8)], mid: [pincer('snapper', 7), stream('skykoi', 50, 10), swarm('shooter', 8)], trick: [both({ do: 'area.say', text: 'The river is rising!', tone: 'bad' }, { do: 'area.wave', look: 'area.flood', h: -R90, v: 7, after: 2 }, { do: 'area.wave', look: 'area.flood', h: -R90, v: 8, after: 6 }), ring('dewlet', 30, { arc: 5.2 }), wall('snapper', 10, 2)], late: [stream('mass', 90, 12), swarm('dewdrop', 16)], last: [pincer('skykoi', 14, 2), ring('mass', 34, { arc: 5 })] }) });
+
+// Snow Peak: snowstorms. By a fire you stay warm; anywhere else you are slow, and at rank 3 it hurts.
+area('peak', { name: 'Snow Peak', say: 'Terraces, ice slides, a frozen lake', boss: 'frostlion', minis: ['bigyeti', 'snowlady'], build: PLAN.peak, moves: ['run', 'marks', 'ring'], shell: 'area.icicle', herd: 'frostwolf', floor: { 3: { slip: .86 } },
+  own(sim, A) { const m = A.m, t = sim.S.time; if (m.next === undefined) m.next = sim.secs(150 + sim.rand() * 30); if (t >= m.next && !sim.S.dir.boss) { m.snow = t + sim.secs(16 + 4 * sim.rank); m.next = m.snow + sim.secs(75 - 12 * sim.rank + sim.rand() * 25); say(sim, 'A snowstorm! Get warm by a fire.', 'bad'); show(sim, 'storm', 0, 0); } if (!(m.snow > t)) return; for (const p of alive(sim)) { if (sim.map.plan.pois.some(q => q.kind === 'fire' && dd(p, q.x, q.y) < 27)) { if (t % 30 === 0) sim.heal(p, 2, true); continue; } slow(p, .16 + .07 * sim.rank); if (sim.rank > 2 && t % 30 === 0) p.hp = Math.max(1, p.hp - 2.5); } },
+  roles: { mass: 'snowling', quick: 'icebat', heavy: 'mirror', shooter: 'furry', odd: 'frostwolf', elite: 'mirror', elite2: 'furry' },
+  hazards: [{ of: 'area.icicle', every: 32, from: 110 }, { of: 'area.rolls', look: 'area.snowball', r: 1.9, v: 8, every: 40, from: 160, min: 2 }, { of: 'area.icicle', every: 20, from: 220, min: 3 }],
+  packs: [[318, 'snowmole', 11, [1, 3], 7], [432, 'chillghost', 16, [1, 2], 3], [106, 'frostwolf', 16, [4, 6], 14], [212, 'furry', 11, [2, 3], 9], [350, 'bell', 26, [1, 1], 1]],
+  news: ['icebat', 'frostwolf', 'mirror', 'furry', 'bell', 'snowmole', 'chillghost'],
+  waves: WAVES('peak', { a: 'quick', c: 'heavy', e: 'shooter' }),
+  watch: { of: [{ do: 'area.say', text: 'The long storm! Stay by a fire!', tone: 'bad' }, { do: 'area.snow', secs: 34 }] },
+  calls: RHYTHM.peak.calls, moments: STORY('peak', { more: [at(48, { do: 'area.say', text: 'The siege begins!', tone: 'bad' }), at(256, { do: 'area.snow', secs: 24 }), at(464, { do: 'area.snow', secs: 24 })], open: [swarm('quick', 12), wall('mass', 14), { do: 'area.thief' }], early: [swarm('frostwolf', 8), ring('mass', 24, { arc: 4.8 }), pincer('quick', 10)], mid: [stream('quick', 48, 9), swarm('frostwolf', 12), wall('mirror', 7)], trick: [both({ do: 'area.say', text: 'Avalanche!', tone: 'bad' }, { do: 'area.rolls', look: 'area.snowball', r: 1.9, v: 8, after: 2 }, { do: 'area.rolls', look: 'area.snowball', r: 1.9, v: 8, after: 3.5 }, { do: 'area.rolls', look: 'area.snowball', r: 2.2, v: 9, after: 5 }), haz('area.icicle', 5, 1.1), ring('frostwolf', 12)], late: [stream('mass', 90, 12), wall('mirror', 10, 2)], last: [pincer('frostwolf', 9, 2), ring('quick', 28, { arc: 5 })] }) });
+
+// Red Dunes: sandstorms push everyone the same way.
+area('dunes', { name: 'Red Dunes', say: 'Old ruins and sinking sand', boss: 'colossus', minis: ['jackal', 'sandgolem'], build: PLAN.dunes, moves: ['arrows', 'marks', 'run'], herd: 'nipper',
+  own(sim, A) { const m = A.m, t = sim.S.time; if (m.next === undefined) m.next = sim.secs(130 + sim.rand() * 40); if (t >= m.next && !sim.S.dir.boss) { m.wind = t + sim.secs(12 + 3 * sim.rank); m.next = m.wind + sim.secs(70 + sim.rand() * 30); m.h = sim.rand() * TAU; say(sim, 'A sandstorm!', 'bad'); show(sim, 'storm', 0, 0, { h: m.h }); } if (m.wind > t) for (const p of alive(sim)) drift(p, D.cos(m.h) * (1.1 + .5 * sim.rank), D.sin(m.h) * (1.1 + .5 * sim.rank)); },
+  roles: { mass: 'scarab', quick: 'nipper', heavy: 'claysoldier', shooter: 'stinger', odd: 'urn', elite: 'claysoldier', elite2: 'urn' },
+  hazards: [{ of: 'area.worm', every: 36, from: 100 }, { of: 'area.worm', every: 26, from: 200, min: 2 }, { of: 'area.rolls', look: 'area.boulder', r: 1.8, v: 8, every: 40, from: 160, min: 3 }],
+  packs: [[318, 'wrapper', 11, [1, 3], 7], [432, 'sunpriest', 15, [1, 2], 4], [60, 'scarab', 12, [6, 11], 60], [212, 'stinger', 12, [2, 3], 8], [350, 'twister', 20, [1, 2], 3]],
+  news: ['nipper', 'urn', 'claysoldier', 'stinger', 'twister', 'wrapper', 'sunpriest'],
+  waves: WAVES('dunes', { a: 'quick', b: 'odd', c: 'heavy', e: 'shooter' }, 1.1, 1.05),
+  watch: { of: [{ do: 'area.say', text: 'The wind turns and turns!', tone: 'bad' }, ...[1, 6, 11, 16, 21].map(after => ({ do: 'area.wind', after }))] },
+  calls: RHYTHM.dunes.calls, moments: STORY('dunes', { open: [swarm('mass', 18), wall('mass', 16), { do: 'area.thief' }], early: [ring('mass', 30, { arc: 5 }), swarm('quick', 10), pincer('mass', 16)], mid: [stream('mass', 70, 10), wall('claysoldier', 8), ring('nipper', 14, { arc: 5 })], trick: [both({ do: 'area.say', text: 'Something moves under the sand!', tone: 'bad' }, { do: 'area.worm', left: 5, after: 2 }), ring('urn', 10), swarm('twister', 4)], late: [stream('mass', 120, 12), wall('claysoldier', 11, 2)], last: [pincer('mass', 18, 2), ring('quick', 24, { arc: 5 })] }) });
+
+area('marsh', { name: 'Misty Marsh', say: 'Islands, causeways, spirit gates', boss: 'lanternspider', minis: ['bogbeast', 'lurefish'], build: PLAN.marsh, moves: ['ring', 'marks', 'arrows'], herd: 'needlefly', floor: { 2: { slow: .3 } },
+  roles: { mass: 'wisp', quick: 'needlefly', heavy: 'sporecap', shooter: 'longtongue', odd: 'mudhand', elite: 'longtongue', elite2: 'sporecap' },
+  hazards: [{ of: 'area.gas', every: 24, from: 80 }, { of: 'area.worm', look: 'area.mire', every: 34, from: 160, min: 2 }, { of: 'area.gas', every: 15, from: 200, min: 3 }],
+  packs: [[318, 'pufftoad', 11, [1, 3], 7], [432, 'snaproot', 14, [1, 2], 5], [45, 'needlefly', 13, [4, 7], 20], [212, 'longtongue', 12, [1, 3], 8], [350, 'reedwitch', 22, [1, 2], 2]],
+  news: ['needlefly', 'mudhand', 'sporecap', 'longtongue', 'reedwitch', 'pufftoad', 'snaproot'],
+  waves: WAVES('marsh', { b: 'odd', c: 'heavy', e: 'quick' }, .95, 1.5),
+  watch: { of: [{ do: 'area.say', text: 'The marsh breathes!', tone: 'bad' }, ...[1, 5, 9, 13, 17].map(after => ({ do: 'area.gas', after }))] },
+  calls: RHYTHM.marsh.calls, moments: STORY('marsh', { more: [at(37, { do: 'area.say', text: 'Ambush!', tone: 'bad' }), ...Array.from({ length: 22 }, (_, i) => at(38 + i * 25, { do: 'area.ring', kind: i % 4 === 3 ? 'quick' : 'mass', n: 8 + i, r: 9, arc: 4.4 }))], strong: 'snaproot', open: [swarm('quick', 10), ring('mass', 14), { do: 'area.thief' }], early: [ring('mass', 24, { arc: 5 }), stream('quick', 24, 6), swarm('odd', 8)], mid: [stream('mass', 54, 9), swarm('heavy', 14), ring('odd', 12, { arc: 5 })], trick: [both({ do: 'area.say', text: 'The marsh is bubbling!', tone: 'bad' }, { do: 'area.worm', look: 'area.mire', left: 5, after: 1.5 }), haz('area.gas', 4, 1.5), ring('mass', 34)], late: [stream('mass', 90, 12), stream('quick', 50, 8)], last: [ring('mass', 34, { arc: 5.4 }), stream('heavy', 40, 6)] }) });
+
+area('forge', { name: 'Fire Forge', say: 'Lava, belts and great presses', boss: 'ironogre', minis: ['furnace', 'magmaworm'], build: PLAN.forge, moves: ['marks', 'arrows', 'run'], shell: 'area.lava', herd: 'cog',
+  roles: { mass: 'cinder', quick: 'cog', heavy: 'ironguard', shooter: 'kettle', odd: 'fuserat', elite: 'ironguard', elite2: 'bellows' },
+  hazards: [{ of: 'area.lava', every: 30, from: 90 }, { of: 'area.rolls', look: 'area.wheel', r: 1.6, v: 9.5, every: 38, from: 150, min: 2 }, { of: 'area.lava', every: 18, from: 200, min: 3 }],
+  packs: [[318, 'drillmole', 11, [1, 3], 8], [270, 'bellows', 15, [1, 2], 5], [212, 'kettle', 12, [2, 2], 7], [350, 'smith', 24, [1, 1], 1]],
+  news: ['cog', 'fuserat', 'ironguard', 'kettle', 'smith', 'drillmole'],
+  waves: WAVES('forge', { a: 'quick', b: 'odd', c: 'heavy' }, 1.05),
+  watch: { of: [{ do: 'area.say', text: 'The floor is hot!', tone: 'bad' }, { do: 'area.board', left: 7, after: 1.5 }] },
+  calls: RHYTHM.forge.calls, moments: STORY('forge', { more: [at(29, { do: 'area.say', text: 'The machine strikes!', tone: 'bad' })], open: [swarm('quick', 9), wall('mass', 14), { do: 'area.thief' }], early: [pincer('mass', 14), ring('odd', 12, { arc: 4.8 }), stream('quick', 26, 7)], mid: [wall('ironguard', 8), stream('quick', 44, 9), swarm('odd', 16)], trick: [both({ do: 'area.say', text: 'The forge boils over!', tone: 'bad' }, haz('area.lava', 1, 0), { do: 'area.lava', after: 2 }, { do: 'area.lava', after: 4 }, { do: 'area.lava', after: 6 }), ring('ironguard', 12), both({ do: 'area.rolls', look: 'area.wheel', r: 1.6, v: 9.5 }, { do: 'area.rolls', look: 'area.wheel', r: 1.6, v: 9.5, after: 2 }, { do: 'area.rolls', look: 'area.wheel', r: 1.6, v: 9.5, after: 4 })], late: [stream('mass', 90, 12), wall('ironguard', 11, 2)], last: [pincer('quick', 11, 2), ring('odd', 22, { arc: 5 })] }) });
+
+// Moon Castle: every so often the castle turns, and other gates are shut.
+LOOKS.area.shut = MOON.shut; const allBut = i => { let m = 0; for (let n = 0; n < 12; n++) if (!MOON.shut[i].includes(n)) m |= 1 << n; return m; };
+area('moon', { name: 'Moon Castle', say: 'Courts and gates high in the sky', boss: 'hollowmoon', minis: ['craneknight', 'moonguard'], build: PLAN.moon, moves: ['arrows', 'ring', 'marks'], shell: 'area.star', herd: 'starling', gateModes: [0, 1, 2, 3].flatMap(i => [allBut(i), allBut(i) | 1 << 12]),
+  first(sim, A) { A.gates = allBut(3); A.m.phase = 3; A.m.next = sim.secs(75); },
+  own(sim, A) { const m = A.m, t = sim.S.time; if (t === m.next - sim.secs(4)) { say(sim, 'The castle turns!', 'bad'); show(sim, 'turn', 0, 0); m.to = (m.phase + 1 + sim.int(3)) % 4; } if (t < m.next) return; m.phase = m.to === undefined ? (m.phase + 1) % 4 : m.to; m.next = t + sim.secs(105 - 18 * sim.rank); for (let n = 0; n < 12; n++) open(sim, n, !MOON.shut[m.phase].includes(n)); },
+  roles: { mass: 'rabbit', quick: 'starling', heavy: 'papersamurai', shooter: 'starcaller', odd: 'comet', elite: 'papersamurai', elite2: 'starcaller' },
+  hazards: [{ of: 'area.star', every: 26, from: 80 }, { of: 'area.beam', every: 55, from: 60 }, { of: 'area.wave', look: 'area.tide', v: 7, every: 40, from: 150, min: 2 }, { of: 'area.star', every: 16, from: 200, min: 3 }],
+  packs: [[318, 'moonarcher', 11, [1, 3], 7], [45, 'starling', 14, [6, 9], 24], [212, 'starcaller', 13, [1, 2], 5], [350, 'mirrorninja', 14, [2, 3], 8], [400, 'prism', 25, [1, 1], 1]],
+  news: ['starling', 'comet', 'papersamurai', 'starcaller', 'mirrorninja', 'moonarcher'],
+  waves: WAVES('moon', { b: 'odd', c: 'heavy', e: 'mirrorninja' }, 1, 1.4),
+  watch: { of: [{ do: 'area.say', text: 'The castle spins!', tone: 'bad' }, ...[1, 9, 17].map(after => ({ do: 'area.turn', after })), ...[4, 12, 20].map(after => ({ do: 'area.star', after }))] },
+  calls: RHYTHM.moon.calls, moments: STORY('moon', { more: [at(136, { do: 'area.say', text: 'A guard of the castle!', tone: 'bad' })], open: [swarm('quick', 10), wall('mass', 12), { do: 'area.thief' }], early: [stream('quick', 30, 6), ring('mass', 24, { arc: 5 }), pincer('mass', 12)], mid: [wall('papersamurai', 8), stream('quick', 48, 9), swarm('mirrorninja', 9)], trick: [both({ do: 'area.say', text: 'The stars are falling!', tone: 'bad' }, haz('area.star', 1, 0), { do: 'area.star', after: 2 }, { do: 'area.star', after: 4 }, { do: 'area.star', after: 6 }), both({ do: 'area.say', text: 'The moon tide!', tone: 'bad' }, { do: 'area.wave', look: 'area.tide', v: 7, after: 1.5 }, { do: 'area.wave', look: 'area.tide', v: 7, after: 5 }), ring('papersamurai', 13)], late: [stream('mass', 90, 12), wall('papersamurai', 11, 2)], last: [pincer('quick', 13, 2), ring('mass', 34, { arc: 5.2 })] }) });
+})();

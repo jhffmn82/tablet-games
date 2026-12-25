@@ -1,0 +1,27 @@
+// Jumping, landing, diving and dodging at the last moment. Owned by main. A jump: 18 ticks in the air, untouchable but for bosses' bodies; a dash in the air: a dive.
+// For getting out of trouble, now and then: they look grand and push foes away, but do next to no harm (TUNE.dive), start no effects and come back slowly. No build lives off them.
+//   MOVES[style] = { name (of the dive), say, land(sim, p), dive(sim, p) }      hooks: jump(sim, p, h)  land(sim, p, dive)  close(sim, p, o)
+const MOVES = {}, AIR = 18; // ticks in the air
+(() => {
+  const pw = (sim, p, n) => n * TUNE.dive * sim.stat(p, 'dmg') * (1 + sim.S.time / 4200), Z = (sim, p, look, o) => sim.zone({ by: p.k, look, x: p.x, y: p.y, every: 0, life: 12, proc: 0, kind: 'move', ...o }), big = (sim, x, y, r) => sim.tell('boomBig', { x, y, r, by: sim.S.P.findIndex(p => p.x === x && p.y === y) });
+  const star = (sim, p, look, n, r0, r, dmg, o = {}, gap = 2) => { for (let i = 0; i < n; i++) { const a = p.h + i / n * TAU; Z(sim, p, look, { x: p.x + D.cos(a) * r0, y: p.y + D.sin(a) * r0, h: a, r, dmg, delay: 3 + (i % gap) * 3, life: 14 + (i % gap) * 3, push: 2, ...o }); } };
+  const near = (sim, p, r, n) => { const L = []; sim.near(p.x, p.y, r, e => { L.push(e); return L.length > 60; }); const out = []; while (out.length < n && L.length) out.push(L.splice(sim.int(L.length), 1)[0]); return out; };
+  MOVES.ember = { name: 'Comet Dive', say: 'You hit the ground like a burning star',
+    land(sim, p) { Z(sim, p, 'boom', { r: 2.1, dmg: pw(sim, p, 16), push: 2 }); Z(sim, p, 'flames', { r: 1.6, dmg: pw(sim, p, 3), life: 50, every: 12, proc: 0 }); },
+    dive(sim, p) { Z(sim, p, 'boom', { r: 3.8, dmg: pw(sim, p, 62), push: 5, proc: 0 }); star(sim, p, 'flames', 8, 3.6, 1.5, pw(sim, p, 5), { life: 70, every: 12, delay: 4 }); for (let i = 0; i < 7; i++) sim.shot({ by: p.k, look: 'x.fire', x: p.x, y: p.y, h: p.h + i / 7 * TAU + .2, v: 10, r: .6, life: 26, dmg: pw(sim, p, 18), pierce: 3, push: 1, proc: 0, kind: 'move', end: 'x.puff' }); big(sim, p.x, p.y, 4); } };
+  MOVES.tide = { name: 'Whale Splash', say: 'A great wave rolls out all round you',
+    land(sim, p) { Z(sim, p, 'splash', { r: 2.4, dmg: pw(sim, p, 12), push: 5 }); },
+    dive(sim, p) { Z(sim, p, 'x.spout', { r: 2, dmg: pw(sim, p, 40), push: 3, proc: 0, life: 24 }); Z(sim, p, 'splash', { r: 4.6, dmg: pw(sim, p, 32), push: 9, delay: 3, life: 18 }); star(sim, p, 'x.spout', 6, 4.2, 1.3, pw(sim, p, 22), { delay: 8, life: 26 }, 1); big(sim, p.x, p.y, 2.4); } };
+  MOVES.volt = { name: 'Thunder Drop', say: 'You come down as a bolt of lightning',
+    land(sim, p) { Z(sim, p, 'skybolt', { r: 1.5, dmg: pw(sim, p, 14), life: 9 }); for (const e of near(sim, p, 5, 2)) Z(sim, p, 'skybolt', { x: e.x, y: e.y, r: 1.2, dmg: pw(sim, p, 12), delay: 3, life: 12 }); },
+    dive(sim, p) { Z(sim, p, 'skybolt', { r: 3, dmg: pw(sim, p, 60), life: 12, proc: 0 }); for (let i = 0; i < 5; i++) Z(sim, p, 'zap', { shape: 'line', h: p.h + i / 5 * TAU + .3, len: 7, r: .7, dmg: pw(sim, p, 24), delay: 3, life: 13, seed: i * 7 + sim.S.tick % 90 }); near(sim, p, 9, 6).forEach((e, i) => Z(sim, p, 'skybolt', { x: e.x, y: e.y, r: 1.5, dmg: pw(sim, p, 26), delay: 6 + i * 2, life: 16 + i * 2 })); big(sim, p.x, p.y, 3); } };
+  MOVES.stone = { name: 'Mountain Drop', say: 'The ground breaks open where you land',
+    land(sim, p) { Z(sim, p, 'quake', { r: 2.7, dmg: pw(sim, p, 20), life: 14, push: 3 }); },
+    dive(sim, p) { Z(sim, p, 'quake', { r: 5, dmg: pw(sim, p, 60), life: 18, push: 5, proc: 0 }); star(sim, p, 'spikes', 9, 3.2, 1.2, pw(sim, p, 26), { delay: 4, life: 30 }, 3); sim.near(p.x, p.y, 5, e => { sim.stun(e, .8); }); big(sim, p.x, p.y, 4); } };
+  MOVES.bloom = { name: 'Seed Bomb', say: 'A ring of giant flowers bursts open',
+    land(sim, p) { Z(sim, p, 'blossom', { r: 2, dmg: pw(sim, p, 13), life: 20 }); },
+    dive(sim, p) { Z(sim, p, 'blossom', { r: 3.4, dmg: pw(sim, p, 46), life: 26, proc: 0, push: 3 }); star(sim, p, 'blossom', 7, 3.9, 1.6, pw(sim, p, 24), { life: 30 }); Z(sim, p, 'pollen', { r: 4.4, dmg: pw(sim, p, 4), delay: 8, life: 70, every: 12 }); big(sim, p.x, p.y, 2.2); } };
+  MOVES.shade = { name: 'Night Fall', say: 'You vanish, and moon cuts fly everywhere',
+    land(sim, p) { Z(sim, p, 'spin', { r: 2.2, dmg: pw(sim, p, 16), life: 9 }); },
+    dive(sim, p) { Z(sim, p, 'spin', { r: 3.4, dmg: pw(sim, p, 44), life: 12, proc: 0 }); for (let i = 0; i < 6; i++) { const a = p.h + i / 6 * TAU, x = p.x + D.cos(a) * 3.4, y = p.y + D.sin(a) * 3.4; Z(sim, p, 'cut', { x, y, shape: 'cone', arc: 2.4, r: 3, h: a + 2, dmg: pw(sim, p, 24), delay: 4 + i * 2, life: 13 + i * 2 }); } p.inv = Math.max(p.inv, 30); sim.near(p.x, p.y, 6, e => { sim.chill(e, .5, 1.5); }); big(sim, p.x, p.y, 2.6); } };
+})();

@@ -1,0 +1,150 @@
+// The trials: what there is to try for, and what it opens. Owned by level design. Checked by test/area-trials.cjs.
+//   TRIALS = [{ id, name (up to 16 letters), say (up to 60), area?, open: { weapon | charm | hero | coat: 'ember1:2' | scroll | power | coins }, done(R) -> 0..1 }]
+//   R: { save, sim: the finished run's state or null (when only asked how far it is), p: my ninja in it }. Whatever no trial opens is there from the start.
+// The order is the order they can be done in. A weapon never opens before the charm that awakens it.
+const OPEN_AT_START = { weapons: ['kunai', 'shuriken', 'katana', 'staff', 'nunchaku', 'bombs'], charms: ['echo', 'sandal', 'power', 'guard', 'swift', 'powder'], heroes: ['ember1', 'tide1', 'volt1'] }; // each of the six weapons can awaken with one of the six charms
+const TRIALS = (() => {
+  const part = (have, need) => Math.max(0, Math.min(1, (have || 0) / need)), run = f => R => (R.sim ? f(R.sim, R.p || R.sim.P[0], R) : 0);                                       // in one fight
+  const did = (what, n = 1) => run(S => part((S.area.n || {})[what], n)), level = n => run(S => part(S.team.lv, n)), kills = n => run(S => part(S.team.kills, n));
+  const here = (area, what) => run(S => (S.cfg.area === area ? part((S.area.n || {})[what], 1) : 0));
+  const beat = (area, rank = 1) => R => (R.save.areas[area + ':' + rank] ? 1 : 0), secret = area => run(S => (S.cfg.area === area && S.area.secret ? 1 : 0)), two = f => run((S, p, R) => (S.P.length > 1 ? f(S, p, R) : 0));
+  const have = (ids, n) => R => part(ids.filter(id => R.save.trials[id]).length, n || ids.length), pages = n => R => part(Object.keys(R.save.pages).length, n), inStyles = (w, n) => R => part(Object.keys(R.save.pages).filter(k => k.startsWith(w + '+')).length, n);
+  const master = (style, n) => R => part(Math.max(...Object.keys(HEROES).filter(h => HEROES[h].style === style).map(h => Progress.mastery(R.save, h).level)) - 1, n - 1), won = style => run((S, p) => (S.won && p.style === style ? 1 : 0)), awake = n => run((S, p) => part(p.weapons.reduce((k, w) => k + (w.was ? w.was.length : w.evo), 0), n));
+  const carry = (tag, n) => run((S, p) => part(p.weapons.filter(w => tagsOf(w.id).includes(tag)).length, n));
+  // What grows over many fights: the levels of the n best ninjas, foes, wins, the dojo, merged weapons, different awakened weapons
+  const ninja = (lv, n = 1) => R => part(Object.keys(HEROES).map(h => Progress.mastery(R.save, h).level).sort((a, b) => b - a).slice(0, n).reduce((q, v) => q + Math.min(v, lv) - 1, 0), (lv - 1) * n), all = (k, n) => R => part((R.save.stats || {})[k], n), dojo = n => R => part(Object.values(R.save.dojo || {}).reduce((a, b) => a + b, 0), n);
+  const merged = n => R => part(Object.keys(R.save.merged || {}).length, n), kinds = n => R => part(new Set(Object.keys(R.save.pages).map(k => k.split('+')[0])).size, n), corners = (area, n = 1) => run(S => (S.cfg.area === area ? part((S.area.n || {}).lair, n) : 0));
+  const lasts = (area, ticks) => run(S => (S.cfg.area === area ? part(S.time, ticks) : 0));
+  const T = (id, name, say, open, done, area) => ({ id, name, say, open, done, ...(area ? { area } : {}) }), STYLE = ['ember', 'tide', 'volt', 'stone', 'bloom', 'shade'], AREA = ['bamboo', 'festival', 'falls', 'peak', 'dunes', 'marsh', 'forge', 'moon'];
+  return [
+    // the first evenings: something new after nearly every fight
+    T('first-steps', 'First Steps', 'Reach level 10 in a fight', { charm: 'heart' }, level(10)),
+    T('three-minutes', 'Four Minutes', 'Stay in a fight for 4 minutes', { power: 'thunder' }, run(S => part(S.time, 7200))),
+    T('warm-up', 'Warm Up', 'Beat 4000 foes in all your fights', { power: 'multi' }, all('kills', 4000)),
+    T('jar-breaker', 'Jar Breaker', 'Break 16 jars in one fight', { charm: 'luck' }, did('jar', 16)),
+    T('jar-storm', 'Jar Storm', 'Break 25 jars in one fight', { coins: 100 }, did('jar', 25)),
+    T('far-corner', 'The Far Corner', 'Beat a guardian in a far corner', { power: 'giant' }, did('lair')),
+    T('gem-hunter', 'Gem Hunter', 'Reach level 22 in a fight', { charm: 'magnet' }, level(22)),
+    T('gem-master', 'Gem Master', 'Reach level 36 in a fight', { coins: 150 }, level(36)),
+    T('first-prayer', 'First Prayers', 'Wake 2 shrines in one fight', { charm: 'feather' }, did('shrine', 2)),
+    T('three-prayers', 'Three Prayers', 'Wake 3 shrines in one fight', { coins: 150 }, did('shrine', 3)),
+    T('five-minutes', 'Training Day', 'Fight for 12 minutes in all your fights', { weapon: 'bow' }, all('time', 720)),
+    T('old-hand', 'Old Hand', 'Finish 4 fights', { power: 'leech', scroll: 'edge' }, all('runs', 4)),
+    T('five-fights', 'Never Give Up', 'Finish 5 fights', { power: 'lucky', scroll: 'gems' }, all('runs', 5)),
+    T('six-fights', 'Six in a Row', 'Finish 6 fights', { weapon: 'caltrops' }, all('runs', 6)),
+    T('foes-6', 'Foe Chaser', 'Beat 6000 foes in all your fights', { power: 'spirit' }, all('kills', 6000)),
+    T('foes-20', 'Foe Hunter', 'Beat 20000 foes in all your fights', { scroll: 'dice' }, all('kills', 20000)),
+    T('big-crowd', 'Big Crowd', 'Beat 6000 foes in one fight', { weapon: 'sickle' }, kills(6000)),
+    T('great-crowd', 'Great Crowd', 'Beat 300000 foes in all your fights', { power: 'chain' }, all('kills', 300000)),
+    // scrolls: the first one is to be had before the first win
+    T('ten-minutes', 'Eight Minutes', 'Stay in a fight for 8 minutes', { scroll: 'fire' }, run(S => part(S.time, 14400))),
+    T('boss-beater', 'Boss Beater', 'Win 5 fights', { scroll: 'blades' }, all('wins', 5)),
+    T('first-win', 'First Win', 'Win a fight', { scroll: 'spring' }, R => (Object.keys(R.save.areas).length || R.sim && R.sim.won ? 1 : 0)),
+    T('hero-stone1', 'The Wall', 'Win in Whispering Bamboo', { hero: 'stone1' }, beat('bamboo'), 'bamboo'),
+    T('two-places', 'Travellers', 'Win in 2 places', { coins: 150 }, R => part(AREA.filter(a => R.save.areas[a + ':1']).length, 2)),
+    T('snack-time', 'Snack Time', 'Pick up 50 power-ups in one fight', { coins: 100 }, did('power', 50)),
+    T('treasure-hunter', 'Treasure Hunter', 'Beat 2 guardians in one fight', { power: 'dragon' }, did('lair', 2)),
+    T('art-lover', 'Art Lover', 'Use your ART 28 times in one fight', { weapon: 'drum', charm: 'spirit' }, run((S, p) => part(p.techN, 28))),
+    T('dinner-bell', 'Dinner Bell', 'Ring the great gong 2 times in one fight', { power: 'clones' }, did('gong', 2)),
+    T('sword-rack', 'Sword Rack', 'Carry 2 blades in one fight', { coins: 50 }, carry('blade', 2)),
+    T('quick-hands', 'Quick Hands', 'Carry 3 quick weapons in one fight', { scroll: 'quick' }, carry('quick', 3)),
+    T('key-finder', 'Key Finder', 'Lantern Town: open a locked gate with a key', { weapon: 'talisman', charm: 'eye' }, here('festival', 'vault'), 'festival'),
+    T('hero-bloom1', 'Good Company', 'Koi Falls: bring a lost friend safely home', { hero: 'bloom1' }, here('falls', 'escort'), 'falls'),
+    T('hold-fast', 'Hold Fast', 'Snow Peak: hold a glowing circle to the end', { charm: 'time', coins: 100 }, here('peak', 'hold'), 'peak'),
+    T('awakened', 'Awakened', 'Awaken 3 weapons in one fight', { weapon: 'wheel', charm: 'reach' }, awake(3)),
+    T('two-in-one', 'Two in One', 'Merge two weapons into one', { coins: 100 }, merged(1)),
+    T('hero-shade1', 'Sharp Eyes', 'Find the secret of any place', { hero: 'shade1' }, did('secret')),
+    T('win-festival', 'Lantern Night', 'Win in Lantern Town', { weapon: 'lantern' }, beat('festival'), 'festival'),
+    T('nest-breaker', 'Nest Breaker', 'Red Dunes: break all the nests in time', { weapon: 'scroll' }, here('dunes', 'nests'), 'dunes'),
+    T('hero-volt2', 'Thunder School', 'Bring any ninja to level 14', { hero: 'volt2' }, ninja(14)),
+    T('hero-tide2', 'Gone Fishing', 'Win at the Koi Falls', { hero: 'tide2' }, beat('falls'), 'falls'),
+    T('falls-corner', 'Lake Treasure', 'Koi Falls: beat a guardian in a corner', { scroll: 'wind' }, corners('falls'), 'falls'),
+    T('win-peak', 'Cold Wind', 'Win on the Snow Peak', { weapon: 'fan', charm: 'belt' }, beat('peak'), 'peak'),
+    T('peak-corners', 'Snow Giants', 'Snow Peak: beat 2 guardians in one fight', { scroll: 'titan' }, corners('peak', 2), 'peak'),
+    T('three-secrets', 'Clever Eyes', 'Find the secrets of 3 places', { power: 'meteor' }, have(AREA.map(a => 'secret-' + a), 3)),
+    T('collector', 'Collector', 'Own 4 treasures in one fight', { coins: 100 }, run(S => part(S.team.relics.length, 4))),
+    T('win-dunes', 'Sand Storm', 'Win in the Red Dunes', { coins: 300 }, beat('dunes'), 'dunes'),
+    T('dunes-corner', 'Under the Sand', 'Red Dunes: beat a guardian in a corner', { scroll: 'earth' }, corners('dunes'), 'dunes'),
+    T('hero-stone2', 'Growing Up', 'Bring any ninja to level 8', { hero: 'stone2' }, ninja(8)),
+    T('hero-ember2', 'Big Fireworks', 'Win rank 2 in Lantern Town', { hero: 'ember2' }, beat('festival', 2), 'festival'),
+    T('hero-bloom2', 'Mushroom Season', 'Awaken 12 different weapons', { hero: 'bloom2' }, kinds(12)),
+    T('marsh-corner', 'In the Mist', 'Misty Marsh: beat a guardian in a corner', { scroll: 'ghosts' }, corners('marsh'), 'marsh'),
+    // for the time when nothing wants to be won: how long one lasts counts too
+    T('rank2-six', 'Brave Heart', 'Reach 6:00 in any rank 2 fight', { scroll: 'storm' }, run(S => ((S.cfg.rank || 1) >= 2 ? part(S.time, 10800) : 0))),
+    T('marsh-six', 'Frog Friend', 'Reach 6:00 in the Misty Marsh', { scroll: 'hunter' }, lasts('marsh', 10800), 'marsh'),
+    T('forge-six', 'Hot Feet', 'Reach 6:00 in the Fire Forge', { scroll: 'moon' }, lasts('forge', 10800), 'forge'),
+    T('moon-six', 'Moon Walker', 'Reach 6:00 in the Moon Castle', { coins: 200 }, lasts('moon', 10800), 'moon'),
+    T('win-forge', 'Hot Iron', 'Win in the Fire Forge', { scroll: 'heavy' }, beat('forge'), 'forge'),
+    T('win-moon', 'Over the Moon', 'Win in the Moon Castle', { scroll: 'stars' }, beat('moon'), 'moon'),
+    T('healthy', 'Not a Scratch', 'Beat a boss and never get hit by it', { coins: 150 }, run((S, p) => (S.won && S.area.m.bossAt && p.hit < S.area.m.bossAt ? 1 : 0))),
+    T('four-corners', 'All Four Corners', 'Beat 4 guardians in one fight', { coins: 150 }, did('lair', 4)),
+    T('level-30', 'Tall as a Hill', 'Bring any ninja to level 12', { scroll: 'mountain' }, ninja(12)),
+    T('surrounded', 'Surrounded', 'Beat 200000 foes in all your fights', { scroll: 'crowd' }, all('kills', 200000)),
+    T('art-master', 'Art Master', 'Bring 2 ninjas to level 10', { scroll: 'art' }, ninja(10, 2)),
+    T('pages-10', 'Bookworm', 'Fill 10 pages of the scroll book', { coins: 100 }, pages(10)),
+    T('rank-two', 'Second Round', 'Win rank 2 in 2 places', { scroll: 'clock' }, R => part(AREA.filter(a => R.save.areas[a + ':2']).length, 2)),
+    T('rank-two-5', 'Stronger Still', 'Win rank 2 in 5 places', { coins: 500 }, R => part(AREA.filter(a => R.save.areas[a + ':2']).length, 5)),
+    T('rank-three', 'Third Round', 'Win rank 3 anywhere', { scroll: 'spirits' }, R => part(AREA.filter(a => R.save.areas[a + ':3']).length, 1)),
+    T('hero-shade2', 'Many Faces', 'Win with 3 different styles', { hero: 'shade2' }, have(STYLE.map(s => 'win-' + s), 3)),
+    // the six styles: win once, then learn it well
+    ...[['ember', 'Fire', 'ember1:1', 'ember2:1'], ['tide', 'Water', 'tide1:1', 'tide2:1'], ['volt', 'Thunder', 'volt1:1', 'volt2:1'], ['stone', 'Stone', 'stone1:1', 'stone2:1'], ['bloom', 'Flower', 'bloom1:1', 'bloom2:1'], ['shade', 'Shadow', 'shade1:1', 'shade2:1']].flatMap(([s, n, a, b]) => [
+      T('win-' + s, n + ' Wins', `Win a fight with ${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s.toUpperCase()} ninja`, { coat: a }, won(s)), T('master-' + s, n + ' Master', `${s[0].toUpperCase() + s.slice(1)} ninja: level 12`, { coat: b }, master(s, 12))]),
+    // together. The plates can be done alone too.
+    T('two-plates', 'Click Click', 'Press both stone plates at once', { coat: 'stone2:3' }, did('plates')),
+    T('twin-arts', 'Twin Arts', 'Fire 5 twin arts in one fight, for two', { coat: 'ember2:3' }, two(S => part(S.team.twins, 5))),
+    T('helping-hand', 'Helping Hand', 'Pick your friend up and win together', { coat: 'tide2:2' }, two((S, p) => (S.won && S.P.some(q => q.revived) ? 1 : 0))),
+    T('side-by-side', 'Side by Side', 'Win any rank 2 fight together', { coat: 'volt1:4' }, two(S => (S.won && S.cfg.rank >= 2 ? 1 : 0))),
+    T('both-corners', 'One Each', 'Two ninjas: win both corners that call at once', { coins: 300 }, two(S => part((S.area.n || {}).both, 1))),
+    // a secret in every place: only a hint
+    T('secret-bamboo', 'The Old Giant', 'Bamboo secret: run round the giant', { coat: 'shade1:3' }, secret('bamboo'), 'bamboo'),
+    T('secret-festival', 'Wishing Well', 'Town secret: the well likes coins', { coat: 'ember2:2' }, secret('festival'), 'festival'),
+    T('secret-falls', 'Hidden Cave', 'Falls secret: wait by the waterfall', { coat: 'tide2:3' }, secret('falls'), 'falls'),
+    T('secret-peak', 'Seven Fires', 'Peak secret: light every fire', { coat: 'volt1:2' }, secret('peak'), 'peak'),
+    T('secret-dunes', 'Four Corners', 'Dunes secret: the hall of columns', { coat: 'ember1:2' }, secret('dunes'), 'dunes'),
+    T('secret-marsh', 'Quiet as a Frog', 'Marsh secret: be still by the stone frog', { coat: 'bloom2:3' }, secret('marsh'), 'marsh'),
+    T('secret-forge', 'Three Strikes', 'Forge secret: bump the great anvil', { coat: 'stone1:2' }, secret('forge'), 'forge'),
+    T('secret-moon', 'Moon Song', 'Moon secret: use your ART by the moon stone', { coat: 'shade1:2' }, secret('moon'), 'moon'),
+    // rank 2 and rank 3
+    ...[['bamboo', 'Deep Bamboo', 'bloom1:2', 'Bamboo Hero', 'bloom1:3', 'in Whispering Bamboo'], ['festival', '', '', 'Town Hero', 'ember1:4', 'in Lantern Town'], ['falls', 'Wild Water', 'tide1:2', 'River Hero', 'tide1:3', 'at the Koi Falls'], ['peak', 'Deep Snow', 'stone2:2', 'Snow Hero', 'volt1:3', 'on the Snow Peak'], ['dunes', 'Hot Sand', 'stone1:3', 'Desert Hero', 'ember1:3', 'in the Red Dunes'], ['marsh', 'Thick Mist', 'bloom2:2', 'Marsh Hero', 'tide1:4', 'in the Misty Marsh'], ['forge', 'White Hot', 'volt2:2', 'Forge Hero', 'volt2:3', 'in the Fire Forge'], ['moon', 'High Moon', 'shade2:2', 'Moon Hero', 'shade2:3', 'in the Moon Castle']].flatMap(([a, n2, c2, n3, c3, at]) => [
+      ...(n2 ? [T(a + '-2', n2, 'Win rank 2 ' + at, { coat: c2 }, beat(a, 2), a)] : []), T(a + '-3', n3, 'Win rank 3 ' + at, { coat: c3 }, beat(a, 3), a)]),
+    // for a long time yet: coins
+    T('coin-sprite', 'Got You!', 'Catch a coin sprite', { coins: 60 }, did('thief')),
+    T('dojo-30', 'Good Builder', 'Buy 30 things in the dojo', { coins: 50 }, dojo(30)),
+    T('dojo-55', 'Dojo Master', 'Buy 55 things in the dojo', { coins: 100 }, dojo(55)),
+    T('dojo-65', 'Busy Builder', 'Buy 65 things in the dojo', { coins: 100 }, dojo(65)),
+    T('dojo-85', 'High Tower', 'Buy 85 things in the dojo', { coins: 150 }, dojo(85)),
+    T('dojo-75', 'Golden Roof', 'Buy 75 things in the dojo', { coins: 150 }, dojo(75)),
+    T('dojo-95', 'Sky Palace', 'Buy 95 things in the dojo', { coins: 200 }, dojo(95)),
+    T('foes-100', 'Broom', 'Beat 100000 foes in all your fights', { coins: 50 }, all('kills', 100000)),
+    T('foes-150', 'Big Broom', 'Beat 150000 foes in all your fights', { coins: 100 }, all('kills', 150000)),
+    T('foes-250', 'Whirlwind', 'Beat 250000 foes in all your fights', { coins: 100 }, all('kills', 250000)),
+    T('foes-400', 'Storm Wind', 'Beat 400000 foes in all your fights', { coins: 150 }, all('kills', 400000)),
+    T('foes-350', 'Wild Wind', 'Beat 350000 foes in all your fights', { coins: 100 }, all('kills', 350000)),
+    T('foes-500', 'Thunder Wind', 'Beat 500000 foes in all your fights', { coins: 150 }, all('kills', 500000)),
+    T('foes-600', 'Big Storm', 'Beat 600000 foes in all your fights', { coins: 200 }, all('kills', 600000)),
+    T('level-10', 'Black Belt', 'Bring any ninja to level 10', { coins: 100 }, ninja(10)),
+    T('two-at-13', 'Best Pair', 'Bring 2 ninjas to level 13', { coins: 150 }, ninja(13, 2)),
+    T('level-18', 'Living Legend', 'Bring any ninja to level 18', { coins: 200 }, ninja(18)),
+    T('level-16', 'Old Master', 'Bring any ninja to level 16', { coins: 150 }, ninja(16)),
+    T('three-ninjas', 'Three Friends', 'Bring 3 ninjas to level 5', { scroll: 'glass' }, ninja(5, 3)),
+    T('wins-10', 'Champion', 'Win 10 fights', { coins: 200 }, all('wins', 10)),
+    T('wins-15', 'Great Champion', 'Win 15 fights', { coins: 150 }, all('wins', 15)),
+    T('wins-25', 'Grand Champion', 'Win 25 fights', { coins: 250 }, all('wins', 25)),
+    T('merges-4', 'Clever Smith', 'Make 4 different merged weapons', { coins: 100 }, merged(4)),
+    T('merges-8', 'Master Smith', 'Make 8 different merged weapons', { scroll: 'crown' }, merged(8)),
+    T('pages-15', 'Good Reader', 'Fill 15 pages of the scroll book', { coins: 100 }, pages(15)),
+    T('pages-20', 'Night Reader', 'Fill 20 pages of the scroll book', { scroll: 'double' }, pages(20)),
+    T('pages-40', 'Wise Owl', 'Fill 40 pages of the scroll book', { coins: 200 }, pages(40)),
+    T('forge-corner', 'Hot Treasure', 'Fire Forge: beat a guardian in a corner', { coins: 100 }, corners('forge'), 'forge'),
+    T('moon-corner', 'Moon Treasure', 'Moon Castle: beat a guardian in a corner', { coins: 100 }, corners('moon'), 'moon'),
+    T('kunai-3', 'Kunai Scholar', 'Awaken the Kunai in 3 styles', { coins: 250 }, inStyles('kunai', 3)),
+    T('bow-3', 'Bow Scholar', 'Awaken the Longbow in 3 styles', { coins: 300 }, inStyles('bow', 3)),
+    T('scroll-3', 'Friend of Beasts', 'Awaken the Beast Scroll in 3 styles', { coins: 350 }, inStyles('scroll', 3)),
+    T('three-awake', 'Full Power', 'Awaken 4 weapons in one fight', { coins: 400 }, awake(4)),
+    T('huge-crowd', 'Nobody Left', 'Beat 24000 foes in one fight', { coins: 400 }, kills(24000)),
+    T('long-night', 'The Long Night', 'Go on after a win: last 15 minutes', { coins: 400 }, run(S => part(S.time, 27000))),
+    T('all-secrets', 'Secret Keeper', 'Find the secrets of all 8 places', { coins: 1000 }, have(AREA.map(a => 'secret-' + a))),
+    T('scrolls-30', 'Library', 'Fill 30 pages of the scroll book', { coins: 1000 }, pages(30)),
+    T('all-heroes', 'Spirit Ninjas', 'Win rank 3 in all 8 places', { coins: 2000 }, R => part(AREA.filter(a => R.save.areas[a + ':3']).length, 8)),
+  ];
+})();

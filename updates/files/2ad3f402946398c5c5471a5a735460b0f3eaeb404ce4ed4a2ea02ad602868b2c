@@ -1,0 +1,199 @@
+// The game around the runs: who is playing, what they own, who is linked, and one run from start to finish. The interface reads App and calls its actions (CONTRACTS.md, "UI").
+// Everything a player earns lives on their own tablet (progress.js has the rules). While linked, one tablet hosts the run; if the other drops out a pilot plays
+// for it, and it gets the whole fight back when it returns.
+const App = {
+  link: { state: 'off', host: false, found: [], asks: [], players: [], trouble: null, can: false, near: null }, run: null, view: null, want: { area: 'bamboo', rank: 1 }, mates: {}, readies: new Set(),
+  key: 'spirit-ninjas' + (new URLSearchParams(location.search).get('pad') || ''),
+
+  // ---- Saving. One place, on this tablet.
+  load() {
+    this.save = null; let known = false; for (const k of ['', '-old']) if (!this.save) try { const s = JSON.parse(localStorage.getItem(this.key + k)); if (s && typeof s === 'object') { this.save = Progress.mend(s); known = !!(this.save.me && this.save.me.name); } } catch (e) { this.save = null; /* damaged: then the copy */ } if (!this.save) this.save = Progress.mend(null);
+    this.me = this.save.me || (this.save.me = { name: '', id: Net.secret(8), hero: Object.keys(HEROES)[0], weapon: 'kunai', coat: 0 }); this.sound = this.save.sound; if (this.save.want && Progress.isOpen(this.save, `rank:${this.save.want.area}:${this.save.want.rank}`)) this.want = this.save.want;
+    if (known) try { localStorage.setItem(this.key + '-old', JSON.stringify(this.save)); } catch (e) { /* no room: fine */ } return known;
+  },
+  store() { this.save.want = this.want; try { localStorage.setItem(this.key, JSON.stringify(this.save)); } catch (e) { /* storage full or off: play on */ } },
+  // My things changed: save, show, and tell the other tablet.
+  changed() { this.store(); if (this.linked) this.net.tell({ t: 'me', p: this.mine() }); this.roster(); UI.refresh(); },
+  rename(name) { this.me.name = Net.clean(name).toUpperCase() || 'NINJA'; this.changed(); this.findable(); },
+  findable(ask) { if (!Invite.on || !this.me.name) return; if (ask) { this.save.asked = true; this.store(); } Invite.ready(this.me.name, !!ask); }, get mustAsk() { return Invite.on && !this.save.asked; }, // others can find and invite this tablet under my name; Android asks its questions once, after a page that says why
+  set(k, v) { this.save.help[k] = v; if (k === 'numbers' && this.view) this.view.numbers = v !== false; if (k === 'shake' && this.view) this.view.steady = v === false; this.store(); UI.refresh(); },
+  volume(k, v) { this.sound[k] = v; if (Snd) Snd.volume(k, v); this.store(); },
+  sfx(n) { if (Snd) { Snd.wake(); Snd.play(n); } },
+
+  // ---- What is mine.
+  isOpen(k) { return Progress.isOpen(this.save, k); }, why(k) { return Progress.why(k); },
+  pickHero(id) { if (!this.isOpen('hero:' + id)) return false; this.save.chose = 1; if (this.me.hero !== id) this.me.coat = (this.save.coats || {})[id] || 0; this.me.hero = id; this.changed(); return true; },
+  pickWeapon(id) { if (!this.isOpen('weapon:' + id)) return false; this.me.weapon = id; this.changed(); return true; },
+  pickCoat(n) { if (!this.isOpen(`coat:${this.me.hero}:${n}`)) return false; this.me.coat = +n; (this.save.coats = this.save.coats || {})[this.me.hero] = +n; this.changed(); return true; },
+  pickScroll(id) { if (id && !Progress.scrolls(this.save).includes(id)) return false; this.me.scroll = id || ''; this.changed(); return true; },
+  mastery(hero) { return Progress.mastery(this.save, hero); }, learned(hero) { return this.save.learned[hero] || []; },
+  buy(id) { const r = Progress.buy(this.save, id); if (r === true) this.changed(); return r; }, learn(id) { const r = Progress.learn(this.save, id); if (r === true) this.changed(); return r; }, unlearn(hero) { Progress.unlearn(this.save, hero); this.changed(); },
+  far(t) { return Progress.far(this.save, t); },
+  mine() { return { id: this.me.id, level: this.mastery(this.me.hero).level, player: Progress.player(this.save) }; }, // all the other tablet needs to know
+
+  // ---- Linking up (net.js does the hard part).
+  host() { this.can(); this.net.host(this.me, false, true); }, look() { this.can(); this.net.join(this.me); }, connect(id) { this.net.connect(id); }, answer(id, yes) { this.net.answer(id, yes); }, kick(id) { this.net.kick(id); this.store(); },
+  can() { if (!this.save.pals.ok) { this.save.pals.ok = true; this.store(); } },
+  joinIn(id) { if (this.linked || !this.net.found.some(f => f.id === id)) return false; this.apart = this.save.pals.mute = false; this.keep(); this.drop(); return this.net.accept(id); }, // a tap on an invite: leave what I'm doing (it is kept) and ask to come in
+  find() { if (!Invite.on || !this.boss) return false; if (!this.save.asked) { this.save.asked = true; this.store(); } if (!this.linked) this.net.rest(); Invite.find(); return true; }, stopFind() { Invite.stop(); },
+  invite(id) { this.save.pals.mute = this.apart = false; Invite.invite(id); },
+  invited(j) { const n = this.net; if (!n.can || (this.linked && n.pals.tablet === j.key)) return;
+    if (!this.linked && n.isHost && n.state === 'hosting' && n.guests.has(j.key) && Invite.me < j.key) { this.keep(); this.drop(); this.wanted = this.tie = j; Invite.stop(); clearTimeout(this.tied); this.tied = setTimeout(() => { this.tie = null; this.roster(); UI.refresh(); }, 60000); this.roster(); return UI.go('link'); } // we invited each other: the tablet with the lower number stays the host and waits, the other one comes
+    Invite.stop(); this.wanted = j; this.save.pals.mute = this.apart = false; if (this.linked) this.net.leave(); this.keep(); this.drop(); this.can(); this.net.seek(this.me, j.key); this.roster(); UI.go('link'); }, // an invitation was tapped: go to that game
+  callYes() { const c = Invite.reply(true); if (c) this.invited({ key: c.key, name: c.name }); return !!c; }, callNo() { return !!Invite.reply(false); }, // the card that comes up when someone invites me while my game is open
+  unlink() { this.tie = null; if (this.linked) this.apart = true; this.net.leave(); this.readies.clear(); this.roster(); UI.refresh(); },
+  // Take up my old place with the tablet I last played with. Quiet: nothing shows until they are linked. Called by the title screen and on waking up; not after somebody left on purpose, until the game is reopened. asked: the player opened TOGETHER.
+  again(asked) {
+    const n = this.net, p = this.save.pals; if (asked) this.apart = p.mute = false; if (asked && n.want && n.trouble) return this.invited(this.wanted);
+    if (!n.can || !this.me.name || this.linked || p.mute || document.hidden || !(p.role || p.ok)) return; const idle = n.state === 'off' || n.state === 'near', alone = this.run && this.run.role === 'solo';
+    if (p.role && !alone && !this.apart) { const call = asked && !idle && n.auto && !n.call && n.state !== 'asking'; if (call) n.rest(); if (idle || call) p.role === 'host' ? n.host(this.me, true, !!asked) : n.join(this.me, true, !!asked); }
+    else if (idle) n.listen(this.me); // alone in a fight, apart, or never linked: only hear who's calling
+  },
+  get linked() { return this.net.peers.length > 0; }, get boss() { return !this.linked || this.net.isHost; }, get mate() { return this.net.peers[0] || null; },
+  roster() {
+    const n = this.net, card = (q, o) => ({ id: q.id, name: q.player.name, hero: q.player.hero, weapon: q.player.weapon, coat: q.player.coat, level: q.level, me: q.id === this.me.id, ready: this.readies.has(q.id), ...o }), me = this.mine();
+    let list = [card(me, { host: n.isHost || !this.linked, here: true })]; for (const p of n.peers) { const q = this.mates[p.pid]; list.push(q ? card(q, { host: !n.isHost, here: p.up }) : { id: p.pid, name: p.name, hero: 'ember1', weapon: 'kunai', coat: 0, level: 1, me: false, ready: false, host: !n.isHost, here: p.up }); }
+    Object.assign(this.link, { state: n.state, host: n.isHost, found: n.found, asks: n.asks, trouble: n.trouble, can: n.can, players: list, invite: n.invite, want: (n.want || this.tie && !this.linked && n.state === 'hosting') && this.wanted ? this.wanted.name : null, near: Invite, call: Invite.call, pals: !n.auto || n.state === 'near' ? null : n.pals.role === 'host' ? Object.values(n.pals.guests).map(g => g.name).slice(-2) : [n.pals.name] });
+  },
+  wire() {
+    this.net = new Net({
+      change: () => { this.roster(); UI.refresh(); }, save: () => this.store(),
+      linked: (p, back) => {
+        Invite.calm(); this.tie = null; this.friendFights = false;
+        const n = this.net, h = !n.isHost && n.found.find(f => f.pid === p.pid); if (h) n.pals.tablet = h.tablet; this.apart = this.save.pals.mute = false; this.store();
+        n.say(p, { t: 'hi', p: this.mine(), back, want: n.isHost ? this.want : null, ...(n.isHost ? { pass: n.pals.guests[p.pid].pass } : {}) }); if (!back && Snd) Snd.play('open');
+        const r = this.run; if (r && r.role === 'host' && this.pair === p.pid && r.S.phase !== 'over' && r.S.P[1].gone) { n.say(p, { t: 'still' }); n.hide(); } /* left on purpose: may come back, but isn't pulled in */ else if (r && r.role === 'host' && this.pair === p.pid && r.S.phase !== 'over') { n.say(p, { t: 'run', id: this.runId, area: r.S.cfg.area, now: 1 }); r.mate(true); if (back) UI.news(`${p.name} IS BACK`, 'good'); n.hide(); } else if (r && r.role === 'guest') r.mate(true);
+      },
+      lost: p => { const r = this.run; if (!r || r.role === 'solo') return; r.mate(false); this.lostAt = performance.now(); if (r.role === 'host' && r.S.phase !== 'over') UI.news(`LOOKING FOR ${p.name}`); },
+      gone: (p, kicked, soon) => {
+        this.readies.clear(); this.friendFights = false; const r = this.run, guest = r && r.role === 'guest'; if (!this.net.isHost) { this.apart = !soon; if (kicked) this.save.pals.role = null; this.store(); }
+        if (r && r.role !== 'solo') { if (guest && soon) { r.mate(false); this.lostAt = this.lostAt || performance.now(); } /* its game was closed and opened again: it may carry on with this fight */ else if (guest && !r.sim) this.drop(), UI.go('title'); else { r.alone(false); this.lostAt = 0; } } if (!kicked && !soon) UI.news(`${p.name} LEFT`); if (soon) this.again();
+      },
+      mute: why => { this.store(); if (UI.screen === 'link') { this.net.trouble = why; this.roster(); UI.refresh(); } else this.hint = why === 'bluetooth'; },
+      message: (p, m) => this.heard(p, m), wave: () => {}, stream: (p, m) => { const r = this.run; if (r && r.role !== 'solo') r.hear(m); },
+    });
+    this.net.pals = this.save.pals; window.__link = e => this.net.hear(e);
+    Invite.start(() => { this.roster(); UI.refresh(); }, j => { if (UI.screen) this.invited(j); else this.early = j; }, id => { this.can(); this.net.host(this.me, false, true); this.net.guests.add(id); });
+    if (Invite.me) { if (this.save.tablet && this.save.tablet !== Invite.me) { this.me.id = Net.secret(8); Object.assign(this.save.pals, { role: null, guests: {} }); } this.save.tablet = Invite.me; this.store(); } // a save copied over from another tablet: this one is somebody else
+    this.findable();
+  },
+  heard(p, m) {
+    const host = this.net.isHost;
+    if (m.t === 'hi' || m.t === 'me') { if (m.pass && !host) Object.assign(this.save.pals, { role: 'guest', pid: p.pid, name: m.p.player.name, pass: m.pass }); p.name = m.p.player.name; this.mates[p.pid] = m.p; if (m.want && !host) this.want = m.want; if (m.t === 'hi' && !host && !this.save.chose && m.p.player.hero === this.me.hero) { const h = Object.keys(HEROES).find(h => HEROES[h].style !== HEROES[this.me.hero].style && this.isOpen('hero:' + h)); if (h) { this.me.hero = h; this.me.coat = 0; setTimeout(() => this.changed()); } } /* two new players: not the same ninja twice */ this.store(); this.roster(); UI.refresh(); }
+    else if (m.t === 'want') { if (!host) { this.want = m.want; UI.refresh(); } }
+    else if (m.t === 'ready') { m.on ? this.readies.add(p.pid) : this.readies.delete(p.pid); this.roster(); UI.refresh(); }
+    else if (m.t === 'run') { if (host) return; const r = this.run; if (m.now && r && r.role === 'guest' && this.runId === m.id) return; if (r) this.payout(); this.pair = p.pid; this.begin(m.cfg || null, 1, 'guest', m.id, m.area); }
+    else if (m.t === 'over') { this.friendFights = false; UI.refresh(); }
+    else if (m.t === 'still') { if (!this.run) { this.friendFights = true; UI.refresh(); } }
+    else if (m.t === 'back') { const r = this.run; if (host && r && r.role === 'host' && this.pair === p.pid && r.S.phase !== 'over') { r.back = 1; this.net.say(p, { t: 'run', id: this.runId, area: r.S.cfg.area, now: 1 }); r.mate(true); UI.news(`${p.name} IS BACK`, 'good'); } else this.net.say(p, { t: 'over' }); }
+    else if (m.t === 'loaded') { if (m.id === this.runId) { this.there = true; this.launch(); } }
+    else if (m.t === 'alone') { this.friendFights = false; const r = this.run; if (r && r.role === 'guest') { if (!r.sim) { this.drop(); UI.go('title'); } else { r.alone(false); UI.news(`${p.name} LEFT`); } } }
+  },
+
+  // ---- One run: choose, start, stop.
+  choose(area, rank) { if (!this.boss || !this.isOpen(`rank:${area}:${rank}`)) return false; this.want = { area, rank: +rank }; this.store(); if (this.linked) this.net.tell({ t: 'want', want: this.want }); UI.refresh(); return true; },
+  ready() { const id = this.me.id, on = !this.readies.has(id); on ? this.readies.add(id) : this.readies.delete(id); if (this.linked) this.net.tell({ t: 'ready', on }); this.roster(); UI.refresh(); },
+  // Host or alone: start. Gives back true, or 'host' (only the host may), 'ready' (the other isn't ready yet).
+  go() {
+    if (!this.boss) return 'host'; const m = this.mate; if (m && m.up && !(this.readies.has(m.pid) && this.mates[m.pid])) return 'ready'; const two = !!(m && m.up); this.payout(); this.cash(two);
+    const cfg = { seed: Math.floor(Math.random() * 2 ** 31), area: this.want.area, rank: this.want.rank, players: [Progress.player(this.save), ...(two ? [this.mates[m.pid].player] : [])], ...(this.cheat ? { test: true } : {}) }, id = Net.secret(6);
+    if (!two) { const p = this.save.pals; if (!this.linked && this.net.state !== 'off' && this.net.state !== 'near') this.net.rest(); if (!this.linked && this.net.can && (p.role || p.ok) && !p.mute) this.net.listen(this.me); } else { this.pair = m.pid; this.net.hide(); this.net.tell({ t: 'run', id, cfg }); }
+    this.readies.clear(); this.begin(cfg, 0, two ? 'host' : 'solo', id); return true;
+  },
+  begin(cfg, me, role, id, area, state) {
+    this.drop(true); this.friendFights = false; this.two = role !== 'solo' || !!(state && state.P.length > 1); this.since = 0; this.paces.length = 0; this.runId = id; this.live = false; this.there = role !== 'host' || !!state; this.paid = this.tabs[id] || null; this.over = false; this.lostAt = 0; this.readies.clear(); Invite.stop(); Invite.hold(role !== 'solo'); area = area || cfg.area; UI.go('run', { area }); this.curtain(AREAS[area].name); const token = this.token = {};
+    if (role === 'guest') this.make(cfg, me, role, null); // commands may come any moment
+    setTimeout(() => { if (this.token !== token) return; if (!this.run) this.make(cfg, me, role, state); this.view.faces.clear(); this.view.enter(Sim.map(area)); for (const c of (this.run.sim ? this.run.S.cfg.players : [])) { const L = LOOKS.hero[c.hero]; if (L && L.dress) this.view.model(L.dress(c.coat || 0)); if (L && L.light) this.view.model(L.light(c.coat || 0)); } const on = () => { if (this.token !== token) return; if (!this.view.warm(40)) return setTimeout(on, 0); this.live = role === 'guest'; if (role === 'guest') this.net.tell({ t: 'loaded', id }); this.launch(); this.slowStart = setTimeout(() => { this.there = true; this.launch(); }, 9000); }; setTimeout(on, 60); }, 80);
+  },
+  make(cfg, me, role, state) {
+    const r = this.run = new Run({ cfg, role, me, net: this.net, state, mateHere: role !== 'solo' && !state }); r.on.step = out => { this.view.heard(out); for (const ev of out) this.told(ev, r); }; r.on.sync = () => { this.lostAt = 0; this.view.faces.clear(); if (this.live && Snd) Snd.music(r.S.cfg.area); }; return r;
+  },
+  launch() { if (!this.there || !this.run || this.live && this.run.role !== 'guest') return; clearTimeout(this.slowStart); this.live = true; this.curtain(null); if (Snd && this.run.sim) Snd.music(this.run.S.cfg.area); },
+  curtain(text) { const c = document.getElementById('curtain'); if (!c) return; if (text) { c.textContent = text; c.className = 'shut'; } else c.className = ''; },
+  // Words over the fight, for the big moments only.
+  told(ev, r) {
+    if (UI.told) UI.told(ev, r);
+    if (ev.k === 'boss') { UI.shout(ENEMIES[ev.kind].name + '!', 'boss'); if (Snd) Snd.music('boss'); } else if (ev.k === 'twin') UI.shout((TWINS[ev.id] || {}).name + '!', 'twin'); else if ((ev.k === 'moment' || ev.k === 'say') && ev.say && !(ev.p >= 0 && ev.p !== r.me)) UI.shout(ev.say, ev.tone || 'info');
+    else if (ev.k === 'mini') UI.shout(ENEMIES[ev.kind] ? ENEMIES[ev.kind].name + '!' : 'BIG ONE!', 'bad'); else if (ev.k === 'over') this.ended = performance.now();
+  },
+  act(...a) { if (this.run && this.run.sim) this.run.act(...a); }, taken(n) { if (UI.taken) UI.taken(n); },
+  pause() { const r = this.run; if (r && this.live && r.sim && (r.S.phase === 'play' || (r.S.phase === 'choose' && !r.p.offers))) r.act('pause'); }, resume() { const r = this.run; if (r && r.sim && r.S.phase === 'pause') r.act('go'); },
+  // My friend doesn't choose a card: after a while its helper may.
+  get canHurry() { const r = this.run; return !!(r && r.sim && r.S.phase === 'choose' && !r.p.offers && r.S.tick - (r.S.choseAt || 0) > WAIT); }, hurry() { if (this.canHurry) this.act('hurry'); },
+  // I left, my friend still fights (friendFights): back in with my ninja (only a guest can: the fight lives on the host's tablet), or a fight of my own without the friend.
+  get canBack() { return this.friendFights && this.linked && !this.net.isHost; }, backIn() { if (!this.canBack) return false; this.net.tell({ t: 'back' }); return true; }, playAlone() { this.friendFights = false; this.unlink(); },
+  ended1(r) { if (this.linked && r.S.P.length > 1) this.net.tell({ t: 'over' }); }, // tell the friend that nobody is fighting here any more
+  // Leave a fight before its end: what was found is kept. The other ninja fights on.
+  leave() {
+    const r = this.run; if (!r) return UI.go('title'); if (!r.sim) { this.drop(); return UI.go('title'); }
+    const o = r.S.P[1 - r.me], on = this.linked && r.S.phase !== 'over' && !!o && !o.gone; if (r.role === 'host') this.net.tell({ t: 'alone' }); else if (r.role === 'guest') this.net.stream({ g: { a: [['leave']] } }); if (on) this.friendFights = true; else this.ended1(r); const d = this.payout(); this.drop(); this.forget(); UI.go('end', d);
+  },
+  playOn() { const r = this.run; if (!r) return; if (r.role === 'guest') { r.alone(false); this.net.leave(); this.apart = false; } this.lostAt = 0; }, // my host is gone: carry on alone
+  more() { const r = this.run; if (r && r.sim && r.S.phase === 'over' && r.S.won) { r.act('on'); return true; } return false; },
+  home(to) { if (this.run && this.run.sim && this.run.role !== 'guest') this.ended1(this.run); this.payout(); this.drop(); this.forget(); UI.go(typeof to === 'string' ? to : 'title'); },
+  drop(quiet) { this.token = null; clearTimeout(this.slowStart); Invite.hold(false); this.run = null; this.live = false; this.lostAt = 0; this.ended = 0; this.shown = null; this.curtain(null); UI.cover(null); if (!quiet && Snd) Snd.music('menu'); },
+  // Pay out what this run brought so far (safe to call twice).
+  payout() { const r = this.run; if (!r || !r.sim) return null; this.learnt(); const d = Progress.settle(this.save, r.S, r.me, this.paid); this.paid = this.tabs[this.runId] = d.paid; this.changed(); return d; },
+  // The foe that took the most in the last hits before the fall.
+  foiledBy() { const n = {}; let best = ''; for (const [k, v] of this.run.p.last || []) if (k && ENEMIES[k]) { n[k] = (n[k] || 0) + v; if (!best || n[k] > n[best]) best = k; } return best ? ENEMIES[best].name : ''; },
+  finish() { this.ended1(this.run); const d = this.payout(); this.over = true; if (!d.won || this.run.S.cfg.endless || this.run.role === 'guest') this.forget(); else this.keep(); if (Snd) { Snd.music('menu'); Snd.play(d.won ? 'win' : 'lose'); } UI.go('end', { ...d, more: !!this.run.S.won, by: this.foiledBy() }); },
+
+  // ---- A run is kept now and then, so a flat battery or a closed game costs nothing.
+  async keep() { const r = this.run; if (!r || !r.sim || !r.synced || (r.S.phase === 'over' && (!r.S.won || r.role === 'guest'))) return; const S = r.S, slot = this.slot(S.P.length > 1), o = { id: this.runId, won: S.phase === 'over', mark: LINK_VERSION, role: r.role, me: r.me, pair: this.pair, paid: this.paid, area: S.cfg.area, rank: S.cfg.rank, time: Math.floor(S.time / TICKS), level: S.team.lv, names: S.P.map(p => p.name) }, text = JSON.stringify(S); this.kept = o; o.S = await Run.pack(text); if (this.kept === o) try { localStorage.setItem(slot, JSON.stringify(o)); } catch (e) { /* no room: play on */ } },
+  // Two places: a fight alone, and one with a friend. So a friend's invitation never costs the fight I was in.
+  slot(two) { return this.key + (two ? '-duo' : '-run'); }, kept1(two) { try { return JSON.parse(localStorage.getItem(this.slot(two))); } catch (e) { return null; } }, two: false, tabs: {}, // tabs: what of a fight is paid already, by its id
+  forget(two = this.two) { this.kept = null; try { localStorage.removeItem(this.slot(two)); } catch (e) { /* nothing there */ } },
+  // What could be carried on with: { area, rank, time (seconds), level, names } or null.
+  get unfinished() { if (this.run) return null; for (const two of [true, false]) { const o = this.kept1(two); if (o && o.S && AREAS[o.area] && o.role !== 'guest' && o.mark === LINK_VERSION) return o; } return null; },
+  async carryOn() { const o = this.unfinished; if (!o) return false; const S = JSON.parse(await Run.unpack(o.S)); if (S.phase === 'over' && S.won) { S.phase = 'play'; S.cfg.endless = true; } if (S.phase === 'play' || S.phase === 'choose') { S.phase = 'pause'; S.paused = S.P[o.me].name; } this.begin(null, o.me, o.role, o.id, o.area, S); this.pair = o.pair; this.paid = o.paid || this.tabs[o.id] || null; const m = this.mate; if (o.role === 'host' && m && m.up && m.pid === o.pair) { this.net.tell({ t: 'run', id: o.id, area: o.area, now: 1 }); setTimeout(() => { if (this.run) this.run.mate(true); }, 400); } else if (o.role === 'host') this.again(); return true; },
+  // A kept fight that nobody will go on with brings what it was worth. A guest's may still go on when the host is found again: then only the rest is paid.
+  async cash(two) { const o = this.kept1(two); this.forget(two); if (!o || !o.id) return; if (o.paid) this.tabs[o.id] = o.paid; if (!o.S) return; try { const S = JSON.parse(await Run.unpack(o.S)), d = Progress.settle(this.save, S, o.me, o.paid); this.tabs[o.id] = d.paid; this.store(); if (o.role === 'guest') localStorage.setItem(this.slot(two), JSON.stringify({ id: o.id, paid: d.paid, role: 'guest' })); if (UI.screen !== 'run') UI.refresh(); } catch (e) { /* too old to read */ } },
+  // At the start: fights an update has made impossible to go on with, and those I was a guest in.
+  payOld() { for (const two of [true, false]) { const o = this.kept1(two); if (o && (o.role === 'guest' || o.mark !== LINK_VERSION)) this.cash(two); } },
+  // The game goes out of sight, maybe for good.
+  sleep() {
+    const r = this.run; this.searching = Invite.finding && UI.screen === 'link'; if (r && r.sim && this.live && (r.S.phase === 'play' || (r.S.phase === 'choose' && !r.p.offers))) { if (r.role === 'guest') this.net.stream({ g: { a: [['pause']] } }); else { r.act('pause'); r.hostStep(); r.flush(); } } this.keep(); this.store(); if (this.net.auto) this.net.rest(); Invite.stop(); Invite.hold(false);
+  },
+  wake() { const r = this.run; if (r && r.role !== 'solo') Invite.hold(true); if (this.searching && UI.screen === 'link' && !this.linked) this.find(); else this.again(); this.searching = false; },
+
+  // ---- Every picture.
+  frame(now) {
+    requestAnimationFrame(t => this.frame(t)); const dt = Math.min(.1, (now - (this.was || now)) / 1000); this.was = now; if (dt <= 0 || document.hidden) return; const r = this.run, began = performance.now();
+    try { if (r && this.live) this.fight(r, dt); else if (!r) this.menus(dt); } catch (e) { if (!this.broke) { this.broke = e; console.error(e.message + '\n' + e.stack); } }
+    this.work += (Math.min(.05, (performance.now() - began) / 1000) - this.work) * .02;
+  },
+  fight(r, dt) {
+    const i = UI.input, was = r.sim && r.S.phase; if (this.lostAt && r.role === 'guest') dt = Math.min(dt, .1); Eng.resize(this.sharp()); this.pacing(dt); if (r.back && r.role === 'host') { r.back = 0; r.far.a.push(['hero']); }
+    const inp = { x: i.x, y: i.y, dash: i.dash, jump: i.jump, tech: i.tech, acts: [] }; r.frame(dt, inp); if (i.dash) this.taken('dash'); if (i.jump) this.taken('jump'); if (i.tech) this.taken('tech'); if (!r.sim) return this.covers(r); this.view.draw(r, dt); const S = r.S;
+    if (UI.screen === 'run') { UI.choose(r.p); UI.hud(r); } if (S.phase === 'over' && !this.over && performance.now() - (this.ended || 0) > (S.won ? 2600 : 1500)) this.finish(); if (S.phase === 'play' && this.over) { this.over = false; UI.go('run', { area: S.cfg.area }); if (Snd) Snd.music(S.cfg.area); }
+    this.covers(r); this.keepIn = (this.keepIn || 0) + dt; if (this.keepIn > 12 && S.phase === 'play') { this.keepIn = 0; this.keep(); }
+  },
+  covers(r) {
+    if (UI.screen !== 'run') return; const S = r.sim && r.S, away = r.role === 'guest' && (this.lostAt || !r.synced), secs = this.lostAt ? Math.floor((performance.now() - this.lostAt) / 1000) : 0, name = (this.mate || {}).name || '';
+    const want = away && this.lostAt ? 'lost' : away ? ((this.waitFor = (this.waitFor || 0) + 1) > 40 ? 'wait' : null) : S && S.phase === 'pause' ? 'pause' : null; if (!away) { this.waitFor = 0; if (r.role === 'guest') this.lostAt = 0; } const key = want && want + (want === 'lost' ? secs : S ? S.paused : ''); if (key === this.shown) return; this.shown = key;
+    UI.cover(want, want === 'pause' ? { by: S.paused, mine: S.paused === this.me.name } : { name, secs, host: false });
+  },
+  show(o) { this.stage = o; },
+  // Behind the menus: a ninja on show, or a fight nobody is in.
+  menus(dt) {
+    const s = this.stage, V = this.view; Eng.resize(this.sharp()); this.clock = (this.clock || 0) + dt; if (!this.warmed && (this.idle = (this.idle || 0) + 1) % 4 === 0) this.warmed = V.warm(0);
+    if (s) { const W = Eng.canvas.width / Eng.canvas.height, L = LOOKS.hero[s.hero] || View.hero({ hero: s.hero, style: HEROES[s.hero].style }), far = 7.4, off = -((s.x === undefined ? .5 : s.x) * 2 - 1) * far * Math.tan(.25) * W; V.leave(); this.demo = null; Eng.time = this.clock; if (s.hero + s.coat !== this.stood) { this.stood = s.hero + s.coat; this.cheer = 1.4; } this.cheer = Math.max(0, (this.cheer || 0) - dt);
+      Eng.begin({ eye: [off, -far, 1.96], at: [off, 0, 1.18], fov: .5, near: 1, far: 30 }, { sun: [-.5, -.5, .8], light: [1, 1, 1], dark: [.55, .5, .75], fog: [.2, .14, .36], fogNear: 20, fogFar: 40 }); const C = L.clips || {}; V.fx.step(dt); V.fx.sprite('soft', 0, 0, .02, 2.6, '#000018', .5, { flat: true, add: 0 }); V.put(L.model, 0, 0, 0, -Math.PI / 2 + .35 + (this.turn || 0), L.size || 1, this.cheer ? C.cheer || 'cheer' : C.idle || 'idle', this.cheer ? 1.4 - this.cheer : this.clock, { paint: L.paint ? L.paint(s.coat || 0) : null, fade: 1, ink: 1 }); V.fx.draw(); Eng.end(); return; }
+    if (!(UIX.screens[UI.screen] || {}).fight) { if (this.demo && UI.screen !== 'name') this.demo = null; return; } let r = this.demo; if (!r) { const L = AREA_IDS.filter(a => this.isOpen('area:' + a)), H = Object.keys(HEROES), mk = h => ({ name: '', hero: h, style: HEROES[h].style, weapon: pick(WEAPON_IDS), bonus: { hp: 9, dmg: 1 }, perks: [], coat: 0 }), a = this.me.hero, b = pick(H.filter(h => h !== a)); r = this.demo = new Run({ cfg: { seed: Math.floor(Math.random() * 1e6), area: pick(L), rank: 1, players: [mk(a), mk(b)], test: true, noBoss: true }, role: 'solo', me: 0 }); r.act('cheat', 'god', 1); r.act('cheat', 'time', 100); r.brain = new Pilot(0, .8, 5); r.pilots[1] = new Pilot(1, .8, 9); r.on.step = out => { const was = Snd; Snd = null; V.heard(out.filter(e => e.k !== 'hit')); Snd = was; }; V.faces.clear(); }
+    const p = r.p, b = r.brain; if (--b.think <= 0) { b.think = 8; b.want = b.steer(r.sim, p); } r.frame(Math.min(dt, .05), { ...(b.want || { x: 0, y: 0 }), dash: false, tech: p.ki >= 100, acts: p.offers ? [p.offers.kind === 'chest' ? ['ok'] : ['pick', 0]] : [] }); V.draw(r, dt); if (r.S.time > 240 * TICKS || r.S.phase === 'over') this.demo = null;
+  },
+
+  // How sharply to draw, 0 (best) to 5. If frames take too long for a while, a little less; what a tablet ended up needing is remembered, and one step better is tried next time.
+  // If it is our own reckoning that takes the time (work), a less sharp picture hardly helps: then the flat shadows go first, and sharpness only slowly and not below .6.
+  // Judged by the middle one of the last 90 pictures, so a hiccup never counts; not in the first seconds of a fight; back up when it has run well for a while.
+  grade: -1, work: 0, busy: false, best: 0, paces: [], good: 0, slow: 0, since: 0,
+  sharp() { return Math.min(2, window.devicePixelRatio || 1); },
+  setGrade(n) { if (n < 0) { let was = null; try { was = localStorage.getItem('ninja-sharp'); } catch (e) { /* no memory */ } this.best = window.AndroidLink ? 1 : 0; n = was === null ? this.best : Math.max(this.best, +was - 1); } this.grade = n; this.slow = this.good = 0; this.paces.length = 0; Eng.scale = [1, .85, .72, .6, .5, .5][n]; Eng.quality = Math.min([2, 2, 2, 1, 1, 0][n], this.busy ? 1 : 2); },
+  learnt() { if (this.grade >= 0 && this.since > 40) try { localStorage.setItem('ninja-sharp', this.grade); } catch (e) { /* no memory */ } }, // at the end of a fight
+  pacing(dt) {
+    if (this.grade < 0) this.setGrade(-1); this.since += dt; if (this.since < 12 || dt > .09) return; const P = this.paces; P.push(dt); if (P.length < 90) return; const mid = P.sort((a, b) => a - b)[45], secs = mid * 90; P.length = 0; this.pace = mid;
+    if (mid > 1 / 50) { this.good = 0; this.slow++; } else { this.slow = 0; this.good = mid < 1 / 57 ? this.good + secs : 0; }
+    if (this.slow >= (mid > 1 / 38 ? 1 : 2) && this.grade < 5) { if (this.rose) { this.best = this.grade + 1; this.rose = 0; } if (this.work < mid * .65) this.setGrade(this.grade + 1); else if (!this.busy) { this.busy = true; this.setGrade(this.grade); } else if (this.slow > 4 && this.grade < 3) this.setGrade(this.grade + 1); }
+    else if (this.good > 20 && this.grade > this.best) { this.rose = 1; this.setGrade(this.grade - 1); } else if (this.good > 40) this.rose = 0;
+  },
+};

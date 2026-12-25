@@ -1,0 +1,74 @@
+// Choosing during a fight (level, talent, chest) and whatever covers it (pause, lost link, waiting).
+var UIX = window.UIX || {};
+
+(() => {
+  const X = UIX, esc = X.esc, GUARD = 650; /* a jump that was on its way never picks: the cards come in dark and light up when a tap counts */ let box = null, now = null, since = 0, picked = false, timers = [];
+  X.cardsInit = root => { box = X.el('div', 'choose'); box.hidden = true; root.appendChild(box); };
+  const later = (f, ms) => timers.push(setTimeout(f, ms));
+
+  // A weapon that goes together with one I hold (they can merge), or with one my friend holds (then the two of us are linked).
+  const pairs = (id, p) => { const run = fightNow(), mate = run && run.S.P.find(q => q !== p && !q.gone), L = X.partners(id), holds = (q, w) => q && q.weapons.some(v => v.id === w), a = L.find(m => holds(p, m.other)), b = L.find(m => holds(mate, m.other)); return { join: a ? { pic: X.weaponPic(a.other) } : null, tie: b ? { pic: X.weaponPic(b.other), hero: mate.hero, style: mate.style } : null }; };
+  // What a card says: picture, what sort of thing, name, one short line about MY style, how far it is, and whether it wakes something up.
+  X.about = (o, p) => {
+    const w = WEAPONS[o.id], c = CHARMS[o.id], t = PERKS[o.id], st = p.style;
+    if (o.t === 'weapon') { const mine = (w.style && w.style[st]) || {}, up = o.lv > 1 && w.levels && w.levels[o.lv - 2], ch = w.evolved && p.charms.find(q => q.id === w.evolved.charm); return { pic: X.weaponPic(o.id), kind: 'WEAPON', name: w.name, say: (up && ((mine.says && mine.says[o.lv - 2]) || up.say)) || mine.say || w.say, sub: up ? '' : '', lv: o.lv, max: WEAPON_MAX, fresh: o.lv === 1, wake: ch ? { pic: X.charmPic(ch.id) } : null, ...pairs(o.id, p) }; }
+    if (o.t === 'charm') { const up = p.weapons.find(q => !q.evo && WEAPONS[q.id].evolved && WEAPONS[q.id].evolved.charm === o.id); return { pic: X.charmPic(o.id), kind: 'CHARM', name: c.name, say: o.id === 'feather' && p.weapons.every(q => /v/.test(((WEAPONS[q.id].style || {})[st] || {}).no || '')) ? 'Your weapons hit harder' : c.say, lv: o.lv, max: CHARM_MAX, fresh: o.lv === 1, wake: up ? { pic: X.weaponPic(up.id) } : null }; }
+    if (o.t === 'talent') return { pic: X.perkPic(o.id), kind: 'TALENT', name: t.name, say: t.say, fresh: false };
+    if (o.t === 'merge') { const m = X.merge(o.id) || {}; return { pic: X.weaponPic(o.id), two: X.has('w-' + o.id) ? null : m, of: m, kind: 'MERGES!', name: (w || {}).name || m.name, say: (((w || {}).style || {})[st] || w || {}).say || '' }; }
+    if (o.t === 'scroll') { const s = X.scroll(o.id); return { pic: X.scrollPic(o.id), kind: 'SCROLL', name: s.name, say: s.say, color: s.color }; }
+    if (o.t === 'relic') { const s = X.relic(o.id); return { pic: X.relicPic(o.id), kind: 'RELIC', name: s.name, say: s.say, color: s.color }; }
+    if (o.t === 'evolve') { const e = w.evolved || {}, m = ((w.style || {})[st] || {}).evolved || {}; return { pic: X.weaponPic(o.id), kind: 'AWAKENS!', name: m.name || e.name || w.name, say: m.say || e.say || '', lv: WEAPON_MAX, max: WEAPON_MAX }; }
+    if (o.t === 'coins') return { pic: 'coin', kind: 'COINS', name: `${o.lv} Coins`, say: 'For the dojo' }; return { pic: 'rice', kind: 'SNACK', name: 'Rice Ball', say: `Heals ${o.lv}` };
+  };
+  const fightNow = () => (App.run && App.run.sim ? App.run : X.run); X.two = () => !!(fightNow() && fightNow().S.P.filter(q => !q.gone).length > 1);
+  const card = (o, p, i, n) => { const a = X.about(o, p); return `<div class="card k-${o.t}" data-do="pick" data-a="${i}" data-quiet${i === 0 ? ' data-main' : ''} style="--i:${i};${X.tint(a.color)}"><div class="ink"></div><div class="paint"><div class="rays"></div>${X.has('e-' + p.style) && !['charm', 'scroll', 'relic'].includes(o.t) ? X.img('e-' + p.style, 'mark') : ''}</div>${a.two ? `<div class="pic pair2">${X.img('w-' + a.two.a)}${X.img('w-' + a.two.b)}</div>` : X.img(a.pic, 'pic')}${/^(evolve|merge)$/.test(o.t) ? `<div class="kind"><b class="t">${esc(a.kind)}</b></div>` : ''}${a.fresh ? '<div class="new"><b class="t">NEW</b></div>' : ''}<div class="low"><h3 class="t${String(a.name).length > 13 ? ' long' : ''}">${esc(a.name)}</h3><p>${esc(a.say)}</p>${a.max ? X.pips(a.lv - 1, a.max, true) : ''}</div>${o.t === 'scroll' ? '<div class="rod"></div><div class="rod foot2"></div>' : ''}${a.of ? `<div class="signs"><div class="wake recipe2">${X.img(X.weaponPic(a.of.a))}<b class="t">+</b>${X.img(X.weaponPic(a.of.b))}</div></div>` : ''}${a.wake || a.join || a.tie ? `<div class="signs">${a.tie ? `<div class="wake tie2" style="${X.vars(a.tie.style)}">${X.img(a.tie.pic)}<b class="t">+</b>${X.img(X.heroPic(a.tie.hero))}</div>` : ''}${a.join ? `<div class="wake join">${X.img(a.join.pic)}<b class="t">MERGES</b></div>` : ''}${a.wake ? `<div class="wake">${X.img(a.wake.pic)}<b class="t">AWAKENS</b></div>` : ''}</div>` : ''}</div>`; };
+  const mine = p => `<div class="mine">${p.weapons.map(w => `<div class="slot on${w.evo ? ' evo' : ''}${X.merge(w.id) ? ' mrg' : ''}">${X.img(X.weaponPic(w.id))}<b>${w.evo ? '★' : w.lv}</b></div>`).join('')}<u></u>${p.charms.map(w => `<div class="slot on">${X.img(X.charmPic(w.id))}<b>${w.lv}</b></div>`).join('')}</div>`;
+
+  const lock = () => { box.classList.add('wait'); later(() => box.classList.remove('wait'), GUARD); };
+  X.choose = p => {
+    const o = p && p.offers; if (o === now) return; const was = now; now = o || null; for (const t of timers) clearTimeout(t); timers = []; X.under(!!o); X.root.classList.toggle('carded', !!o || !!UI.covered);
+    if (!o) { X.inputOn(X.canPlay()); if (!was) return; box.classList.add('out'); later(() => { box.hidden = true; box.textContent = ''; }, 180); return; }
+    X.inputOn(false); X.shownAt = since = performance.now(); picked = false; box.className = 'choose ' + o.kind; box.style.cssText = X.vars(p.style); box.hidden = false; if (o.kind === 'chest') return chest(p, o); lock();
+    if (o.kind === 'scroll' || o.kind === 'relic') return gift(p, o);
+    const head = o.kind === 'talent' ? `${X.img('e-' + p.style)}${X.big('NEW TALENT!')}` : `${X.big('LEVEL ' + (fightNow() ? fightNow().S.team.lv : 2) + '!')}`;
+    box.innerHTML = `<div class="dim"></div><div class="head">${head}</div><div class="cards n${o.list.length}">${o.list.map((q, i) => card(q, p, i, o.list.length)).join('')}</div>
+      <div class="foot">${X.btn('reroll', String(p.rerolls), { icon: 'dice', color: 'ink', off: !(p.rerolls > 0), cls: 'side' })}${mine(p)}${X.btn('skip', 'SKIP', { icon: 'coin', color: 'ink', cls: 'side' })}</div>`; App.sfx('cards');
+  };
+  // A ninja scroll half way through, or a relic for the team: the same cards in their own dress, with what is already there below. No skip and no other cards.
+  function gift(p, o) {
+    const S = fightNow().S, have = o.kind === 'scroll' ? (p.scrolls || []).map(id => X.scrollPic(id)) : (S.team.relics || []).map(id => X.relicPic(id));
+    box.innerHTML = `<div class="dim"></div><div class="glory"></div><div class="head">${X.big(o.kind === 'scroll' ? 'CHOOSE A SCROLL!' : X.two() ? 'A TEAM RELIC!' : 'A RELIC!')}</div><div class="cards n${o.list.length}">${o.list.map((q, i) => card(q, p, i, o.list.length)).join('')}</div><div class="foot mid2">${have.length ? `<div class="mine">${have.slice(-10).map(n => `<div class="slot on">${X.img(n)}</div>`).join('')}</div>` : ''}</div>`; App.sfx(o.kind === 'scroll' ? 'scrolls' : 'relics');
+  }
+  // A chest: it lands, shakes, bursts open, and what was in it flies out. Two seconds in all, and a tap goes on as soon as everything is out.
+  function chest(p, o) {
+    const n = o.list.length, rare = o.list.some(q => q.t === 'evolve' || q.t === 'merge');
+    box.innerHTML = `<div class="dim"></div><div class="lid n${n}${rare ? ' rare' : ''}" data-do="chestOk" data-main><div class="beams"></div><div class="box">${X.img('chest', 'shut')}${X.img('chest-open', 'open')}</div><div class="loot n${n}">${o.list.map((q, i) => { const a = X.about(q, p); return `<div class="bit k-${q.t}" style="--i:${i}"><div class="ink"></div><div class="paint"></div>${X.img(a.pic)}<h3 class="t${String(a.name).length > 11 ? ' long' : ''}">${esc(a.name)}</h3>${a.max && q.t !== 'evolve' ? `<b class="t up">${a.lv - 1}<u></u>${a.lv}</b>` : `<b class="t up">${q.t === 'evolve' ? 'AWAKE!' : q.t === 'merge' ? 'MERGED!' : '+' + q.lv}</b>`}</div>`; }).join('')}</div><div class="ok">${X.btn('chestOk', 'GREAT!', { color: 'gold', cls: 'big' })}</div></div>`;
+    App.sfx('chest'); const L = box.querySelector('.lid'); later(() => { L.classList.add('opened'); App.sfx(rare ? 'chestRare' : 'chestOpen'); }, 620); o.list.forEach((q, i) => later(() => App.sfx('loot'), 820 + i * 140)); later(() => L.classList.add('done'), 950 + n * 140);
+  }
+  const early = () => picked || (X.downAt || performance.now()) - since < GUARD;
+  Object.assign(X.act, {
+    pick(i, b) { if (early() || !now) return; picked = true; App.sfx('pick'); if (b) { b.classList.add('chosen'); box.classList.add('picked'); } App.act('pick', +i); },
+    reroll() { if (early()) return; App.act('reroll'); }, skip() { if (early()) return; picked = true; App.act('skip'); },
+    chestOk() { const L = box.querySelector('.lid'); if (!L || !L.classList.contains('done') || picked) return; picked = true; App.act('ok'); },
+  });
+  X.pickKey = i => { X.downAt = 0; const c = box && !box.hidden && box.querySelectorAll('.card')[i]; if (c) X.press(c); };
+
+  // --- over the fight
+  const look = pic => `<div class="radar"><i></i><i></i><i></i>${X.img(pic)}</div>`;
+  X.askHTML = () => { const a = App.link.asks && App.link.asks[0]; return a ? `<div class="slab call">${faceOf(a)}<h2 class="t">${esc(a.name)} WANTS TO PLAY!</h2><div class="row">${X.btn('answer', 'NOT NOW', { color: 'red', svg: X.I.cross, arg: a.id + '|no', cls: 'big' })}${X.btn('answer', 'YES', { color: 'green', svg: X.I.tick, arg: a.id + '|yes', cls: 'big', main: true })}</div></div>` : ''; };
+  // A friend invites me while the game is open: one big card with two buttons, also over a fight (which waits meanwhile, and is kept when I go).
+  const faceOf = v => (HEROES[v.hero] ? `<div class="face3 huge" style="${X.vars(HEROES[v.hero].style)}">${X.img(X.heroPic(v.hero))}</div>` : X.img('highfive', 'top'));
+  X.callHTML = () => { const v = X.caller(); return v ? `<div class="slab call">${faceOf(v)}<h2 class="t">${esc(v.name)} WANTS TO PLAY!</h2>${UI.screen === 'run' ? `<div class="keeps">${X.img('glass')}<span class="t">YOUR FIGHT IS SAVED</span></div>` : ''}<div class="row">${X.btn('callNo', 'NOT NOW', { color: 'red', svg: X.I.cross, cls: 'big' })}${X.btn('callYes', 'JOIN', { color: 'green', svg: X.I.tick, cls: 'big', main: true })}</div></div>` : ''; };
+  X.coverHTML = (kind, d = {}) => {
+    if (kind === 'ask') return X.askHTML(); if (kind === 'call') return X.callHTML();
+    if (kind === 'pause') return `<div class="slab wide"><h1>${X.big('PAUSED')}</h1>${fightNow() ? `<div class="sofar"><div class="tag">${X.img('ogre')}<b class="t">${fightNow().S.team.kills}</b></div><div class="tag">${X.img('coin')}<b class="t">${Math.floor(fightNow().S.team.coins)}</b></div>${d.mine === false && d.by ? `<div class="tag">${X.I.pause}<b class="t">${esc(d.by)}</b></div>` : ''}</div>` : ''}${fightNow() ? build(fightNow()) : ''}<div class="row">${X.btn('leave', 'LEAVE', { color: 'red', icon: 'n-home', cls: 'big' })}${X.btn('resume', 'PLAY', { color: 'green', svg: X.I.go, cls: 'big', main: true })}</div>${X.inviteBtn ? X.inviteBtn('big') : ''}</div>`;
+    if (kind === 'leave') return `<div class="slab"><h1>${X.big('LEAVE?')}</h1><p>You keep your coins.</p><div class="row">${X.btn('leaveNow', 'LEAVE', { color: 'red', icon: 'n-home', cls: 'big' })}${X.btn('stay', 'STAY', { color: 'green', svg: X.I.go, cls: 'big', main: true })}</div></div>`;
+    if (kind === 'lost') return `<div class="slab">${look('n-look')}<h2 class="t">LOOKING FOR ${esc(d.name || 'YOUR FRIEND')}</h2><p>Hold the tablets close.</p>${(d.secs || 0) >= 4 ? X.btn('playOn', 'PLAY ON ALONE', { color: 'gold', svg: X.I.go, cls: 'big' }) : '<div class="gap"></div>'}</div>`;
+    return `<div class="slab">${look('n-link')}<h2 class="t">WAITING FOR ${esc(d.name || 'YOUR FRIEND')}</h2>${X.dots}${X.btn('leaveNow', 'LEAVE', { color: 'red', icon: 'n-home', cls: 'big' })}</div>`;
+  };
+  // What I hold, with what each thing does: there is time to read it while the fight waits.
+  let told = null; X.act.tellMe = a => { told = told === a ? null : a; UI.refresh(); };
+  const build = run => { const p = run.p, T = run.S.team, tell = (t, id) => ` data-do="tellMe" data-a="${t}|${id}"`, thing = (t, id, pic) => `<div class="have${told === t + '|' + id ? ' sel' : ''}"${tell(t, id)}>${X.img(pic)}</div>`, row = (q, t) => { const a = X.about({ t, id: q.id, lv: q.lv }, p), w = WEAPONS[q.id], ch = t === 'weapon' && w.evolved && CHARMS[w.evolved.charm]; const mt = t === 'weapon' && !X.merge(q.id) && X.partners(q.id).sort((m, n) => p.weapons.some(v => v.id === n.other) - p.weapons.some(v => v.id === m.other))[0]; return `<div class="have${q.evo ? ' evo' : ''}${X.merge(q.id) ? ' mrg' : ''}${told === t + '|' + q.id ? ' sel' : ''}"${tell(t, q.id)}>${X.img(a.pic)}<b class="t">${q.evo ? '★' : q.lv}</b>${ch && !q.evo ? `<span class="needs${p.charms.some(c => c.id === ch.id) ? ' got' : ''}">${X.img(X.charmPic(ch.id))}</span>` : ''}${mt && (q.evo || p.weapons.some(v => v.id === mt.other)) ? `<span class="needs mt${p.weapons.some(v => v.id === mt.other) ? ' got' : ''}">${X.img(X.weaponPic(mt.other))}</span>` : ''}</div>`; }; const sc = p.scrolls || [], re = T.relics || []; let line = 'Tap a weapon to see what it does'; if (told) { const [t, id] = told.split('|'), w = t === 'weapon' && p.weapons.find(q => q.id === id), a = X.about({ t: w && X.merge(id) ? 'merge' : w && w.evo ? 'evolve' : t, id, lv: 1 }, p); line = `<b class="t">${esc(a.name)}</b> ${esc(a.say)}`; }
+    return `<div class="build"><div>${p.weapons.map(q => row(q, 'weapon')).join('')}${sc.length ? `<u></u>${sc.map(id => thing('scroll', id, X.scrollPic(id))).join('')}` : ''}</div><div class="low2">${p.charms.map(q => row(q, 'charm')).join('')}${p.talents.length ? `<u></u>${p.talents.map(id => thing('talent', id, X.perkPic(id))).join('')}` : ''}</div>${re.length ? `<div class="low2 rel">${re.slice(-11).map(id => thing('relic', id, X.relicPic(id))).join('')}</div>` : ''}<p class="tell">${line}</p></div>`; };
+  Object.assign(X.act, { pause() { told = null; App.pause(); }, resume() { App.resume(); }, leave() { UI.cover('leave', X.coverData); }, stay() { UI.cover('pause', X.coverData); }, leaveNow() { App.leave(); }, playOn() { App.playOn ? App.playOn() : App.resume(); } });
+})();

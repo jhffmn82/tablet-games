@@ -1,0 +1,24 @@
+// Switch everything on.
+let Eng, Snd = null;
+// "two tablets.html" shows the game twice on a PC and plays the radio between them.
+if (parent !== window && /[?&]pad=/.test(location.search)) {
+  window.AndroidLink = {}; for (const f of ['host', 'join', 'connect', 'accept', 'reject', 'send', 'drop', 'hide', 'stop']) AndroidLink[f] = (...a) => parent.postMessage({ call: [f, ...a] }, '*');
+  addEventListener('message', e => { if (e.source === parent && e.data.radio && window.__link) window.__link(e.data.radio); if (e.source === parent && e.data.key) dispatchEvent(new KeyboardEvent(e.data.key[0], { code: e.data.key[1] })); });
+  for (const n of ['keydown', 'keyup']) addEventListener(n, e => { if (e.isTrusted && !e.repeat && !/^(Escape|KeyP)$/.test(e.code)) parent.postMessage({ key: [n, e.code] }, '*'); });
+}
+(() => {
+  const canvas = document.getElementById('view'), q = new URLSearchParams(location.search);
+  try { Eng = new Engine(canvas); } catch (e) { document.getElementById('boot').textContent = 'This tablet cannot draw the game: ' + e.message.split('\n')[0]; return; }
+  LINK_VERSION = rulesMark(); if (typeof Sound !== 'undefined') Snd = new Sound(); const known = App.load(); App.wire(); if (Snd) Snd.vol = { ...App.sound };
+  App.view = new View(Eng, new Fx(Eng)); App.view.numbers = App.save.help.numbers !== false; App.view.steady = App.save.help.shake === false; App.cheat = q.has('test'); App.roster(); UI.init(); UI.keys = q.get('keys');
+  const wake = () => Snd && Snd.wake(); for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchend']) window.addEventListener(e, wake, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (Snd) Snd.hush(document.hidden); if (document.hidden) App.sleep(); else { App.wake(); if (App.hint) { App.hint = false; UI.news('TAP TOGETHER TO LINK'); } } App.was = 0; });
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); App.sleep(); setTimeout(() => location.reload(), 700); });
+  for (const e of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(e, x => x.preventDefault());
+  window.__back = () => !!(UI.back && UI.back()); addEventListener('keydown', e => { if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) UI.back(); });
+  setInterval(() => { App.net.tick(); if (Invite.finding && UI.screen !== 'link') Invite.stop(); }, 250);
+  Promise.race([Promise.all(['20px Rumble', '20px RumbleText'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 3000))]).catch(() => {}).then(() => {
+    App.payOld(); UI.go(known ? 'title' : 'name', {}); if (App.early) { App.invited(App.early); App.early = null; } else App.again(); if (Snd) Snd.music('menu'); requestAnimationFrame(t => App.frame(t));
+    const boot = document.getElementById('boot'); requestAnimationFrame(() => setTimeout(() => { boot.style.opacity = 0; boot.style.pointerEvents = 'none'; setTimeout(() => boot.remove(), 350); window.READY = true; }, 60));
+  });
+})();

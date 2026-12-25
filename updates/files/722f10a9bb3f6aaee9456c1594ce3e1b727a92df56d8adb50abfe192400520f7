@@ -1,0 +1,78 @@
+// Fight controls: every finger is followed by itself and the whole state is rebuilt from the fingers that are down on
+// every touch event, so nothing can stick. The stick is wherever the left thumb lands.
+// Right half of the screen: a tap anywhere jumps, a swipe anywhere dashes the way it goes (in the air: a dive), also one that starts on ART. A tap on ART is ART when it is full, else a jump like everywhere:
+// no touch is ever lost. A finger that rests jumps after HOLD ms and can still swipe; HOLD is long enough for a swipe that starts slowly.
+// A tap shorter than a picture still counts: dash and tech stay true until the game says App.taken('dash' | 'jump' | 'tech').
+var UIX = window.UIX || {};
+
+(() => {
+  const X = UIX, NAMES = ['dash', 'jump', 'tech'];
+  const input = X.input = { x: 0, y: 0, dash: false, jump: false, tech: false };
+  const latch = { dash: false, jump: false, tech: false }, keys = new Set(), fingers = new Map(); // finger id -> { on: button name } or, on the stick, { left, ox, oy: its middle, x, y: -1..1, kx, ky: the knob }
+  const HOLD = 170, FAR = 3, SLIP = 7; let swipe = null; // FAR: how far a swipe goes, in rem, within 120 ms; SLIP: the same from the full ART button, where a thumb may slip a little; swipe: its direction, until the dash was taken
+  let layer = null, boxes = [], pad = null, live = false, downWas = '', padWas = '';
+
+  X.taken = n => { latch[n] = false; if (n === 'dash') swipe = null; settle(); };
+  // on: fingers already on the glass count at once for the stick (a thumb held through the cards runs on), but a button must be tapped again.
+  X.inputOn = (on, gone) => { live = on; if (!on) { for (const [id, f] of [...fingers]) if (gone || !f.left || id === 'mouse') fingers.delete(id); keys.clear(); latch.dash = latch.jump = latch.tech = false; swipe = null; } else X.measure(); settle(); };
+
+  // Where the buttons are. Looked up when the layout can have changed, never while fighting.
+  const place = b => { let x = 0, y = 0; for (; b && b !== document.body; b = b.offsetParent) { x += b.offsetLeft; y += b.offsetTop; } return [x, y]; };
+  X.measure = () => {
+    if (!layer) return; const k = Math.min(innerWidth / 128, innerHeight / 80);
+    boxes = [...layer.querySelectorAll('[data-pad]')].filter(b => b.offsetWidth).map(b => { const p = place(b); return { b, name: b.dataset.pad, x: p[0] + b.offsetWidth / 2, y: p[1] + b.offsetHeight / 2, r: b.offsetWidth / 2 }; });
+    const s = layer.querySelector('.stick'); if (s && s.offsetWidth) { const p = place(s); pad = { el: s, knob: s.querySelector('.knob'), lean: s.querySelector('.lean'), x: p[0] + s.offsetWidth / 2, y: p[1] + s.offsetHeight / 2, r: 7.6 * k, k }; }
+  };
+  function under(x, y) { let best = null, bd = 1e9; for (const b of boxes) { const d = Math.hypot(x - b.x, y - b.y) - b.r - (b.name === 'tech' ? innerHeight * .02 : 0); if (d < 0 && d < bd) { bd = d; best = b.name; } } return best; }
+
+  function follow(id, x, y, start) {
+    let f = fingers.get(id);
+    if (!f) { const left = x < innerWidth * .5; if (!start && !left) return; if (!live && !left) return; f = { on: null, did: '', left, x: 0, y: 0, kx: 0, ky: 0 }; fingers.set(id, f); if (!left) { f.from = under(x, y); f.sx = x; f.sy = y; f.at = performance.now(); setTimeout(() => { if (fingers.get(id) === f && !f.did && live) { tapped(f); settle(); } }, HOLD); return; } if (left) { f.ox = x; f.oy = y; } } // the middle is under the thumb, also in a corner: nobody runs before the thumb moves
+    if (f.left) {
+      if (!pad) return; const R = pad.r; let dx = x - f.ox, dy = y - f.oy, d = Math.hypot(dx, dy);
+      if (d > R * 1.25) { const k = 1 - R * 1.25 / d; f.ox += dx * k; f.oy += dy * k; dx = x - f.ox; dy = y - f.oy; d = R * 1.25; } // the stick comes along with a long push, so turning back is instant
+      const still = d < R * .13, tight = room => R / clamp(room, 3 * pad.k, R); if (dx < 0) dx *= tight(f.ox); if (dy > 0) dy *= tight(innerHeight - f.oy); d = Math.hypot(dx, dy); // little room to the edge of the glass: a short push is enough there
+      const l = d / R, m = still ? 0 : Math.min(1, .35 + (l - .13) * 1.5); f.x = d ? dx / d * m : 0; f.y = d ? -dy / d * m : 0; const k = d > R ? R / d : 1; f.kx = dx * k; f.ky = dy * k; return;
+    }
+    if (f.did === 'dash' || f.did === 'tech' || !live) return; const dx = x - f.sx, dy = y - f.sy, d = Math.hypot(dx, dy), t = performance.now();
+    if (d > (f.from === 'tech' && X.artOn() ? SLIP : FAR) * Math.min(innerWidth / 128, innerHeight / 80)) does(f, 'dash', [dx / d, -dy / d]); else if (t - f.at > 120) { f.sx = x; f.sy = y; f.at = t; } // a slow drift is not a swipe
+  }
+  const does = (f, n, way = null) => { f.did = f.on = n; press(n, way); }, tapped = f => does(f, f.from === 'tech' && X.artOn() ? 'tech' : 'jump');
+  const lift = (id, x, y, count) => { let f = fingers.get(id); if (!f) return; if (!f.left && live && count) { follow(id, x, y); if (!f.did) tapped(f); } fingers.delete(id); };
+  const press = (n, way = null) => { latch[n] = true; if (n === 'dash') swipe = way; if (X.pressed) X.pressed(n); };
+
+  // The stick follows the first finger on the left that pushes: a second one that only rests there changes nothing.
+  function settle() {
+    let x = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0), y = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0), sf = null; const on = { dash: keys.has('dash'), jump: keys.has('jump'), tech: keys.has('tech') };
+    for (const f of fingers.values()) { if (f.left && (!sf || (!sf.x && !sf.y && (f.x || f.y)))) { sf = f; x = f.x; y = f.y; } if (f.on) on[f.on] = true; }
+    const go2 = live && latch.dash && swipe; input.x = go2 ? swipe[0] : live ? x : 0; input.y = go2 ? swipe[1] : live ? y : 0; input.dash = live && latch.dash; input.jump = live && latch.jump; input.tech = live && latch.tech; if (!layer) return;
+    const sig = (on.dash ? 1 : 0) + (on.tech ? 2 : 0) + (on.jump ? 4 : 0); if (sig !== downWas) { downWas = sig; for (const b of boxes) b.b.classList.toggle('down', !!on[b.name]); }
+    if (!pad) return; const px = sf ? clamp(sf.ox, 5 * pad.k, innerWidth * .5) - pad.x : 0, py = sf ? clamp(sf.oy, 9 * pad.k, innerHeight - 5 * pad.k) - pad.y : 0, // drawn whole, also in a corner
+      kx = sf ? sf.kx : x * pad.r, ky = sf ? sf.ky : -y * pad.r, s = `${px | 0},${py | 0},${kx | 0},${ky | 0},${!!sf}`;
+    if (s === padWas) return; padWas = s; const go = Math.hypot(kx, ky) > pad.r * .13;
+    pad.el.style.transform = `translate3d(${px.toFixed(1)}px,${py.toFixed(1)}px,0)`; pad.knob.style.transform = `translate3d(${kx.toFixed(1)}px,${ky.toFixed(1)}px,0)`;
+    if (go) pad.lean.style.transform = `rotate(${(Math.atan2(ky, kx) * 57.2958).toFixed(1)}deg)`; pad.lean.style.opacity = go ? 1 : 0; pad.el.classList.toggle('held', !!sf || go);
+  }
+
+  const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'jump', ControlRight: 'jump', ShiftLeft: 'dash', KeyF: 'dash', KeyE: 'tech', Enter: 'tech' };
+  const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'ShiftRight', 'ControlRight']), mine = code => !UI.keys || (UI.keys === 'arrows') === ARROWS.has(code); // UI.keys: 'arrows' | 'wasd' when two windows share one PC
+  X.inputInit = el => {
+    layer = el;
+    const touch = e => {
+      if (e.cancelable) e.preventDefault(); if (e.type === 'touchend') for (const t of e.changedTouches) lift(t.identifier, t.clientX, t.clientY, true); const now = new Set(); for (const t of e.touches) now.add(t.identifier); for (const id of [...fingers.keys()]) if (id !== 'mouse' && !now.has(id)) fingers.delete(id);
+      const fresh = e.type === 'touchstart' ? new Set([...e.changedTouches].map(t => t.identifier)) : null;
+      for (const t of e.touches) if (layer.contains(t.target) && !(t.target.closest && t.target.closest('[data-do]'))) follow(t.identifier, t.clientX, t.clientY, fresh && fresh.has(t.identifier)); settle();
+    };
+    for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) layer.addEventListener(n, touch, { passive: false });
+    layer.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button || !live || e.target.closest('[data-do]')) return; follow('mouse', e.clientX, e.clientY, true); settle(); });
+    addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && fingers.has('mouse')) { follow('mouse', e.clientX, e.clientY); settle(); } });
+    addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && fingers.has('mouse')) { lift('mouse', e.clientX, e.clientY, true); settle(); } });
+    addEventListener('blur', () => { keys.clear(); fingers.clear(); settle(); }); addEventListener('resize', () => requestAnimationFrame(X.measure));
+    const onKey = e => {
+      if ((e.ctrlKey && e.code !== 'ControlRight' && !keys.has('jump')) || e.altKey || e.metaKey) return; const down = e.type === 'keydown', n = mine(e.code) && KEYS[e.code] || (UI.keys !== 'wasd' && e.code === 'ShiftRight' ? 'dash' : '');
+      if (n && live) { e.preventDefault(); if (down) { if (!e.repeat) { keys.add(n); if (NAMES.includes(n)) press(n); } } else keys.delete(n); settle(); return; } if (!down || e.repeat) return;
+      if (/^Digit[1-4]$/.test(e.code) && X.pickKey) X.pickKey(+e.code[5] - 1); else if (e.code === 'Escape' || e.code === 'KeyP') UI.back(); else if (e.code === 'Enter' || e.code === 'Space') { const m = X.root.querySelector('.cover:not([hidden]) [data-main]') || X.root.querySelector('.choose:not([hidden]) [data-main]') || X.root.querySelector('.screen [data-main]'); if (m) X.press(m); }
+    };
+    addEventListener('keydown', onKey); addEventListener('keyup', onKey);
+  };
+})();

@@ -1,0 +1,148 @@
+// Building blocks for every screen: pictures, buttons, taps that never get lost, and a small "change only what changed" redraw.
+// All ui-*.js files hang their parts on UIX, so their order does not matter; ui.js puts them together as UI and comes last.
+var UIX = window.UIX || {};
+
+(() => {
+  const X = UIX;
+  X.esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  X.q = (sel, root = X.root) => root.querySelector(sel);
+  X.el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const esc = X.esc;
+
+  // --- pictures: www/img/<name>.webp. HAVE is written by dev/ui-tools/cut.py, so a picture not painted yet falls back to another one instead of a hole.
+  X.HAVE = new Set((window.UI_PICS || '').split(' '));
+  X.has = n => X.HAVE.has(n);
+  X.src = n => `img/${n}.webp`;
+  X.img = (name, cls = '') => `<img class="i ${cls}" src="${X.src(X.has(name) ? name : 'star')}" alt="" draggable="false">`;
+  const first = (...n) => n.find(X.has) || 'star';
+  const STAT_PIC = { dmg: 'fist', haste: 'dash', area: 'ink', speed: 'dash', dur: 'glass', count: 'bond', pierce: 'w-kunai', crit: 'star', critx: 'star', push: 'fist', move: 'dash', hp: 'heart', regen: 'rice', armor: 'shield', dodge: 'dash', magnet: 'magnet', luck: 'clover', greed: 'coin', xp: 'gem', ki: 'spirit', dashes: 'dash', dashcd: 'dash', jumps: 'jump', jumpcd: 'jump', powers: 'o-star', powt: 'glass', crowd: 'foes', choice: 'n-cards', lives: 'revive', rerolls: 'dice' };
+  X.statPic = b => { const k = b && Object.keys(b)[0]; return k && X.has(STAT_PIC[k]) ? STAT_PIC[k] : null; };
+  // Merged weapons: MERGES[id].from are the two that make it. X.partners: what goes together with this weapon.
+  X.merges = () => (typeof MERGES === 'undefined' ? {} : MERGES); X.merge = id => { const f = (X.merges()[id] || {}).from || (WEAPONS[id] || {}).merged; return f ? { id, a: f[0], b: f[1], name: (WEAPONS[id] || {}).name || (X.merges()[id] || {}).name || 'Linked' } : null; };
+  X.partners = id => Object.keys(X.merges()).map(X.merge).filter(m => m && (m.a === id || m.b === id)).map(m => ({ ...m, other: m.a === id ? m.b : m.a }));
+  X.weaponPic = id => (X.has('w-' + id) ? 'w-' + id : X.merge(id) ? 'w-' + X.merge(id).a : 'star');
+  X.charmPic = id => first('c-' + id, X.statPic((CHARMS[id] || {}).bonus) || 'star');
+  X.weaponImg = id => { const m = !X.has('w-' + id) && X.merge(id); return m ? `<span class="i both3">${X.img('w-' + m.a)}${X.img('w-' + m.b)}</span>` : X.img(X.weaponPic(id)); }; // both halves in one picture where a merged weapon has none of its own
+  const perkName = id => 'p-' + String(id).replace('.', '-');
+  // Every step of a tree has a picture nobody else in that tree has (test/ui-trees.cjs looks): these would share one with another step, or show another style.
+  const OWN = { 'Stay There': 'p-stone-wide', 'Quick Fingers': 'p-volt-quickh', 'Lucky Paw': 'p-shade-lucky', 'Once More!': 'p-volt-endless' };
+  X.perkPic = id => { const p = PERKS[id] || {}; let q = id; if (X.has(OWN[p.name])) return OWN[p.name]; for (let k = 0; k < 4 && !X.has(perkName(q)) && (PERKS[q] || {}).like; k++) q = PERKS[q].like; return first(perkName(q), X.statPic(p.bonus) || 'e-' + p.style, 'e-' + p.style); };
+  X.artPic = id => { const st = (HEROES[id] || {}).style || 'ember'; return first('art-' + id, 'art-' + st, 'e-' + st); }; // each ninja's ART: the first of a style has art-<style>, the second a picture of its own
+  X.heroPic = id => first('h-' + id, 'e-' + ((HEROES[id] || {}).style || 'ember'));
+  // The second round: scrolls s-, relics r-, power-ups o-, the paths of a ninja q-<hero>-<path>.
+  X.powId = id => String(id).replace('pow.', ''); X.pow = id => (typeof POWERS === 'undefined' ? {} : POWERS)[X.powId(id)] || {}; X.relic = id => (typeof RELICS === 'undefined' ? {} : RELICS)[id] || {}; X.scroll = id => (typeof SCROLLS === 'undefined' ? {} : SCROLLS)[id] || {};
+  X.scrollFor = id => { const f = X.scroll(id).gear; if (!f || typeof TAGS === 'undefined') return []; const g = () => ({ n: 1, dmg: 1, size: 1, every: 1, life: 1, crit: 0, pierce: 0, push: 1 }), was = JSON.stringify(g()); return WEAPON_IDS.filter(w => { const q = g(); try { f(q, TAGS[w] || [], { evo: 0, id: w }); } catch (e) { return false; } return JSON.stringify(q) !== was; }); }; // the weapons it changes
+  X.scrollPic = id => first('s-' + id, 'c-notyet', 'n-book');
+  X.relicPic = id => first('r-' + id, X.statPic(X.relic(id).bonus) || 'trophy', 'trophy');
+  X.powPic = id => first('o-' + X.powId(id), X.statPic(X.pow(id).bonus) || 'star');
+  X.pathPic = (hero, i) => first('q-' + hero + '-' + (i + 1), 'e-' + (HEROES[hero] || {}).style);
+  X.tint = c => (c ? `--c:${c};--l:color-mix(in srgb, ${c} 45%, #fff6d0);--d:color-mix(in srgb, ${c} 45%, #150d26);` : ''); // a colour of its own for one card, path or token
+  X.areaPic = id => first('a-' + id, 'title');
+  X.thingPic = (t, id) => (t === 'weapon' || t === 'evolve' ? X.weaponPic(id) : t === 'charm' ? X.charmPic(id) : t === 'talent' ? X.perkPic(id) : t === 'coins' ? 'coin' : t === 'heal' ? 'rice' : t === 'hero' ? X.heroPic(id) : t === 'area' || t === 'rank' ? X.areaPic(id) : t === 'coat' ? X.heroPic(id) : 'star');
+
+  // --- colours of a style, as css variables
+  X.style = id => STYLES[id] || STYLES.ember;
+  X.vars = id => { const s = X.style(id); return `--c:${s.color};--d:${s.dark};--l:${s.light};`; };
+
+  // --- words
+  X.big = (text, cls = '') => `<b class="big ${cls}" data-t="${esc(text)}">${esc(text)}</b>`; // display lettering: a light-to-warm face over a thick ink rim, drawn from data-t
+
+  // --- buttons. act: name of a function in X.act; arg goes along with it.
+  X.btn = (act, label, { color = 'ink', icon = '', svg = '', arg = '', cls = '', off = false, why = '', main = false, style = '' } = {}) =>
+    `<div class="btn ${color} ${cls}${off ? ' off' : ''}" data-do="${act}" data-a="${esc(arg)}"${why ? ` data-why="${esc(why)}"` : ''}${main ? ' data-main' : ''}${style ? ` style="${style}"` : ''}>${icon ? X.img(icon) : ''}${svg}${label ? `<span class="t">${label}</span>` : ''}</div>`;
+  const svg = (d, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 100 100"><path d="${d}"/></svg>`;
+  X.I = { // simple signs, cut like paper: no curves where a slash will do
+    back: svg('M6 47 48 8l3 24 41-6-6 48-37-5-3 24Z'), go: svg('M20 8 90 47 24 93l6-42Z'), cross: svg('M24 8 50 36 78 6l16 17-28 27 27 30-18 14-26-29-27 28L6 76l28-27L8 24Z'), tick: svg('M6 52 24 34l17 20L78 10l17 15-51 65Z'),
+    pause: svg('M22 10h20l-4 80H18ZM60 10h20l-4 80H56Z'), again: svg('M54 6 88 26 58 50l-1-13a21 21 0 1 0 20 22l18-1a39 39 0 1 1-40-40Z'), plus: svg('M41 8h20l-2 32 33-1v20l-34-1 1 34H39l2-34-33 1V39l34 1Z'), next: svg('M34 6 80 49 38 94 26 80l26-31-30-28Z'), prev: svg('M66 6 20 49l42 45 12-14-26-31 30-28Z'), skip: svg('M8 14 48 48 10 88ZM50 14l38 34-37 40Z'), arrow: svg('M50 4 92 58 50 42 8 58Z'),
+  };
+  X.BT = '<svg class="ic bt" viewBox="0 0 100 100"><path class="egg" d="M50 3c24 0 31 18 31 47S74 97 50 97 19 79 19 50 26 3 50 3Z"/><path class="rune" d="M33 34 66 65 50 81V19L66 35 33 66"/></svg>';
+  X.backBtn = (act = 'back') => X.btn(act, '', { color: 'ink', svg: X.I.back, cls: 'sq back' });
+  X.pips = (n, of, next = false, cls = '') => `<span class="pips ${cls}">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : i === n && next ? 'add' : ''}"></i>`).join('')}</span>`;
+  X.seg = (act, options, now, cls = '') => `<div class="seg ${cls}">${options.map(([v, label, icon]) => `<div class="btn ${String(v) === String(now) ? 'gold on' : 'ink'}" data-do="${act}" data-a="${esc(v)}">${icon ? X.img(icon) : ''}${label ? `<span class="t">${label}</span>` : ''}</div>`).join('')}</div>`;
+  X.coins = () => `<div class="tag purse">${X.img('coin')}<b class="t">${Math.floor((App.save && App.save.coins) || 0)}</b></div>`;
+  X.dots = '<i class="dots3"><u></u><u></u><u></u></i>';
+  X.wait = words => `<div class="tag waiting">${X.dots}<span class="t">${words}</span></div>`;
+  X.clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+  // --- redraw. Keeps the elements that are still there, so bars slide and pictures don't blink.
+  X.morph = (from, to) => {
+    if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName) { from.replaceWith(to); return; }
+    if (from.nodeType === 3) { if (from.data !== to.data) from.data = to.data; return; }
+    if (from.nodeType !== 1) return;
+    for (const a of [...from.attributes]) if (!to.hasAttribute(a.name)) from.removeAttribute(a.name);
+    for (const a of to.attributes) if (from.getAttribute(a.name) !== a.value) from.setAttribute(a.name, a.value);
+    if (from.hasAttribute('data-keep')) return;
+    const a = [...from.childNodes], b = [...to.childNodes];
+    b.forEach((n, i) => (a[i] ? X.morph(a[i], n) : from.appendChild(n)));
+    for (let i = b.length; i < a.length; i++) a[i].remove();
+  };
+  X.draw = (box, html) => { const t = document.createElement(box.nodeName); t.innerHTML = html; for (const a of box.attributes) t.setAttribute(a.name, a.value); X.morph(box, t); };
+
+  // --- taps. A finger may wobble, and another may already be on the glass: every finger is followed by itself.
+  // Inside [data-scroll] a finger that travels scrolls the list instead of tapping.
+  X.act = {};
+  const held = new Map(), SLOP = 30;
+  const inside = (r, e) => e.clientX > r.left - SLOP && e.clientX < r.right + SLOP && e.clientY > r.top - SLOP && e.clientY < r.bottom + SLOP;
+  X.taps = root => {
+    root.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button) return; const T = e.target.closest ? e.target : null; if (!T) return; const b = T.closest('[data-do]'), s = T.closest('[data-scroll]'); if (!b && !s) return;
+      if (T.hasPointerCapture && T.hasPointerCapture(e.pointerId)) T.releasePointerCapture(e.pointerId);
+      const h = { b, r: b && b.getBoundingClientRect(), s, x: e.clientX, y: e.clientY, sx: s && s.scrollLeft, sy: s && s.scrollTop, moved: false, vx: 0, vy: 0, at: performance.now(), t0: performance.now(), lx: e.clientX, ly: e.clientY }; held.set(e.pointerId, h); if (s) s.fling = 0; if (b) b.classList.add('down');
+    });
+    const up = e => {
+      const h = held.get(e.pointerId); if (!h) return; held.delete(e.pointerId); X.downAt = h.t0; if (h.b) h.b.classList.remove('down');
+      if (h.moved) { if (performance.now() - h.at < 60) fling(h.s, h.vx, h.vy); return; }
+      if (e.type !== 'pointerup' || !h.b || !h.b.isConnected || !inside(h.r, e)) return;
+      X.press(h.b);
+    };
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    addEventListener('pointermove', e => {
+      const h = held.get(e.pointerId); if (!h) return; const dx = e.clientX - h.x, dy = e.clientY - h.y;
+      if (h.s && !h.moved && Math.hypot(dx, dy) > 12) { h.moved = true; if (h.b) h.b.classList.remove('down'); }
+      if (h.moved) { h.s.scrollLeft = h.sx - dx; h.s.scrollTop = h.sy - dy; const t = performance.now(), d = Math.max(4, t - h.at); h.vx = h.vx * .5 + (h.lx - e.clientX) / d * .5; h.vy = h.vy * .5 + (h.ly - e.clientY) / d * .5; h.at = t; h.lx = e.clientX; h.ly = e.clientY; return; }
+      if (h.b) h.b.classList.toggle('down', inside(h.r, e));
+    });
+    // Dragging on the lifted ninja turns it.
+    let spin = null; root.addEventListener('pointerdown', e => { if (e.target.hasAttribute && e.target.hasAttribute('data-spin')) spin = { id: e.pointerId, x: e.clientX, turn: App.turn || 0 }; }); addEventListener('pointermove', e => { if (spin && spin.id === e.pointerId) App.turn = spin.turn + (e.clientX - spin.x) / innerHeight * 7; }); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (spin && spin.id === e.pointerId) spin = null; });
+    root.addEventListener('contextmenu', e => e.preventDefault());
+  };
+  const fling = (s, vx, vy) => { if (Math.hypot(vx, vy) < .15) return; const id = s.fling = Math.random(); let was = performance.now(); const f = now => { if (s.fling !== id || !s.isConnected) return; const d = Math.min(40, now - was); was = now; s.scrollLeft += vx * d; s.scrollTop += vy * d; const k = Math.exp(-d / 260); vx *= k; vy *= k; if (Math.hypot(vx, vy) > .03) requestAnimationFrame(f); }; requestAnimationFrame(f); };
+  X.press = b => {
+    const f = X.act[b.dataset.do]; if (!f) return;
+    if (b.classList.contains('off')) { App.sfx('no'); X.shake(b); if (b.dataset.why) X.toast(esc(b.dataset.why)); return; }
+    if (!b.hasAttribute('data-quiet')) App.sfx('tap');
+    f(b.dataset.a, b);
+  };
+  X.shake = b => { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 450); };
+  let toastTimer = 0;
+  X.toast = (html, kind = '') => {
+    let t = X.q('.toast'); if (!t) { t = X.el('div', 'toast'); X.root.appendChild(t); }
+    t.className = 'toast ' + kind; t.innerHTML = `<span class="t">${html}</span>`; void t.offsetWidth; t.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2400);
+  };
+
+  // Small choices the screens remember for themselves, and what was shown already (the little NEW marks).
+  const KEY = 'ninjas.ui';
+  X.prefs = { seen: {}, area: null };
+  try { Object.assign(X.prefs, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* no storage: fine */ }
+  X.pref = (k, v) => { X.prefs[k] = v; try { localStorage.setItem(KEY, JSON.stringify(X.prefs)); } catch (e) { /* fine */ } };
+
+  // --- who is here
+  X.everyone = () => (App.link && App.link.players && App.link.players.length ? App.link.players : [{ ...App.me, me: true, host: true, here: true }]);
+  X.linked = () => X.everyone().length > 1 || App.link.state === 'linked' || App.link.state === 'lost';
+  X.guest = () => X.linked() && !App.link.host; // the other tablet decides
+  X.mate = () => X.everyone().find(p => !p.me) || null;
+  // I left, my friend still fights: back in (where that works; the fight then opens by itself), or something of my own.
+  let backAt = 0; X.still = () => { if (!App.friendFights || !X.mate()) { backAt = 0; return ''; } const w = backAt && performance.now() - backAt < 8000; return `${App.canBack ? X.btn('backIn', w ? 'COMING' : 'BACK IN', { color: 'green', svg: w ? X.dots : X.I.go, cls: 'big', off: w, main: true }) : ''}${X.btn('onMyOwn', 'PLAY ALONE', { color: 'gold', cls: 'big', main: !App.canBack })}`; };
+  Object.assign(X.act, { backIn() { if (App.backIn()) { backAt = performance.now(); setTimeout(() => UI.refresh(), 8100); } UI.refresh(); }, onMyOwn() { backAt = 0; App.playAlone(); UI.go('map'); } });
+  X.mateName = () => esc((X.mate() || {}).name || 'YOUR FRIEND');
+  X.lost = () => { const m = X.mate(); return !!m && (m.here === false || App.link.state === 'lost'); }; // linked, but out of range just now
+  // Things come up when they first mean something: the dojo with the first coins, the trees with the first point after a fight, and so on. X.fresh: here now, but never opened yet.
+  X.knows = k => {
+    const s = App.save || {}, any = o => Object.values(o || {}).some(Boolean), runs = ((s.stats || {}).runs || 0) > 0;
+    if (k === 'dojo') return any(s.dojo) || Math.floor(s.coins || 0) >= Math.min(...DOJO.map(d => d.cost(0))); if (k === 'mastery') return runs; if (k === 'book') return any(s.pages) || any(s.merged); if (k === 'trials') return any(s.trials); if (k === 'learn' || k === 'weapon') return runs;
+    if (k === 'coat') return Object.values(HEROES).some(h => (h.coats || []).some((_, i) => i > 0 && App.isOpen(`coat:${h.id}:${i}`))); if (k === 'rank') return AREA_IDS.some(a => App.isOpen(`rank:${a}:2`)); if (k === 'map') return App.isOpen('area:' + AREA_IDS[1]) || X.knows('rank'); return true;
+  };
+  X.fresh = k => !X.prefs.seen[k]; X.met = k => { if (X.fresh(k)) { X.prefs.seen[k] = 1; X.pref('seen', X.prefs.seen); } };
+  X.myStyle = () => (HEROES[App.me.hero] || {}).style || 'ember';
+})();

@@ -1,0 +1,54 @@
+// Small maths shared by everything. Plain scripts sharing one global scope, so the game runs from file:// and loads into Node for tests.
+//
+// D is the maths the RULES must use. Both tablets work out the whole fight themselves and must get exactly the same numbers, but Math.sin,
+// cos, atan2, exp, pow, hypot may differ in the last digit between Chrome versions. D is made of + - * / and sqrt only, which never differ.
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const D = {
+  // to -PI..PI
+  wrap(a) { return a - TAU * Math.floor(a / TAU + .5); },
+  sin(a) { a = a - TAU * Math.floor(a / TAU + .5); if (a > 1.5707963267948966) a = Math.PI - a; else if (a < -1.5707963267948966) a = -Math.PI - a; const q = a * a; return a * (1 + q * (-1 / 6 + q * (1 / 120 + q * (-1 / 5040 + q * (1 / 362880 - q / 39916800))))); },
+  cos(a) { return D.sin(a + 1.5707963267948966); },
+  atan2(y, x) {
+    const ax = Math.abs(x), ay = Math.abs(y); if (!ax && !ay) return 0;
+    const s = ax > ay ? ay / ax : ax / ay, q = s * s; let r = ((((((-.0040540580 * q + .0218612288) * q - .0559098861) * q + .0964200441) * q - .1390853351) * q + .1994653599) * q - .3332985605) * q * s + s;
+    if (ay > ax) r = 1.5707963267948966 - r; if (x < 0) r = Math.PI - r; return y < 0 ? -r : r;
+  },
+  len(x, y) { return Math.sqrt(x * x + y * y); },
+  ipow(b, n) { let r = 1; for (; n > 0; n >>= 1) { if (n & 1) r *= b; b *= b; } return r; }, // whole powers
+  pow(b, e) { return D.exp(e * D.log(b)); },
+  exp(x) { if (x < -60) return 0; const n = Math.floor(x / .6931471805599453 + .5), r = x - n * .6931471805599453; let t = 1, s = 1; for (let i = 1; i < 12; i++) { t *= r / i; s += t; } return n >= 0 ? s * D.ipow(2, n) : s / D.ipow(2, -n); },
+  log(v) { if (v <= 0) return -60; let n = 0; while (v > 1.5) { v /= 2; n++; } while (v < .75) { v *= 2; n--; } const y = (v - 1) / (v + 1), q = y * y; let s = 0, t = y; for (let i = 1; i < 24; i += 2) { s += t / i; t *= q; } return 2 * s + n * .6931471805599453; },
+  // Turn heading a towards b by at most step.
+  turn(a, b, step) { const d = D.wrap(b - a); return D.wrap(a + (d > step ? step : d < -step ? -step : d)); },
+};
+const wrap = D.wrap, turnTo = (a, b, t) => a + wrap(b - a) * t;
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt); // frame-rate-free smoothing, for drawing only
+const pick = (list, r = Math.random) => list[Math.floor(r() * list.length)]; // drawing only; the rules use sim.pick
+function seeded(seed) { return () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const hash2 = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function noise2(x, y) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); return lerp(lerp(hash2(xi, yi), hash2(xi + 1, yi), u), lerp(hash2(xi, yi + 1), hash2(xi + 1, yi + 1), u), v); }
+const hashText = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+
+// 4x4 matrices, column-major like GL.
+const M4 = {
+  mul(a, b, o = new Float32Array(16)) { for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]; return o; },
+  id: () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+  move: (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]),
+  scale: (x, y = x, z = x) => new Float32Array([x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1]),
+  rotX(a) { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); },
+  rotY(a) { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); },
+  rotZ(a) { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); },
+  chain: (...m) => m.reduce((a, b) => M4.mul(a, b)),
+  persp(fovY, aspect, n, f) { const t = 1 / Math.tan(fovY / 2); return new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, (2 * f * n) / (n - f), 0]); },
+  look(eye, at, up) { const z = V3.norm(V3.sub(eye, at)), x = V3.norm(V3.cross(up, z)), y = V3.cross(z, x); return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -V3.dot(x, eye), -V3.dot(y, eye), -V3.dot(z, eye), 1]); },
+  apply: (m, p) => [0, 1, 2, 3].map(r => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]),
+};
+const V3 = {
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k],
+  dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  norm(a) { const l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+};
+const rgb = c => (typeof c === 'string' ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255) : c); // '#rrggbb' to 0..1
