@@ -42,9 +42,15 @@ const Link = {
   seek(forced) {
     const { pal } = this;
     if (forced) { this.left = false; Saved.set('quiet', false); }
-    if (!this.on || !pal || this.role || this.left || Saved.get('quiet', false)) return;
+    if (!this.on || !pal || this.role || this.left) return;
+    // By itself it never brings up a question of Android's: the app asks, once each time it's opened (Needs.java).
+    if (!forced && (Invite.on ? !Invite.able : Saved.get('quiet', false))) return;
     this.start({ role: pal.role, name: Saved.get('name', ''), key: pal.key, auto: true });
     this.until = setTimeout(() => this.rest(), 300000);
+  },
+  // What Android allows has just been looked at (js/invite.js).
+  ready() {
+    if (App.screen === 'home' && over.hidden && !document.hidden) this.seek();
   },
   start(o) {
     clearTimeout(this.until);
@@ -75,7 +81,12 @@ const Link = {
   },
   retry(ms) {
     clearTimeout(this.again);
-    this.again = setTimeout(() => { if (this.down || (this.auto && !this.peer)) this.search(); }, ms);
+    this.again = setTimeout(() => {
+      if (!this.down && (!this.auto || this.peer)) return;
+      if (!Invite.on || Invite.able !== false) return this.search();
+      Invite.ready(false);       // Bluetooth is off, and Android has asked about it: wait for it instead of asking again
+      this.retry(3000);
+    }, ms);
   },
   connect(who) {     // the guest picked a tablet
     this.asking = who;
@@ -158,9 +169,10 @@ const Link = {
     } else if (e.e === 'msg') this.receive(JSON.parse(e.d));
     else if (e.e === 'refused' || e.e === 'error') {
       const off = LINK_OFF.includes(e.why);
+      if (e.why === 'bluetooth' || e.why === 'permission') Invite.able = false;
       this.asking = null;
       if (this.auto && off) { Saved.set('quiet', true); this.rest(); }       // asked once; from now on only after a tap
-      else if (this.down || this.auto) { this.trying = false; this.retry(off ? 20000 : this.down ? 1500 : 3000); }
+      else if (this.down || this.auto) { this.trying = false; this.retry(off ? (Invite.on ? 3000 : 120000) : this.down ? 1500 : 3000); }
       else App.trouble(e.why || 'refused', e.code);
     }
   },

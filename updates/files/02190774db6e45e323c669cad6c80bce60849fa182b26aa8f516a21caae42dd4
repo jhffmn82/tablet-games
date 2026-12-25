@@ -171,7 +171,7 @@ const App = {
       const n = $('#who').value.replace(/[|]/g, '').trim();
       if (!n) return;
       Saved.set('name', n);
-      Invite.ready(true);
+      Invite.ready(false);
       Sound.start();
       this.home();
     });
@@ -725,6 +725,7 @@ function confetti() {
 // The rest of the tablet.
 let hidden = 0;
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { Invite.able = null; Invite.ready(false); }       // something may have been allowed, or Bluetooth turned on
   if (Game.on && Link.peer) Link.send({ t: 'away', on: document.hidden });
   if (document.hidden && !Voice.asking) { if (Game.on && !Game.drawing) Game.hush(); else Voice.stop(); }
   else if (Voice.state !== 'ready') Voice.check();

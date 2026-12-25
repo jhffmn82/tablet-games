@@ -193,6 +193,7 @@ async function boot() {
   // Switching apps or locking the screen pauses the fight and silences it.
   document.addEventListener('visibilitychange', () => {
     Sound.sleep(document.hidden);
+    if (!document.hidden) { Invite.able = null; Invite.ready(false); } // something may have been allowed, or Bluetooth turned on
     if (document.hidden && Game.scene instanceof Fight && Game.scene.state !== 'over') Game.pause(true);
     if (Game.scene instanceof FindScreen && !Invite.busy) {
       if (document.hidden) Invite.stop();

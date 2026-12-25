@@ -6,6 +6,7 @@ const Invite = {
   on: !!window.AndroidInvite && AndroidInvite.possible(),
   me: '',
   notes: true,       // may this tablet show notifications?
+  able: null,        // is everything allowed and Bluetooth on? null: we don't know yet
   people: [],        // { id, name, state: '' | 'asking' | 'got' | 'coming' | 'no' }
   busy: false,       // someone is invited, and we're waiting for them
   slow: false,       // looked for a while and found nobody
@@ -62,7 +63,7 @@ const Invite = {
   event(e) {
     const p = this.people.find(q => q.id === e.id);
     if (e.e === 'opened') return this.opened();
-    if (e.e === 'ready') this.notes = e.notes;
+    if (e.e === 'ready') { this.notes = e.notes; this.able = e.on; Link.ready(); }
     else if (e.e === 'near') {
       if (p) { if (!e.name || p.name === e.name) return; p.name = e.name; }
       else if (e.name) this.people.push({ id: e.id, name: e.name, state: '' });
