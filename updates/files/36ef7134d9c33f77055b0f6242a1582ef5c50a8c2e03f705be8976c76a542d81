@@ -3,18 +3,21 @@
 var UIX = window.UIX || {};
 
 (() => {
-  const X = UIX, G = X.G = { truck: 'rusty', tab: 'gear', kind: 'weapon', slot: 0, gear: null, part: null, chip: null };
+  const X = UIX, G = X.G = { truck: 'rusty', tab: 'gear', kind: 'weapon', slot: 0, gear: null, part: null, chip: null, home: null }; // home: the truck I came in with, which the others are held up against
   const RATE = [['speed', 'p-engine', '#ff5a3c'], ['accel', 'p-gears', '#ff9d1f'], ['grip', 'p-wheels', '#5fd33a'], ['hull', 'p-hull', '#b98bff', 15], ['energy', 'bolt', '#22c8ff', 17], ['refill', 'refill', '#a4f03a']]; // the same pictures as the parts that raise them; refill: how fast energy comes back; last, what a full bar is, so the best truck with every part still fits
   const mine = () => App.me.trucks[G.truck], level = () => levelOf(App.me.xp);
   const stats = ch => (mine() ? App.stats(G.truck, ch) : buildStats(G.truck, newTruck()));
-  // The bars show what the truck really does, so a heavy load can be seen pulling SPEED and ZOOM down a little, and a heavy truck its health.
+  // The bars show what the truck really does, so a heavy load can be seen pulling SPEED and ACCEL down a little, and a heavy truck its health.
   // Worked out from the rules themselves (an empty truck without and with one part), so the marks stay right when the rules change.
   const mark = (part, stat, rate) => { let q = null; return v => { if (!q) { const own = newTruck([null, null]), at = n => buildStats('rusty', { ...own, parts: { ...own.parts, [part]: n } }), a = at(0), b = at(1), k = (b[stat] - a[stat]) / (b.ratings[rate] - a.ratings[rate]); q = [a[stat] - k * a.ratings[rate], k]; } return (v - q[0]) / q[1]; }; }, topMark = mark('engine', 'top', 'speed'), goMark = mark('gears', 'accel', 'accel');
   const bars = s => ({ ...s.ratings, speed: topMark(s.top), accel: goMark(s.accel), hull: (s.hull - 60) / 12 });
   // The real number behind each part and each bar, and what it's counted in: the same marks out of a hundred or so as the bars, so one step up is worth looking at.
-  const VAL = { engine: [s => bars(s).speed * 10, 'SPEED'], gears: [s => bars(s).accel * 10, 'ZOOM'], wheels: [s => s.ratings.grip * 10, 'GRIP'], chassis: [s => s.carry, 'LOAD'], hull: [s => s.hull, 'HP'], shocks: [s => s.jump * 50, 'JUMP'], core: [s => s.energy, 'ENERGY'], horn: [s => 1000 / s.special, 'POWER'] };
+  const VAL = { engine: [s => bars(s).speed * 10, 'SPEED'], gears: [s => bars(s).accel * 10, 'ACCEL'], wheels: [s => s.ratings.grip * 10, 'GRIP'], chassis: [s => s.carry, 'LOAD'], hull: [s => s.hull, 'HP'], shocks: [s => s.jump * 50, 'JUMP'], core: [s => s.energy, 'ENERGY'], horn: [s => 1000 / s.special, 'POWER'] };
   const val = (p, s, d = 0) => VAL[p][0](s).toFixed(d);
   const near = n => Math.round(n * 10) / 10;
+  // The upgrade tab has a bar for every part, so each upgrade can be seen growing one: the six above, and load, jump and the special.
+  const ALL = [...RATE.map(([k, pic, c, top = 13]) => ({ k, pic, c, of: s => bars(s)[k] / top, num: { speed: VAL.engine[0], accel: VAL.gears[0], grip: VAL.wheels[0], hull: VAL.hull[0], energy: VAL.core[0], refill: s => s.ratings.refill * 10 }[k] })),
+    { k: 'load', pic: 'p-chassis', c: '#ffc21e', of: s => s.carry / 25, num: VAL.chassis[0] }, { k: 'jump', pic: 'p-shocks', c: '#ff7ac2', of: s => s.jump / 1.6, num: VAL.shocks[0] }, { k: 'power', pic: 'horn', c: '#7de8ff', of: s => 1 / s.special / .13, num: VAL.horn[0] }];
 
   // What each thing does, in as few words as will do. The "?" beside it shows the rest.
   const SAY = X.SAY = {
@@ -24,32 +27,36 @@ var UIX = window.UIX || {};
     's-wind': 'Fixes and boosts', 's-hop': 'Leap over them', 's-freeze': 'Chills all near you', 's-chomp': 'Bites and steals', 's-stop': 'Stops all near you', 's-stomp': 'Bounces everyone', 's-honk': 'Blows them away', 's-fort': 'Nothing gets in', 's-poof': 'Trade places!', 's-grab': 'Grabs their crate', 's-storm': 'Five snowballs!', 's-boom': 'Blasts all near you',
     'c-start': 'Boost at the start', 'c-greedy': 'More coins', 'c-feather': 'Lighter gear', 'c-mudder': 'Fast in mud and ice', 'c-lucky': 'Better crates', 'c-bully': 'Harder bumps', 'c-thrifty': 'Saves energy', 'c-medic': 'Fixes itself',
   };
-  const DARE = { goose: n => `${n} coins in one race`, couch: () => 'Win a TEAM UP race', cow: n => `${n} hits in one race`, squid: () => 'Win the Dust Bowl on HARD', yeti: () => 'Win the Frostbite Cup', boom: n => `${n} wrecks in one battle` };
+  const DARE = { goose: n => `${n} coins in one race`, couch: () => 'Win with no wrecks', cow: n => `${n} hits in one race`, squid: () => 'Win the Dust Bowl on HARD', yeti: () => 'Win the Frostbite Cup', boom: n => `${n} wrecks in one battle` };
 
   let out = 'title'; // where BACK goes: on with the campaign when I came from a race, else the title
   X.act.garageOut = () => { App.garage(null); UI.go(X.guest() ? 'title' : out); };
   const DAREPIC = { goose: 'coin', couch: 'n-helmet', cow: 'gloves', squid: 'star', yeti: 't-frost', boom: 'k-meteors' }; // what is counted
-  X.garageOpen = data => { if (!data || !data.keep) out = /results|levelup|prize|cup/.test(X.came) ? X.after || 'title' : X.came === 'map' || X.came === 'vs' ? X.came : 'title'; G.truck = (data && data.truck) || (data && data.keep && G.truck) || App.me.truck; if (data && data.tab) G.tab = data.tab; if (!data || !data.keep) G.gear = G.part = G.chip = null; aim(); }; // keep: back from HOW IT WORKS, just as it was
+  X.garageOpen = data => { if (!data || !data.keep) out = /results|levelup|prize|cup/.test(X.came) ? X.after || 'title' : X.came === 'map' || X.came === 'vs' ? X.came : 'title'; G.truck = (data && data.truck) || (data && data.keep && G.truck) || App.me.truck; if (data && data.tab) G.tab = data.tab; if (!data || !data.keep) { G.gear = G.part = G.chip = null; G.home = App.me.truck; } aim(); }; // keep: back from HOW IT WORKS, just as it was
   const aim = () => { const g = G.tab === 'gear' && (G.gear || (mine() && mine().gear[G.slot])); App.garage({ truck: G.truck, focus: g ? GEAR[g].mount : null, x: .29 }); };
 
   // What the bars should compare with: the thing that's been tapped but not done yet.
   function preview() {
     const t = mine(); if (!t) return null;
     if (G.tab === 'gear' && G.gear && !t.gear.includes(G.gear) && canGo(G.gear) && (G.gear in App.me.gear || App.gearOpen(G.gear))) { const g = [...t.gear]; g[G.slot] = G.gear; return { gear: g }; }
-    if (G.tab === 'parts' && G.part && t.parts[G.part] < 3) return { parts: { ...t.parts, [G.part]: t.parts[G.part] + 1 } };
+    const id = G.tab === 'parts' && partNow(t); if (id && t.parts[id] < 3) return { parts: { ...t.parts, [id]: t.parts[id] + 1 } };
     return null;
   }
-  function rating(now, next) {
-    return `<div class="rates">${RATE.map(([k, pic, c, top = 13]) => {
-      const a = clamp(now[k] / top, .04, 1), b = next ? clamp(next[k] / top, .04, 1) : a, up = b > a + .004, dn = b < a - .004;
-      return `<div class="rate${up ? ' up' : dn ? ' dn' : ''}">${X.img(pic)}<div class="bar"><u style="transform:scaleX(${Math.max(a, b).toFixed(3)})"></u><i style="background:${c};transform:scaleX(${Math.min(a, b).toFixed(3)})"></i></div></div>`;
+  const partNow = t => G.part || Object.keys(PARTS).find(k => t.parts[k] < 3) || Object.keys(PARTS)[0]; // nothing tapped: the first that can still grow
+  // now, next: stats. Between them the bar is green (more) or red (less), and says by how much. vs: [my truck, the one I'm looking at].
+  function rating(now, next, all, vs) {
+    return `<div class="rates${all ? ' all' : ''}${vs ? ' vs' : ''}">${vs ? `<div class="versusline">${X.truckImg(vs[0])}${X.ON}${X.truckImg(vs[1])}</div>` : ''}${ALL.slice(0, all ? 9 : 6).map(q => {
+      const a = clamp(q.of(now), .04, 1), b = next ? clamp(q.of(next), .04, 1) : a, d = next ? q.num(next) - q.num(now) : 0, least = vs ? .5 : .04, up = d > least, dn = d < -least, n = Math.abs(d) < .95 ? Math.abs(d).toFixed(1) : Math.round(Math.abs(d));
+      return `<div class="rate${up ? ' up' : dn ? ' dn' : ''}" data-k="${q.k}">${X.img(q.pic === 'horn' ? 's-' + TRUCKS[G.truck].special : q.pic)}<div class="bar"><u style="transform:scaleX(${Math.max(a, b).toFixed(3)})"></u><i style="background:${q.c};transform:scaleX(${Math.min(a, b).toFixed(3)})"></i>${up || dn ? `<b class="t">${up ? '+' : '-'}${n}</b>` : ''}</div></div>`;
     }).join('')}</div>`;
   }
+  // Another truck beside mine, both with every upgrade they have.
+  const against = s => (G.home && G.home !== G.truck && App.me.trucks[G.home] ? rating(App.stats(G.home), s, false, [G.home, G.truck]) : rating(s));
   function slots(t, s, next) {
     const T = TRUCKS[G.truck], load = near(next ? next.load : s.load), carry = near(next ? next.carry : s.carry), over = load > carry + .001;
     return `<div class="slots">${T.slots.map((z, i) => {
       const g = t && t.gear[i], on = t && i === G.slot && G.tab === 'gear';
-      return `<div class="slot z${z}${on ? ' on' : ''}${g ? ' full' : ''}" data-do="slot" data-a="${i}">${g ? '' : X.size(z)}${g ? X.img(g) + (App.me.gear[g] ? `<b class="t plus">+${App.me.gear[g]}</b>` : '') : (t ? '<b class="t add">+</b>' : '')}</div>`;
+      return `<div class="slot z${z}${on ? ' on' : ''}${g ? ' full' : ''}" data-do="slot" data-a="${i}">${X.size(z)}${g ? X.img(g) + (App.me.gear[g] ? `<b class="t plus">+${App.me.gear[g]}</b>` : '') : (t ? '<b class="t add">+</b>' : '')}</div>`;
     }).join('')}
       <div class="scales${over ? ' over' : ''}"><div class="dial">${X.img('n-weight')}<span class="t">${load}/${carry}</span></div><div class="bar"><u style="transform:scaleX(${clamp(load / carry, 0, 1).toFixed(3)})"></u><i style="transform:scaleX(${clamp(Math.min(s.load, load) / carry, 0, 1).toFixed(3)})"></i></div>${over ? '<span class="t cap">TOO HEAVY!</span>' : ''}</div></div>`;
   }
@@ -66,12 +73,20 @@ var UIX = window.UIX || {};
 
   // Prize trucks are won, not bought: what to do, and how close I am.
   const dare = t => App.challenge && App.challenge(t), dareText = (t, c) => (DARE[t] ? DARE[t](c.need) : c.text), dareBar = c => c.need < 2 ? '' : `<div class="dare"><div class="bar"><i style="transform:scaleX(${c.have / c.need})"></i></div><b class="t">${c.have}/${c.need}</b></div>`;
+  // What each truck does by itself, all the time (habit in data.js): a name, a few words, a picture. Shown under its special.
+  const QUIRK = {
+    rusty: ['NEVER QUITS', 'Faster when damaged', 'heart'], dunebug: ['BOUNCY', 'Landing gives a push', 'spring'], scoop: ['FROSTING', 'Its hits also chill', 'snowball'], trex: ['HUNTER', 'Faster when chasing', 'p-engine'],
+    recess: ['BIG TRAPS', 'Bigger, longer traps', 'gum'], king: ['FLATTENER', 'Crushes stuck trucks', 'p-wheels'], goose: ['COIN CRAZY', 'Coins give a push', 'coin'], couch: ['COMFY', 'Hits give it energy', 'bolt'],
+    cow: ['JUGGLER', 'Gear fills its special', 'n-gear'], squid: ['LONG ARMS', 'Grabs from far away', 'magnet'], yeti: ['BIG FEET', 'Snow and mud are easy', 'c-mudder'], boom: ['SHORT FUSE', 'Blows up when wrecked', 's-boom'],
+  };
+  X.QUIRK = QUIRK;
+  const skills = (T, S, buttons) => { const Q = QUIRK[G.truck], row = (pic, tag, name, line, more) => `<div class="skill">${X.img(pic)}<div><small class="t">${tag}</small><h3 class="t">${name}</h3><p>${line}</p></div>${more}</div>`; return `<div class="detail skills"><div class="both">${row('s-' + T.special, 'SPECIAL BUTTON', S.name, SAY['s-' + T.special] || '', how(T.special))}${row(Q[2], 'ALWAYS ON', Q[0], Q[1], '')}</div><div class="doit">${buttons || ''}</div></div>`; };
   function trucks() {
     const T = TRUCKS[G.truck], S = SPECIALS[T.special], own = mine(), prize = !own && dare(G.truck);
     return `<div class="cards ${PLAYER_TRUCKS.length > 6 ? 'dozen' : 'two'}">${PLAYER_TRUCKS.map(id => {
       const t = TRUCKS[id], have = App.me.trucks[id], c = !have && dare(id), lock = !have && (c || level() < t.level);
       return `<div class="card truckcard${id === G.truck ? ' on' : ''}${lock ? ' locked' : ''}${c ? ' dare1' : ''}" data-do="truck" data-a="${id}">${X.truckImg(id)}${c ? '<b class="t what">?</b>' : ''}<span class="t name">${t.name}</span><span class="tag">${have ? (App.me.truck === id ? X.TICK : '') : c ? X.img(DAREPIC[id] || 'm-gold') + (c.need < 2 || !c.have ? '' : `<span class="t">${c.have}/${c.need}</span>`) : lock ? X.img('lock') + X.lvl(t.level) : X.price(t.price)}</span></div>`;
-    }).join('')}</div>${prize ? detail(DAREPIC[G.truck] || 'm-gold', 'WIN IT!', dareText(G.truck, prize), dareBar(prize)) : detail('s-' + T.special, S.name, undefined, '', own ? '' : level() < T.level ? levelBtn(T.level) : buyBtn('buyTruck', G.truck, T.price), T.special)}`;
+    }).join('')}</div>${prize ? detail(DAREPIC[G.truck] || 'm-gold', 'WIN IT!', dareText(G.truck, prize), dareBar(prize)) : skills(T, S, own ? '' : level() < T.level ? levelBtn(T.level) : buyBtn('buyTruck', G.truck, T.price))}`;
   }
   const canGo = id => TRUCKS[G.truck].slots.some(z => fitsSize(GEAR[id].size, z));
   function gearTab() {
@@ -93,7 +108,7 @@ var UIX = window.UIX || {};
   }
   const WHY = { big: 'TOO BIG', heavy: 'TOO HEAVY', 'other slot': 'IN THE OTHER SLOT', own: 'BUY IT FIRST' };
   function parts() {
-    const t = mine(), all = Object.keys(PARTS), id = G.part || all.find(k => t.parts[k] < 3) || all[0], n = id ? t.parts[id] : 0, face = k => (k === 'horn' ? 's-' + TRUCKS[G.truck].special : 'p-' + k), s = stats(), up = id && n < 3 && stats({ parts: { ...t.parts, [id]: n + 1 } });
+    const t = mine(), id = partNow(t), n = id ? t.parts[id] : 0, face = k => (k === 'horn' ? 's-' + TRUCKS[G.truck].special : 'p-' + k), s = stats(), up = id && n < 3 && stats({ parts: { ...t.parts, [id]: n + 1 } });
     const from = id && [0, 1].map(d => [val(id, s, d), up && val(id, up, d)]).find((v, d) => d || !up || v[0] !== v[1]); // a decimal only when it takes one to see the difference
     return `<div class="cards rows">${Object.keys(PARTS).map(k => `<div class="card partcard${k === id ? ' on' : ''}" data-do="part" data-a="${k}">${X.img(face(k))}<div><b class="t">${val(k, s)}<small>${VAL[k][1]}</small></b>${X.pips(t.parts[k], k === id)}</div></div>`).join('')}</div>`
       + (id ? detail(face(id), PARTS[id].name, '', `<div class="grows"><b class="t">${from[0]}</b>${up ? `${X.ON}<b class="t new1">${from[1]}</b>` : ''}</div>`, n < 3 ? buyBtn('plusPart', id, PART_PRICE[n]) : '') : detail('n-parts', 'PICK ONE!', ''));
@@ -114,9 +129,9 @@ var UIX = window.UIX || {};
   X.garageHTML = () => {
     const t = mine(), T = TRUCKS[G.truck], s = stats(), ch = preview(), n = ch && stats(ch), body = !t && G.tab !== 'trucks' ? notYours() : { trucks, gear: gearTab, parts, chips, paint }[G.tab]();
     return `<div class="spinzone" data-spin></div>${X.back('garageOut')}
-      <div class="who"><h2>${X.gold(T.name)}</h2></div>${G.tab === 'trucks' ? rating(bars(s), n && bars(n)) : `
+      <div class="who"><h2>${X.gold(T.name)}</h2></div>${G.tab === 'trucks' ? against(s) : `
       <div class="btn blue sq prev" data-do="turnTruck" data-a="-1">${X.ARROW}</div><div class="btn blue sq next" data-do="turnTruck" data-a="1">${X.ARROW.replace('arrow', 'arrow flip')}</div>`}
-      ${G.tab === 'gear' ? slots(t, s, n && ch.gear ? n : null) : ''}
+      ${G.tab === 'gear' ? slots(t, s, n && ch.gear ? n : null) : G.tab === 'parts' && t ? rating(s, n, true) : G.tab === 'parts' ? against(s) : ''}
       <div class="panel">${X.purse(G.tab === 'chips' || G.tab === 'paint')}<div class="tabs">${TABS.map(([k, pic]) => `<div class="btn ${k === G.tab ? 'yellow on' : 'blue'}" data-do="tab" data-a="${k}">${X.img(pic)}</div>`).join('')}</div><div class="page p-${t || G.tab === 'trucks' ? G.tab : 'none'}">${body}</div></div>`;
   };
 

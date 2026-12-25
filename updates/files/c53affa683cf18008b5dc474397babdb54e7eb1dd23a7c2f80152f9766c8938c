@@ -248,16 +248,27 @@ class Race {
     const nx = dx / D, ny = dy / D, into = -(t.vx * nx + t.vy * ny); t.x = d.x + nx * r; t.y = d.y + ny * r; if (into < 1) return;
     const k = into * 1.35 + 7; t.vx += nx * (into + k); t.vy += ny * (into + k); if (into > 7) { t.vz = Math.max(t.vz, Math.min(9, 3 + into * .24)); t.air = true; t.w += (this.chance() - .5) * 5; } this.fire({ e: 'boing', id: d.id, k: t.k, v: Math.round(into) });
   }
+  // The dragon: so high that only its shadow is seen; s.x, s.y is where its fire lands. It takes the trucks in front one after another, nearest first:
+  // far from the next one it hurries up the road, close by it goes for the truck itself, where that will be by then.
+  dragon(s, dt) {
+    const T = this.track, L = T.line, by = this.trucks[s.by], met = s.met || (s.met = {}), prey = o => o.k !== s.by && !o.out && !o.done && !ally(o, by) && !met[o.k] && (this.battle || o.dist > by.dist - 4);
+    if (L) s.idx = T.near(s.x, s.y, s.idx === undefined ? -1 : s.idx); const lap = L ? L.n * L.step : 0;
+    let foe = null, gap = 1e9; for (const o of this.trucks) if (prey(o)) { const d = hypot(o.x - s.x, o.y - s.y); let q = d; if (L) { q = ((T.near(o.x, o.y, o.idx) - s.idx) * L.step + lap * 1.5) % lap - lap / 2; if (q < -5) continue; q = Math.max(q, d); } if (q < gap) { gap = q; foe = o; } }
+    let x, y; const lead = foe ? Math.min(.6, gap / s.v) : 0;
+    if (foe && gap < 24) { x = foe.x + foe.vx * lead; y = foe.y + foe.vy * lead; if (gap < 6) { x += foe.vx * .2; y += foe.vy * .2; } }
+    else if (L) { const j = (s.idx + Math.round(17 / L.step)) % L.n, off = foe && gap < 70 ? clamp((foe.x - L.x[j]) * -L.ty[j] + (foe.y - L.y[j]) * L.tx[j], 2 - L.half[j], L.half[j] - 2) : Math.sin(s.age * 2.3 + s.id) * L.half[j] * .4; x = L.x[j] - L.ty[j] * off; y = L.y[j] + L.tx[j] * off; }
+    else { x = foe ? foe.x : T.size[0] / 2; y = foe ? foe.y : T.size[1] / 2; }
+    const past = (s.x - by.x) * Math.cos(by.h) + (s.y - by.y) * Math.sin(by.h); if (past > 4 || s.age > 2.5) s.met0 = 1; // up from behind in a rush, then taking its time
+    s.v = !s.met0 ? Math.max(74, by.speed + 40) : foe && gap > 45 ? Math.max(66, by.speed + 34) : Math.max(SHOT.dragon.v, (foe ? foe.speed : by.speed) + 14);
+    s.fire += ((s.met0 && foe && gap < 42 ? 1 : 0) - s.fire) * ease(6, dt); const most = (foe && gap < 24 ? 4.5 : 2.8) * dt; s.turn = wrap(Math.atan2(y - s.y, x - s.x) - s.h); s.h += clamp(s.turn, -most, most);
+    s.x += Math.cos(s.h) * s.v * dt; s.y += Math.sin(s.h) * s.v * dt; s.z = T.height(s.x, s.y);
+    if (this.host && s.life > .6) for (const o of this.trucks) if (prey(o) && hypot(o.x - s.x, o.y - s.y) < o.radius + SHOT.dragon.r) { met[o.k] = 1; this.hit(o, 'dragon', s.by, 1); }
+  }
   // The duck and the twister go up the road (or after somebody, in an arena).
   wander(s, dt) {
-    const T = this.track, by = this.trucks[s.by], fly = s.kind === 'dragon'; let x, y, foe = null, b = fly ? 60 : 45; for (const o of this.trucks) if (o.k !== s.by && !(fly && !this.battle && o.dist < by.dist - 4) && !o.out && !ally(o, by) && !(s.met && s.met[o.k])) { const d = hypot(o.x - s.x, o.y - s.y); if (d < b) { b = d; foe = o; } }
-    if (T.line) { const L = T.line, i = s.idx = T.near(s.x, s.y, s.idx === undefined ? -1 : s.idx), j = (i + Math.round((fly ? 17 : 10) / L.step)) % L.n; let off = Math.sin(s.age * 2.3 + s.id) * L.half[j] * .55; if (s.kind !== 'twister' && foe && b < (fly ? 45 : 30)) off = clamp((foe.x - L.x[j]) * -L.ty[j] + (foe.y - L.y[j]) * L.tx[j], 2 - L.half[j], L.half[j] - 2); x = L.x[j] - L.ty[j] * off; y = L.y[j] + L.tx[j] * off; }
+    if (s.kind === 'dragon') return this.dragon(s, dt); const T = this.track, by = this.trucks[s.by]; let x, y, foe = null, b = 45; for (const o of this.trucks) if (o.k !== s.by && !o.out && !ally(o, by) && !(s.met && s.met[o.k])) { const d = hypot(o.x - s.x, o.y - s.y); if (d < b) { b = d; foe = o; } }
+    if (T.line) { const L = T.line, i = s.idx = T.near(s.x, s.y, s.idx === undefined ? -1 : s.idx), j = (i + Math.round(10 / L.step)) % L.n; let off = Math.sin(s.age * 2.3 + s.id) * L.half[j] * .55; if (s.kind !== 'twister' && foe && b < 30) off = clamp((foe.x - L.x[j]) * -L.ty[j] + (foe.y - L.y[j]) * L.tx[j], 2 - L.half[j], L.half[j] - 2); x = L.x[j] - L.ty[j] * off; y = L.y[j] + L.tx[j] * off; }
     else { x = foe ? foe.x : T.size[0] / 2; y = foe ? foe.y : T.size[1] / 2; if (T.edge(s.x, s.y) < 3) { const n = T.edgeNormal(s.x, s.y, [0, 0]); x = s.x + n[0] * 12; y = s.y + n[1] * 12; } }
-    if (fly) { // so high that only its shadow is seen; s.x, s.y is where its fire lands
-      s.fire += ((s.met0 && foe && b < 42 ? 1 : 0) - s.fire) * ease(6, dt); s.turn = wrap(Math.atan2(y - s.y, x - s.x) - s.h); s.h += clamp(s.turn, -2.6 * dt, 2.6 * dt); s.x += Math.cos(s.h) * s.v * dt; s.y += Math.sin(s.h) * s.v * dt; s.z = T.height(s.x, s.y); const past = (s.x - by.x) * Math.cos(by.h) + (s.y - by.y) * Math.sin(by.h); if (past > 4 || s.age > 2.5) s.met0 = 1; s.v = s.met0 ? Math.max(SHOT.dragon.v, by.speed + 14) : Math.max(74, by.speed + 40); // up from behind in a rush, then taking its time
-      if (this.host) { const met = s.met || (s.met = {}), fx = s.x, fy = s.y; for (const o of this.trucks) if (o.k !== s.by && !met[o.k] && !o.out && !o.done && !ally(o, by) && s.life > 1.2 && (this.battle || o.dist > by.dist - 4) && hypot(o.x - fx, o.y - fy) < o.radius + SHOT.dragon.r) { met[o.k] = 1; this.hit(o, 'dragon', s.by, 1); } }
-      return;
-    }
     s.h += clamp(wrap(Math.atan2(y - s.y, x - s.x) - s.h), -3.6 * dt, 3.6 * dt); s.x += Math.cos(s.h) * s.v * dt; s.y += Math.sin(s.h) * s.v * dt; const hop = Math.abs(Math.sin(s.age * 4.6)); s.z = T.height(s.x, s.y) + (s.kind === 'duck' ? hop * 1.9 : 0);
     if (s.kind === 'duck' && Math.floor(s.age * 4.6 / Math.PI) !== s.hops) { s.hops = Math.floor(s.age * 4.6 / Math.PI); if (s.hops) this.notes.push({ n: 'squeak', x: s.x, y: s.y, z: s.z }); }
     if (!this.host) return; const met = s.met || (s.met = {}), R = SHOT[s.kind].r;
@@ -493,6 +504,6 @@ class Race {
 // between ideas; miss: aim spoiled; mercy: seconds it leaves a player alone after they were hit.
 const LEVELS = {
   easy:   { pace: .82, wait: .2,  react: .8, use: .45, mercy: 8 },
-  medium: { pace: .9, wait: .12, react: .45, use: .75, mercy: 5 },
+  medium: { pace: .924, wait: .09, react: .37, use: .86, mercy: 3.8 },
   hard:   { pace: .95,   wait: .04, react: .25, use: 1, mercy: 2.5 },
 };

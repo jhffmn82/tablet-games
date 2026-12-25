@@ -207,7 +207,7 @@ var Learn = (() => {
   let tvOf = null, tvBox = null;
   L.telly = v => {
     if (v && UI.screen !== 'race') v = null; if (v === tvOf) return tvBox; tvOf = v; const X = UIX; if (!tv) { tv = X.el('div', 'ln-tv', '<i></i><b class="t"></b>'); X.root.insertBefore(tv, X.root.firstChild); }
-    tv.className = 'ln-tv'; if (!v) return tvBox = null; void tv.offsetWidth; const w = (v.bad ? v.name + ' GOT YOU!' : 'GOT ' + v.name + '!'); tv.lastChild.textContent = w; tv.lastChild.style.fontSize = Math.min(3.5, 42 / w.length).toFixed(2) + 'rem'; tv.className = 'ln-tv on' + (v.bad ? ' bad' : '') + (App.race_ && App.race_.battle ? ' low' : ''); // low: under the score list
+    tv.className = 'ln-tv'; if (!v) return tvBox = null; void tv.offsetWidth; const w = (v.bad ? v.name + ' HIT YOU!' : 'YOU HIT ' + v.name + '!'); tv.lastChild.textContent = w; tv.lastChild.style.fontSize = Math.min(3.5, 42 / w.length).toFixed(2) + 'rem'; tv.className = 'ln-tv on' + (v.bad ? ' bad' : '') + (App.race_ && App.race_.battle ? ' low' : ''); // low: under the score list
     const f = tv.firstChild, k = Math.min(innerWidth / 128, innerHeight / 80) * .9; return tvBox = [(tv.offsetLeft + k) / innerWidth, (tv.offsetTop + k) / innerHeight, (f.offsetWidth - 2 * k) / innerWidth, (f.offsetHeight - 2 * k) / innerHeight];
   };
 

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Rumble Trucks</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="ui.css">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1420; touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block }
+#ui { position: fixed; inset: 0 }
+#boot { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4vmin; background: radial-gradient(circle at 50% 40%, #1c57c9, #0d2f86); transition: opacity .3s; color: #fff; font: 5vmin/1 Rumble, sans-serif; cursor: pointer }
+#boot img { height: 46vmin; max-width: 86vw; object-fit: contain } #boot div { height: 11vmin; display: grid; place-items: center }
+#boot .bar { width: 64vmin; max-width: 80vw; height: 3.6vmin; border: .7vmin solid #0b1b45; border-radius: 9vmin; background: #0a1c55; overflow: hidden; display: block } #boot u { display: block; height: 100%; background: #ffc21e; transform: scaleX(0); transform-origin: 0 0; transition: transform .25s }
+#boot b { font-weight: 400; padding: 2.6vmin 6vmin; border: .8vmin solid #0b1b45; border-radius: 4vmin; background: linear-gradient(#5fd42f, #2fa514); font-size: 5.6vmin; display: none } #boot.ready b { display: block; animation: go 1s ease-in-out infinite alternate } #boot.ready .bar { display: none } #boot.off { opacity: 0; pointer-events: none }
+@keyframes go { to { transform: scale(1.07) } }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="ui"></div>
+<div id="boot"><img src="img/logo.webp" alt="Rumble Trucks"><div><i class="bar"><u></u></i><b>START</b></div></div>
+<script>
+// The loading bar: scripts fill the first half (the trucks are the biggest), pictures and sound the rest (main.js).
+var Boot = { at: 0, sum: 0, have: {}, bar(v) { if (v > this.at) { this.at = v; document.querySelector('#boot u').style.transform = 'scaleX(' + Math.min(1, v) + ')'; } } };
+document.addEventListener('load', function (e) { var s = e.target.src || '', n = /snd-([a-z0-9-]+)[.]js/.exec(s); if (n) Boot.have[n[1]] = 1; if (e.target.tagName === 'SCRIPT' && !/snd-/.test(s)) { Boot.sum += /trucks[.]js/.test(s) ? 18 : /gear[.]js/.test(s) ? 7 : 1; Boot.bar(Math.min(.5, Boot.sum / 100)); } }, true);
+</script>
+<script src="js/util.js"></script>
+<script src="js/meshes.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/data.js"></script>
+<script src="js/tex-ground.js"></script>
+<script src="js/tracks.js"></script>
+<script src="js/world.js"></script>
+<script src="js/gear.js"></script>
+<script src="js/trucks.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/race.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/view.js"></script>
+<script src="js/net.js"></script>
+<script src="js/ui-kit.js"></script>
+<script src="js/ui-input.js"></script>
+<script src="js/ui-hud.js"></script>
+<script src="js/ui-garage.js"></script>
+<script src="js/ui-learn.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+<script src="js/standin.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

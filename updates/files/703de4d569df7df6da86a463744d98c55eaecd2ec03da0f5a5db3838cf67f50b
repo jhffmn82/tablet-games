@@ -6,7 +6,7 @@
 // wave(): the newest positions; if one is late or lost the next is better, and when the radio is slow, fewer are sent.
 // Two tablets must play by the same rules. Raise this when a change to the rules, the trucks, the tracks or the messages would make an old
 // and a new version drift apart (data, sim, race, tracks, net); leave it alone for looks, sounds and words, so tablets that updated on different days can still play.
-const LINK_VERSION = 5;
+const LINK_VERSION = 6;
 // Tablets that have played together find each other again by themselves. pals, kept in the save: { role: 'host' | 'guest' | null, for a guest
 // its host's { pid, name, pass }, for a host guests: { pid: { name, pass } }, mute }. The pass is a secret the host gave that guest over the
 // link: whoever knows it comes in without the YES question. auto: this tablet is looking (or findable) on its own, nobody tapped anything.

@@ -405,7 +405,7 @@ WISH.mega = (d, c, t) => t.fx.mega ? 0 : !c.race ? (c.near >= 2 ? .7 : c.near &&
 // ---- How the race is kept together: a little more or less top speed for everyone, so nobody drives alone. Players: the youngest (all the help switched on) is held back a bit in front
 // and helped along at the back, everyone else only helped along; two players are drawn towards each other. Rivals: each keeps to one player, at its own distance (at: metres in front of them,
 // or behind), and eases off (ease) once it's further ahead than that, or pushes on (push) when a good player leaves it behind, the first one soonest. So there's always one to chase and one on your tail.
-const KEEP = { easy: { at: [8, -22, -40, -55, -70], ease: [.42, .42, .42, .42, .42], push: .16 }, medium: { at: [6, -20, -36, -50, -60], ease: [.44, .42, .42, .42, .42], push: .2 }, hard: { at: [12, -4, -18, -30, -42], ease: [.38, .38, .4, .4, .42], push: .16 } };
+const KEEP = { easy: { at: [8, -22, -40, -55, -70], ease: [.42, .42, .42, .42, .42], push: .16 }, medium: { at: [9, -13, -28, -42, -52], ease: [.41, .4, .41, .41, .42], push: .2 }, hard: { at: [12, -4, -18, -30, -42], ease: [.38, .38, .4, .4, .42], push: .16 } };
 function paceOf(r, t) {
   if (r.battle) return t.human ? 1 : r.level.pace;
   let lead = 0, n = 0, j = 0; for (const q of r.trucks) { if (q.dist > lead) lead = q.dist; if (q.human) { if (!q.done) n++; } else if (q.k < t.k) j++; }

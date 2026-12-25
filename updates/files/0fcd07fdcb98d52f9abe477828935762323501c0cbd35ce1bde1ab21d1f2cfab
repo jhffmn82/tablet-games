@@ -132,7 +132,7 @@ class View {
   // ---- GOTCHA TV: whoever I hit where I can't see it (and whoever got me from out of sight) comes up in a small picture for two seconds.
   onPage(t, low = .87) { const s = this.eng.vp && this.eng.toScreen([t.x, t.y, t.z + 1.5]), c = this.eng.canvas; return !!s && s[0] > c.clientWidth * .02 && s[0] < c.clientWidth * .98 && s[1] > c.clientHeight * .03 && s[1] < c.clientHeight * low; }
   gotcha(k, kind, bad) {
-    const r = this.race, t = r.trucks[k], now = this.tv; if (!t || typeof Learn === 'undefined' || !Learn.telly || App.grade >= 2 || r.battle && bad || this.onPage(t)) return;
+    const r = this.race, t = r.trucks[k], now = this.tv; if (!t || typeof Learn === 'undefined' || !Learn.telly || App.grade >= 2 || r.battle || this.onPage(t)) return;
     if (bad && (this.clock - this.tvBad < 6 || now) || now && now.t < (now.bad ? .5 : 1.1)) return; if (bad) this.tvBad = this.clock;
     this.tv = { k, kind, bad, t: 0, secs: bad ? 1.7 : 2.1, h: t.h + (k % 2 ? .75 : -.75), name: t.name };
   }

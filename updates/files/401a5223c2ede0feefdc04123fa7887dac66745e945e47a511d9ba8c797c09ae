@@ -22,9 +22,23 @@ if (parent !== window && /[?&]pad=/.test(location.search)) {
   for (const e of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(e, q => q.preventDefault());
   window.__back = () => !!(UI.back && UI.back());
   setInterval(() => { App.net.tick(); if (Invite.finding && UI.screen !== 'link') Invite.stop(); }, 250);
-  // The first screen, once its lettering is ready (or after 3 seconds whatever happens).
-  Promise.race([Promise.all(['20px Rumble', '20px RumbleText'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 3000))]).catch(() => {}).then(() => {
-    UI.go(App.save.me ? 'title' : 'name', {}); if (App.early) { App.invited(App.early); App.early = null; } Snd.music('menu'); requestAnimationFrame(t => App.frame(t));
-    const boot = document.getElementById('boot'); requestAnimationFrame(() => setTimeout(() => { boot.style.opacity = 0; boot.style.pointerEvents = 'none'; setTimeout(() => boot.remove(), 350); Sound.fetch = fetch; for (const f of later) Sound.fetch(f); }, 60));
-  });
+  // The loading screen stays until everything the first screens need is here and has been drawn once behind it: lettering, pictures, sound, music, the race in the background.
+  const boot = document.getElementById('boot'), web = typeof Warm !== 'undefined', wait = ms => new Promise(r => setTimeout(r, ms)), within = (ms, p) => Promise.race([Promise.resolve(p).catch(() => {}), wait(ms)]);
+  let ready = null; const began = e => { // a browser gives sound and the keyboard only after a click or a key; until then nothing gets through to the menus behind
+    if (e.type === 'keydown') { if (e.ctrlKey || e.altKey || e.metaKey || /^F\d/.test(e.key)) return; e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; } if (ready) ready();
+  };
+  addEventListener('keydown', began, true); boot.addEventListener('click', began);
+  (async () => {
+    await within(3000, Promise.all(['20px Rumble', '20px RumbleText'].map(f => document.fonts.load(f))));
+    if (web && soft) await new Promise(q => Warm.tell(false, q));
+    Sound.fetch = fetch; for (const f of later) fetch(f); Snd.music('menu');
+    const pics = UIX.pics || [], files = [...later, 'menu'], all = pics.length + files.length; let n = 0; const one = () => Boot.bar(.5 + .3 * ++n / all);
+    await within(web ? 40000 : 5000, Promise.all([...pics.map(i => i.decode().catch(() => {}).then(one)), ...files.map(async f => { while (!Boot.have[f] && Sound.got[f] !== 'none') await wait(50); one(); })]));
+    await within(web ? 9000 : 1000, (async () => { while (Snd.queue.length || Snd.busy) await wait(50); })()); Boot.bar(.85);
+    if (web && !soft) { UI.go('race', { cfg: { mode: 'vs', track: 'ranch', laps: 3 }, loading: true }); await within(9000, Warm.glass(() => true, null)); } Boot.bar(.93); // the race display, drawn once, so the first race starts sooner
+    UI.go(App.save.me ? 'title' : 'name', {}); if (App.early) { App.invited(App.early); App.early = null; } requestAnimationFrame(t => App.frame(t));
+    await within(web ? 5000 : 2000, (async () => { for (let calm = 0, was = 0; calm < 8;) { const t = await new Promise(r => requestAnimationFrame(r)); calm = was && t - was < 50 ? calm + 1 : 0; was = t; } })()); Boot.bar(1);
+    if (web) { boot.querySelector('b').textContent = (UIX.byKeys() ? 'CLICK' : 'TAP') + ' TO START'; await wait(200); const go = new Promise(q => { ready = q; }); boot.classList.add('ready'); await go; try { window.focus(); } catch (e) { /* fine */ } }
+    Snd.wake(); removeEventListener('keydown', began, true); if (App.save.me) setTimeout(() => Snd.tell('title'), 400); boot.classList.add('off'); setTimeout(() => boot.remove(), 350);
+  })();
 })();

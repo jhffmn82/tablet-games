@@ -72,7 +72,7 @@ var UIX = window.UIX || {};
     if (h.battle) {
       const s = Math.max(0, Math.ceil(h.battle.left)); if (s !== was.left) { was.left = s; text(H.clockT, `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`); H.clock.classList.toggle('hot', s <= 10); }
       const G = X.GOALS[goalNow(h)], top = G ? holder(h) : -1, mineNow = h.battle.mine === undefined ? top >= 0 && !!h.battle.score[top] && !!h.battle.score[top].me : !!h.battle.mine; if (mineNow !== was.mine) { was.mine = mineNow; if (mineNow) H.mineI.src = `img/${G ? G.icon : 'star'}.webp`; H.mine.classList.toggle('on', mineNow); }
-      const sig = top + h.battle.score.map(p => p.name + p.n).join(); if (sig !== was.score) { was.score = sig; X.draw(H.board, h.battle.score.map((p, i) => ({ ...p, has: i === top })).sort((a, b) => b.n - a.n).filter((p, i, l) => i < 2 || (l.findIndex(q => q.me) < 2 ? i === 2 : p.me)).map(p => `<div class="${p.me ? 'me' : ''}">${p.has ? X.img(G.icon) : `<i style="background:${p.color}"></i>`}<span>${X.esc(p.name)}</span><b class="t">${p.n}</b></div>`).join('')); }
+      const sig = top + h.battle.score.map(p => p.name + p.n).join(); if (sig !== was.score) { was.score = sig; X.draw(H.board, h.battle.score.map((p, i) => ({ ...p, has: i === top })).sort((a, b) => b.n - a.n).map(p => `<div class="${p.me ? 'me' : ''}">${p.has ? X.img(G.icon) : `<i style="background:${p.color}"></i>`}<span>${X.esc(p.name)}</span><b class="t">${p.n}</b></div>`).join('')); }
     } else {
       if (h.place !== was.place) { gold(H.num, h.place); gold(H.ord, X.ORD[h.place] || 'TH'); if (was.place) pop(H.place); was.place = h.place; }
       if (h.lap !== was.lap || h.laps !== was.laps) { was.lap = h.lap; was.laps = h.laps; text(H.lap, `LAP ${clamp(h.lap, 1, h.laps)}/${h.laps}`); }

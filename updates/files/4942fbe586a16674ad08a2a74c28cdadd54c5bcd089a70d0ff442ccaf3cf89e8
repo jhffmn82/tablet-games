@@ -21,7 +21,7 @@ const TRUCKS = {
 // Prize trucks: beat the challenge and it's yours, free. need: the feat (see App.feat) and how much of it. like: whose gear pairs the computer uses.
 Object.assign(TRUCKS, {
   goose:  { name: 'THE HONKER',    line: 'Rude, loud, and surprisingly fast.', slots: ['S', 'S'], speed: 9.3, accel: 8.4, grip: 7, carry: 5, energy: 5, refill: 10, hull: 7.2, jump: 1.1, mass: .75, habit: { coin: .45, gain: .05 }, pairs: ['magnet', 'nitro', 'spring'], special: 'honk', size: [4.2, 2.9, 3.0], like: 'dunebug', need: ['coins', 25], challenge: 'Grab 25 coins in one race.' },
-  couch:  { name: 'COUCH CRUSHER', line: 'The comfiest seat on the track.', slots: ['M', 'S'], speed: 6.9, accel: 5, grip: 6, carry: 8, energy: 8, refill: 5, hull: 7.8, jump: 1, mass: 1.05, habit: { soak: 11, gain: .06 }, pairs: ['mirror', 'gloves', 'nitro'], special: 'fort', size: [4.6, 3.1, 2.8], like: 'rusty', need: ['team', 1], challenge: 'Win a TEAM UP race with your partner.' },
+  couch:  { name: 'COUCH CRUSHER', line: 'The comfiest seat on the track.', slots: ['M', 'S'], speed: 6.9, accel: 5, grip: 6, carry: 8, energy: 8, refill: 5, hull: 7.8, jump: 1, mass: 1.05, habit: { soak: 11, gain: .06 }, pairs: ['mirror', 'gloves', 'nitro'], special: 'fort', size: [4.6, 3.1, 2.8], like: 'rusty', need: ['clean', 1], challenge: 'Win a race without getting wrecked.' },
   cow:    { name: 'MOO WAGON',     line: 'Now you see it. Now you moo.', slots: ['M', 'M'], speed: 5, accel: 5.6, grip: 7, carry: 10, energy: 12, refill: 10, hull: 11, jump: 1, mass: 1.1, habit: { juggle: .04 }, pairs: ['jack', 'gum', 'decoy'], special: 'poof', size: [4.6, 3.0, 3.6], like: 'scoop', need: ['hits', 15], challenge: 'Hit rivals 15 times in one race or battle.' },
   squid:  { name: 'FISH TANK',     line: 'Eight arms. No license.', slots: ['L', 'S'], speed: 7.1, accel: 6, grip: 6, carry: 12, energy: 4.6, refill: 10, hull: 5.6, jump: 1.1, mass: 1.15, habit: { arms: 5 }, pairs: ['zap', 'magnet', 'shrink'], special: 'grab', size: [5.2, 3.0, 3.2], like: 'trex', need: ['dust', 12], challenge: 'Get 3 stars on all four Dust Bowl tracks.' },
   yeti:   { name: 'SNOW BEAST',    line: 'Big feet. Bigger wheels.', slots: ['L', 'M'], speed: 6.5, accel: 5, grip: 7, carry: 14, energy: 8, refill: 9.5, hull: 8, jump: .9, mass: 1.6, habit: { wild: 1 }, pairs: ['shrink', 'jet', 'snowball'], special: 'storm', size: [5.6, 3.2, 3.3], like: 'recess', need: ['frost', 1], challenge: 'Beat the Frostbite Cup.' },
@@ -181,7 +181,7 @@ const PAINT_STARS = { gold: 36 }; // solid gold: every track won on hard
 // What a crate can hold: free, one use. back: how much likelier for trucks at the back.
 const CRATES = {
   dragon:  { name: 'DRAGON!',       back: .9,
-              shot: { v: 41, life: 10.5, r: 5 }, hit: { hurt: 40, stun: 'ablaze', secs: 3.2, say: 'TOASTED!' } },   // flies up the road and sets everyone in front on fire
+              shot: { v: 41, life: 10.5, r: 5 }, hit: { hurt: 40, stun: 'ablaze', secs: 3.2, sure: 1, say: 'TOASTED!' } },   // flies up the road and sets everyone in front on fire
   ride:    { name: 'ROCKET RIDE',   back: 1,
               lasts: 3.2, boost: .65, pull: 4, grip: 2.4, tough: .2, hit: { hurt: 32, stun: 'pop', secs: 1.0, push: 14, say: 'WHAM!' } },    // strapped to a rocket: it steers itself and nothing stops it
   thunder: { name: 'THUNDERSTORM',  back: .95,
