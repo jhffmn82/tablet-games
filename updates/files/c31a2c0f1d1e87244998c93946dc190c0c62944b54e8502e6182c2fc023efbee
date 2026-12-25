@@ -191,7 +191,7 @@ const ULTS = {};
 
   // What starts an ultimate. HOW[key] = [words, hook]. Deeds fill it (kill, crit, gems, hurt, run). The others fill by themselves, then wait for their moment (WAITS seconds at most) and are half as strong again if it comes.
   const WAITS = 11, HOW = { kill: ['Beat # foes', 'kill'], crit: ['# lucky hits', 'hit'], gems: ['Pick up # gems', 'take'], hurt: ['Each hit you take charges it', 'hurt'], run: ['Keep on walking: it charges', ''], still: ['Stand still: it charges', ''], near: ['Many foes close by: it charges', ''], friend: ['Stand next to your friend', ''], full: ['Stay healthy: it charges', ''], low: ['The more you are hurt, the stronger', ''], art: ['Use your ART', 'tech'], time: ['Comes by itself', ''], spot: ['Step on the bright spot', ''] };
-  const nearN = (sim, p, r, most) => { let n = 0; sim.near(p.x, p.y, r, () => ++n >= most); return n; }, pal = (sim, p, r) => { const q = mates(sim).find(q => q !== p); return !q || (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) < r * r; };
+  const nearN = (sim, p, r, most) => { let n = 0; sim.near(p.x, p.y, r, () => ++n >= most); return n; }, pal = (sim, p, r) => { return !mates(sim).some(q => q !== p) || !!sim.pal(p, r); };
   // Is it the ultimate's own moment?
   const MOMENT = { low: (sim, p) => p.hp < p.max * .6, full: (sim, p) => p.hp > p.max * .85, friend: (sim, p) => pal(sim, p, 5), near: (sim, p) => nearN(sim, p, 6, 6) >= 6, still: (sim, p, m) => m.st >= 12, art: (sim, p, m, id) => !!m[id + '?'] };
   // The way of playing: the first step of a path charges a ring round the ninja (0..1, z.a of the zone 'u.charge') while you play its way. Four levels, each makes you stronger. WAY[kind] = [the new charge, bonus of one level]

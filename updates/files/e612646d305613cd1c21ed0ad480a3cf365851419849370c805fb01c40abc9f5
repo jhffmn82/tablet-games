@@ -131,12 +131,15 @@ var UIX = window.UIX || {};
   X.everyone = () => (App.link && App.link.players && App.link.players.length ? App.link.players : [{ ...App.me, me: true, host: true, here: true }]);
   X.linked = () => X.everyone().length > 1 || App.link.state === 'linked' || App.link.state === 'lost';
   X.guest = () => X.linked() && !App.link.host; // the other tablet decides
-  X.mate = () => X.everyone().find(p => !p.me) || null;
+  X.mate = () => X.everyone().find(p => !p.me) || null; X.mates = () => X.everyone().filter(p => !p.me);
+  X.names = L => { const n = L.map(p => esc(p.name)); return n.length < 2 ? n[0] || 'YOUR FRIEND' : n.slice(0, -1).join(', ') + ' & ' + n[n.length - 1]; };
+  X.waitFor = () => (App.link.host ? X.mates().filter(p => p.here !== false && !p.ready) : []); // the host may not begin before these are ready
+  X.fighting = () => X.mates().filter(p => App.fights.has(p.id)); X.stillSay = () => { const L = X.fighting(); return `${X.names(L)} ${L.length > 1 ? 'ARE' : 'IS'} STILL FIGHTING`; };
   // I left, my friend still fights: back in (where that works; the fight then opens by itself), or something of my own.
   let backAt = 0; X.still = () => { if (!App.friendFights || !X.mate()) { backAt = 0; return ''; } const w = backAt && performance.now() - backAt < 8000; return `${App.canBack ? X.btn('backIn', w ? 'COMING' : 'BACK IN', { color: 'green', svg: w ? X.dots : X.I.go, cls: 'big', off: w, main: true }) : ''}${X.btn('onMyOwn', 'PLAY ALONE', { color: 'gold', cls: 'big', main: !App.canBack })}`; };
   Object.assign(X.act, { backIn() { if (App.backIn()) { backAt = performance.now(); setTimeout(() => UI.refresh(), 8100); } UI.refresh(); }, onMyOwn() { backAt = 0; App.playAlone(); UI.go('map'); } });
-  X.mateName = () => esc((X.mate() || {}).name || 'YOUR FRIEND');
-  X.lost = () => { const m = X.mate(); return !!m && (m.here === false || App.link.state === 'lost'); }; // linked, but out of range just now
+  X.mateName = () => X.names(X.lost() && App.link.host ? X.mates() : X.mates().slice(0, 1));
+  X.lost = () => { const L = X.mates(); return L.length > 0 && (App.link.state === 'lost' || (App.link.host ? L.every(p => p.here === false) : L[0].here === false)); }; // linked, but out of range just now
   // Things come up when they first mean something: the dojo with the first coins, the trees with the first point after a fight, and so on. X.fresh: here now, but never opened yet.
   X.knows = k => {
     const s = App.save || {}, any = o => Object.values(o || {}).some(Boolean), runs = ((s.stats || {}).runs || 0) > 0;

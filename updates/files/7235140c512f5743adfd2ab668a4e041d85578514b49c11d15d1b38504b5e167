@@ -7,7 +7,7 @@
 // say() and wave() carry little here: the run itself goes over stream(), see run.js. Two tablets must play by exactly the same rules, so LINK_VERSION is worked out
 // from the rules themselves (run.js, rulesMark): tablets with different versions say so instead of linking.
 let LINK_VERSION = '1';
-const MAX_PLAYERS = 2;
+const MAX_PLAYERS = 4;
 // Tablets that have played together find each other again by themselves. pals, kept in the save: { role: 'host' | 'guest' | null, for a guest
 // its host's { pid, name, pass }, for a host guests: { pid: { name, pass } }, mute }. The pass is a secret the host gave that guest over the
 // link: whoever knows it comes in without the YES question. auto: this tablet is looking (or findable) on its own, nobody tapped anything.
@@ -86,7 +86,7 @@ class Net {
         const w = this.welcome[e.id]; delete this.welcome[e.id]; if (!w) return;
         let p = this.peers.find(q => q.pid === w.pid); const back = !!p;
         if (!p) this.peers.push(p = this.peer(w.pid, w.name)); else if (p.run !== w.run) Object.assign(p, this.peer(w.pid, w.name)); // its game was restarted: count from the start again
-        p.run = w.run; this.auto = false; const G = this.pals.guests, g = G[w.pid] || { pass: Net.secret(12) }; delete G[w.pid]; G[w.pid] = { ...g, name: w.name }; this.pals.role = 'host'; // the newest last
+        p.run = w.run; p.tablet = w.tablet; this.auto = false; const G = this.pals.guests, g = G[w.pid] || { pass: Net.secret(12) }; delete G[w.pid]; G[w.pid] = { ...g, name: w.name }; this.pals.role = 'host'; // the newest last
         this.up(p, e.id); this.state = 'linked'; this.on.linked(p, back);
       } else {
         let p = this.peers[0]; const back = !!p, h = this.found.find(q => q.pid === this.hostPid) || {}; clearTimeout(this.giveUp); clearTimeout(this.again);
@@ -125,7 +125,8 @@ class Net {
   }, ms); }
 
   // A piece of the run: in order as long as the link is up, lost for good when it isn't (then a whole snapshot follows).
-  stream(m) { for (const p of this.peers) this.raw(p, { k: m }); }
+  // to: only for this player (a snapshot).
+  stream(m, to) { for (const p of this.peers) if (to === undefined || p.pid === to) this.raw(p, { k: m }); }
   raw(p, m) { if (p.up) AndroidLink.send(p.id, JSON.stringify(m)); }
   say(p, m) { const s = { s: ++p.n, m }; if (!p.sent.length) p.owed = performance.now(); p.sent.push(s); this.raw(p, { ...s, a: p.got }); }
   tell(m, except) { for (const p of this.peers) if (p !== except) this.say(p, m); }

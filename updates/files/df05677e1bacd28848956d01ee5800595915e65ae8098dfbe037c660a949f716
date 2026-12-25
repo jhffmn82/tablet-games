@@ -14,12 +14,14 @@ const TUNE = {
   // Bamboo at rank 1: a little tougher again from 6:40 on, so that the first win takes some runs.
   last: (t, rank, area) => (rank === 1 && (!area || area === 'bamboo') ? 1 + .18 * clamp((t - 400) / 120, 0, 1) : 1),
   // Two ninjas: at first only half as many foes again; from 1:30 to 3:30 they grow much tougher (new players get about as far as one alone), and in later areas a little more.
-  duo: (t, rank, n, area) => (n > 1 ? 1.2 + 2 * clamp((t - 90) / 120, 0, 1) + .03 * TUNE.step(rank, area) : 1),
+  duo: (t, rank, n, area) => (n > 1 ? (1.2 + 2 * clamp((t - 90) / 120, 0, 1) + .03 * TUNE.step(rank, area)) * TUNE.crew(n, .65 + .4 * clamp((t - 240) / 240, 0, 1)) : 1),
+  // Three and four ninjas: a bit more of everything than for two, not twice as much. each: how much more for each one past the second.
+  crew: (n, each) => 1 + each * Math.max(0, n - 2),
   dive: .08, dashWait: 5, jumpWait: 4,                                                                 // how hard landings and dives hit (moves.js)
   dmg: (t, rank, area) => (1.7 + t / 243) * (1 + t / 1500) * (1 + .11 * (TUNE.steps[area] || 0) + .035 * TUNE.up(rank, area)), // a rank adds much life but little harm
   speed: (t, rank, area) => 1 + .01 * Math.min(14, TUNE.step(rank, area)),
-  keep: (n, rank, area, t = 0) => (n > 1 ? 1.5 + .35 * clamp((t - 240) / 300, 0, 1) : 1) * (1 + .02 * TUNE.step(rank, area)), // how many enemies at once, times what the area asks for
-  boss: (rank, n, area) => 1.6 * (1 + .12 * ((TUNE.steps[area] || 0) + .2 * TUNE.up(rank, area))) * (n > 1 ? 1.75 : 1),
+  keep: (n, rank, area, t = 0) => (n > 1 ? (1.5 + .35 * clamp((t - 240) / 300, 0, 1)) * TUNE.crew(n, .25) : 1) * (1 + .02 * TUNE.step(rank, area)), // how many enemies at once, times what the area asks for
+  boss: (rank, n, area) => 1.6 * (1 + .12 * ((TUNE.steps[area] || 0) + .2 * TUNE.up(rank, area))) * (n > 1 ? 1.75 * TUNE.crew(n, .75) : 1),
   need: lv => [5, 15, 28, 44, 62, 84, 108, 135, 166, 200, 238, 280, 328, 384][lv - 1] || Math.floor(8 + lv * 7 + lv * lv * 1.75),                        // team experience from level lv to lv + 1
   bossSecs: 1.8,                                                              // the boss has at least the health the team takes from the crowd in so many seconds
   tire: t => (t > 60 ? (t - 60) * .04 : 0),                                 // a boss gets tired: so much more harm it takes after t seconds of fighting
@@ -27,7 +29,7 @@ const TUNE = {
   most: .35,                                                                // no single hit takes more than this share of the full health
   bond: .15,                                                                // two ninjas close together: so much more harm
   vetStart: 1.6,                                                            // players past their fourth run: so many more foes in the first minute and a half
-  xpShare: n => (n > 1 ? .72 : 1),                                          // two ninjas gather faster: each gem is worth this much
+  xpShare: n => (n > 1 ? .72 / TUNE.crew(n, .4) : 1),                                          // two ninjas gather faster: each gem is worth this much
   // A guardian is as strong as the crowd is at that moment, so an early one can be won with what a ninja has early, and it grows all the time. at: when its corner calls. Long before that a little more, or it would fall in no time.
   lair: (t, at) => 1 + .5 * clamp(1 - t / at, 0, 1),
   guard: .55, kiPerKill: .15, kiKills: 6, kiPerSecond: 2, kiFull: 100,

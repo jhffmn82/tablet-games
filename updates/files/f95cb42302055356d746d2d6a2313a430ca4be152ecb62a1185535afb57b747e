@@ -267,7 +267,7 @@
     const S = sim.S, m = e.mem, H = e.home, from = q => D.len(q.x - H[0], q.y - H[1]), up = S.P.filter(q => !q.down && !q.gone), t = now(sim) - e.at - 1; let near = 99; for (const q of up) near = Math.min(near, from(q));
     if (e.mode === 'sleep') {
       if (near > WAKE) { e.x = H[0]; e.y = H[1]; return; } // its strength is that of this moment, however long it has slept
-      e.max = e.hp = Math.round(d.hp * TUNE.hp(S.time / TICKS, sim.rank, sim.humans, S.cfg.area) * (sim.humans > 1 ? 1.8 : 1)); e.spd = d.speed * TUNE.speed(S.time / TICKS, sim.rank, S.cfg.area); e.hid = 0; m.ph = m.gone = 0; m.last = m.old = m.next = ''; m.who = sim.closest(e.x, e.y); go(sim, e, 'turn', 'roar'); awake(sim, e, 1); return;
+      e.max = e.hp = Math.round(d.hp * TUNE.hp(S.time / TICKS, sim.rank, sim.humans, S.cfg.area) * (sim.humans > 1 ? 1.8 * TUNE.crew(sim.humans, .3) : 1)); e.spd = d.speed * TUNE.speed(S.time / TICKS, sim.rank, S.cfg.area); e.hid = 0; m.ph = m.gone = 0; m.last = m.old = m.next = ''; m.who = sim.closest(e.x, e.y); go(sim, e, 'turn', 'roar'); awake(sim, e, 1); return;
     }
     m.gone = near > LOSE ? m.gone + 1 : 0;
     if (e.mode === 'home') {
@@ -290,7 +290,7 @@
   // of ordinary foes already stand within 6 metres. The others wait. how 1: may begin together with another; 2: its own attack (d.hit, d.big): a strong one waits till nobody strong attacks and few warnings stand. Counted once a tick.
   const WARN = { aim: 1, wind: 1, swing: 1, hit: 1, rise: 1, fall: 1, step: 1, fuse: 1, gone: 1, cut: 1 }, FEW = { blink: 1, bomb: 1, drop: 1 }, CROWD = 6; let told = { S: null, tick: -1 };
   const tally = S => {
-    const n = [0, 0], big = [0, 0], pend = [0, 0], zone = [0, 0], elite = [0, 0], kind = [{}, {}], from = {}, great = {}; told = { S, tick: S.tick, n, big, pend, zone, elite, kind };
+    const z0 = () => S.P.map(() => 0), n = z0(), big = z0(), pend = z0(), zone = z0(), elite = z0(), kind = S.P.map(() => ({})), from = {}, great = {}; told = { S, tick: S.tick, n, big, pend, zone, elite, kind };
     for (const e of S.E) if (ENEMIES[e.kind].phases) great[e.id] = 1;
     for (const z of S.Z) if (z.foe && !great[z.src] && z.life > z.age && (z.look === 'foe.aim' || z.age <= z.delay && z.delay < 1e5) && z.look.slice(0, 4) === 'foe.') { if (z.src) from[z.src] = 1; for (const q of S.P) if (D.len(z.x - q.x, z.y - q.y) < 6) zone[q.k]++; }
     for (const e of S.E) if (!e.dead && (WARN[e.mode] || great[e.id] && e.mode && e.mode !== 'sleep')) for (const q of S.P) if (far(e, q) < 13) { n[q.k]++; if (great[e.id]) big[q.k] = 1; else { kind[q.k][e.kind] = (kind[q.k][e.kind] || 0) + 1; if (!from[e.id]) pend[q.k]++; if (e.elite && e.mode === 'hit') elite[q.k]++; } }

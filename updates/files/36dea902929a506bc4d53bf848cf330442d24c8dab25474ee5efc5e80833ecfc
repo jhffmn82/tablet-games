@@ -8,11 +8,11 @@ var UIX = window.UIX || {};
   X.hudInit = root => {
     R = X.el('div', 'fight'); R.hidden = true;
     R.innerHTML = `<div class="low"></div>
-      <div class="ptrs">${'<div class="ptr"><div class="dir"><i></i></div><div class="chip"><img class="i" alt=""></div><b class="t"></b></div>'.repeat(6)}</div>
+      <div class="ptrs">${'<div class="ptr"><div class="dir"><i></i></div><div class="chip"><img class="i" alt=""></div><b class="t"></b></div>'.repeat(8)}</div>
       <div class="lift"><svg viewBox="0 0 100 100"><circle class="bed" cx="50" cy="50" r="42"/><circle class="arc" cx="50" cy="50" r="42" pathLength="100"/></svg>${X.img('revive')}</div>
       <div class="xp"><i></i></div><div class="lv"><b class="t">1</b></div>
       <div class="meb"><div class="face3"><img class="i" alt=""></div><div class="hp"><u></u><i></i><s></s></div><b class="t num"></b><img class="i again" alt="" hidden><div class="held w">${slot.repeat(SLOTS.weapons)}</div><div class="held x"></div></div>
-      <div class="mateb" hidden><div class="face3"><img class="i" alt=""></div><b class="t name"></b><div class="hp"><u></u><i></i><s></s></div>${X.img('spirit', 'full')}${X.img('bond', 'tie')}</div>
+      <div class="mates">${`<div class="mateb" hidden><div class="face3"><img class="i" alt=""></div><b class="t name"></b><div class="hp"><u></u><i></i><s></s></div>${X.img('spirit', 'full')}${X.img('bond', 'tie')}</div>`.repeat(3)}</div>
       <div class="mid"><b class="t clock">0:00</b><div class="road"><i></i><div class="mark"></div>${X.img('ogre')}</div></div>
       <div class="boss" hidden><b class="t"></b><div class="hp"><u></u><i></i></div>${X.img('ogre')}</div>
       <div class="btn ink sq pausebtn" data-do="pause">${X.I.pause}</div>
@@ -23,7 +23,7 @@ var UIX = window.UIX || {};
       <div class="shouts"></div>`;
     root.appendChild(R); const q = s => R.querySelector(s), bar = b => ({ box: b, fill: b.querySelector('i'), lag: b.querySelector('u'), shield: b.querySelector('s') });
     H = { low: q('.low'), xp: q('.xp i'), lv: q('.lv b'), lvBox: q('.lv'), me: q('.meb'), mePic: q('.meb .face3 .i'), hp: bar(q('.meb .hp')), hpN: q('.meb .num'), again: q('.meb .again'), x: q('.held.x'), w: [...R.querySelectorAll('.held.w .slot')].map(kid),
-      mate: q('.mateb'), matePic: q('.mateb .face3 .i'), mateName: q('.mateb .name'), mateHp: bar(q('.mateb .hp')), mateKi: q('.mateb .full'), tie: q('.mateb .tie'), clock: q('.clock'), road: q('.road'), mark: q('.road .mark'), boss: q('.boss'), bossName: q('.boss b'), bossHp: bar(q('.boss .hp')),
+      mates: q('.mates'), mate: [...R.querySelectorAll('.mateb')].map(d => ({ d, pic: d.querySelector('.face3 .i'), name: d.querySelector('.name'), hp: bar(d.querySelector('.hp')), ki: d.querySelector('.full'), tie: d.querySelector('.tie') })), clock: q('.clock'), road: q('.road'), mark: q('.road .mark'), boss: q('.boss'), bossName: q('.boss b'), bossHp: bar(q('.boss .hp')),
       knob: q('.knob .i'), tech: q('.pad.tech'), techPic: q('.pad.tech .i'), techCap: q('.pad.tech .cap'), ki: q('.pad.tech .shade'), feet: q('.feet'), dBox: q('.feet .d'), dBar: q('.feet .d i'), jBox: q('.feet .j'), jBar: q('.feet .j i'), near: q('.near2'), teach: q('.teach'), lift: q('.lift'), arc: q('.lift .arc'), busy: q('.busy'), busyPic: q('.busy .i'), busyT: q('.busy b'), pickFor: q('.pickfor'), shouts: q('.shouts'), pows: [...R.querySelectorAll('.pw')].map(d => ({ d, pic: d.querySelector('.i'), shade: d.querySelector('.shade') })), note: q('.note'),
       ptr: [...R.querySelectorAll('.ptr')].map(d => ({ d, dir: d.querySelector('.dir'), pic: d.querySelector('.i'), t: d.querySelector('b'), was: {} })) };
     X.inputInit(R); addEventListener('resize', size); size();
@@ -44,8 +44,9 @@ var UIX = window.UIX || {};
   // The guardian of a far corner this ninja is fighting: it gets the bar at the top, like the boss, but gold.
   const guard = (sim, p) => { const L = sim.S.area && sim.S.area.lairs; let e = null, ed = 484; if (L && !p.gone) for (const o of L) { const g = sim.enemy(o.e), q = sim.map.plan.pois[o.i]; if (!g || g.mode === 'sleep') continue; const d = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y); if (d < ed) { ed = d; e = g; } } return e; };
   const ashes = p => p.talents.includes('ember.ashes');
+  const pals = []; // my friends in this fight, in the order they came
   X.hud = run => {
-    if (!live || !run || !run.sim) return; X.run = run; const S = run.S, p = run.p, s = run.sim.H[p.k].s, t = S.time / TICKS, team = S.team, mate = S.P.find(q => q !== p) || null, here = mate && !mate.gone; n++;
+    if (!live || !run || !run.sim) return; X.run = run; const S = run.S, p = run.p, s = run.sim.H[p.k].s, t = S.time / TICKS, team = S.team, sim = run.sim; n++; pals.length = 0; for (const q of S.P) if (q !== p && !q.gone) pals.push(q);
     if (is('style', p.style)) R.style.cssText = X.vars(p.style);
     // me
     src('mePic', H.mePic, X.heroPic(p.hero)); const hp = Math.max(0, p.hp) / p.max; scale('hp', H.hp.fill, hp); scale('hpl', H.hp.lag, hp); scale('sh', H.hp.shield, p.shield / p.max); text('hpN', H.hpN, String(Math.ceil(Math.max(0, p.hp)))); cls('weak', H.me, 'weak', hp < .3); show('again', H.again, p.lives > 0); if (p.lives > 0) src('againP', H.again, ashes(p) ? X.perkPic('ember.ashes') : 'revive'); /* gets up once more: Rise from Ashes, or Second Chance from the dojo */ fade('low', H.low, p.down ? 1 : hp < .35 ? Math.round((1 - hp / .35) * 5) / 6 + .1 : 0);
@@ -54,19 +55,20 @@ var UIX = window.UIX || {};
     scale('xp', H.xp, team.xp / team.need); if (is('lv', team.lv)) { H.lv.textContent = 'LV ' + team.lv; if (team.lv > 1) pop(H.lvBox); } text('clock', H.clock, X.clock(t));
     const len = run.sim.map.def.length || TUNE.length, boss = S.dir.boss ? run.sim.enemy(S.dir.boss) : guard(run.sim, p); show('road', H.road, t < len && !boss); if (t < len) { const v = Math.round(t / len * 400) / 4; if (is('mark', v)) H.mark.style.transform = `translate3d(${v}%,0,0)`; }
     show('boss', H.boss, !!boss); cls('bossy', R, 'bossy', !!boss); cls('keeper', H.boss, 'keeper', !S.dir.boss); if (boss) { text('bossName', H.bossName, String((ENEMIES[boss.kind] || {}).name || 'BOSS').toUpperCase()); scale('bossHp', H.bossHp.fill, boss.hp / boss.max); scale('bossL', H.bossHp.lag, boss.hp / boss.max); }
-    // the partner
-    show('mate', H.mate, here); if (here) {
-      if (is('mstyle', mate.style)) H.mate.style.cssText = X.vars(mate.style); src('matePic', H.matePic, X.heroPic(mate.hero)); const away = run.role === 'host' && mate.bot; text('mname', H.mateName, away ? 'LOOKING...' : String(mate.name).toUpperCase()); const v = Math.max(0, mate.hp) / mate.max; scale('mhp', H.mateHp.fill, v); scale('mhpl', H.mateHp.lag, v); scale('msh', H.mateHp.shield, mate.shield / mate.max); cls('mdown', H.mate, 'down', mate.down); cls('mbot', H.mate, 'bot', mate.bot); fade('mki', H.mateKi, mate.ki >= TUNE.kiFull ? 1 : 0); fade('tie', H.tie, Math.round(.15 * 20 + team.bond * 17) / 20);
+    // the friends: one tall bar, two or three smaller ones
+    cls('few', H.mates, 'few', pals.length > 1); const linked = pals.length && p.bond > .15 ? sim.pal(p, 12) : null;
+    for (let i = 0; i < 3; i++) { const M = H.mate[i], q = pals[i]; show('mate' + i, M.d, !!q); if (!q) continue;
+      if (is('mstyle' + i, q.style)) M.d.style.cssText = X.vars(q.style); src('matePic' + i, M.pic, X.heroPic(q.hero)); const away = run.role === 'host' && q.bot; text('mname' + i, M.name, away ? 'LOOKING...' : String(q.name).toUpperCase()); const v = Math.max(0, q.hp) / q.max; scale('mhp' + i, M.hp.fill, v); scale('mhpl' + i, M.hp.lag, v); scale('msh' + i, M.hp.shield, q.shield / q.max); cls('mdown' + i, M.d, 'down', q.down); cls('mbot' + i, M.d, 'bot', q.bot); fade('mki' + i, M.ki, q.ki >= TUNE.kiFull ? 1 : 0); fade('tie' + i, M.tie, pals.length > 1 && q !== linked ? 0 : Math.round(.15 * 20 + p.bond * 17) / 20);
     }
     // ART stays where it is: dark and filling up like a cup, bright with a ring when it can be used
-    const full = p.ki >= TUNE.kiFull && p.tech <= 0, close = here && !mate.down && (mate.x - p.x) * (mate.x - p.x) + (mate.y - p.y) * (mate.y - p.y) < 144, twin = close && full && S.tick - mate.techAt < TICKS * 5 && !!TWINS[[p.style, mate.style].sort().join('+')];
-    src('techPic', H.techPic, X.artPic(p.hero)); src('knob', H.knob, 'e-' + p.style); rise('ki', H.ki, p.tech > 0 ? 0 : full ? 1 : p.ki / TUNE.kiFull); cls('ready', H.tech, 'ready', full); cls('twin', H.tech, 'twin', twin); if (is('cap', twin ? 2 : full ? 1 : 0)) { H.techCap.textContent = twin ? 'TWIN!' : ''; if (twin) H.tech.style.setProperty('--m', X.style(mate.style).color); }
+    const full = p.ki >= TUNE.kiFull && p.tech <= 0, other = full && pals.length ? sim.pal(p, 12, o => S.tick - o.techAt < TICKS * 5) : null, twin = !!other && !!TWINS[[p.style, other.style].sort().join('+')]; // the rules' own answer: the closest one who has just used theirs
+    src('techPic', H.techPic, X.artPic(p.hero)); src('knob', H.knob, 'e-' + p.style); rise('ki', H.ki, p.tech > 0 ? 0 : full ? 1 : p.ki / TUNE.kiFull); cls('ready', H.tech, 'ready', full); cls('twin', H.tech, 'twin', twin); if (is('cap', twin ? 2 : full ? 1 : 0)) { H.techCap.textContent = twin ? 'TWIN!' : ''; if (twin) H.tech.style.setProperty('--m', X.style(other.style).color); }
     // jump and dash are touches, not buttons: what is used up fills again in a tiny bar at the ninja's feet, and only while it does
     const V = App.view, m = V && V.eng && V.eng.vp, dl = p.dashes < s.dashes - .01, jl = p.jumps < s.jumps - .01, low = (dl || jl) && !p.down; fade('feet', H.feet, low ? 1 : 0); fade('fd', H.dBox, dl ? 1 : 0); fade('fj', H.jBox, jl ? 1 : 0);
     if (low && m) { const a = V.where ? V.where(p) : [p.x, p.y]; spot(m, a[0], a[1], 0, at); const x = Math.round(at.x), y = Math.round(at.y + 2.6 * rem); if (is('fx', x) | is('fy', y)) H.feet.style.transform = `translate3d(${x}px,${y}px,0)`; scale('fdv', H.dBar, p.dashes / s.dashes); scale('fjv', H.jBar, p.jumps / s.jumps); }
     // still choosing over there
-    const busy = S.phase === 'choose' && !p.offers && here && !!mate.offers; show('busy', H.busy, busy); if (busy) { src('busyPic', H.busyPic, X.heroPic(mate.hero)); text('busyT', H.busyT, String(mate.name).toUpperCase() + ' IS CHOOSING'); show('pickFor', H.pickFor, !!App.canHurry); }
-    world(run, S, p, here ? mate : null); if (n % 4 === 0) teach(p, S);
+    const slow = S.phase === 'choose' && !p.offers && pals.find(q => q.offers), busy = !!slow; show('busy', H.busy, busy); if (busy) { src('busyPic', H.busyPic, X.heroPic(slow.hero)); text('busyT', H.busyT, String(slow.name).toUpperCase() + ' IS CHOOSING'); show('pickFor', H.pickFor, !!App.canHurry); }
+    world(run, S, p); if (n % 4 === 0) teach(p, S);
   };
   // What is not needed to fight (coins, foes beaten, scrolls, levels of things) stands on the pause card. Power-ups at work in the middle at the bottom, each with its time running out over it.
   let powN = 0, seenPow = {}; const run2 = [];
@@ -111,23 +113,23 @@ var UIX = window.UIX || {};
     if (!o.spent && !o.counted && o.on > TICKS * 1.5) { o.counted = true; } if (!o.spent && o.on > 6 * TICKS) o.spent = true; return o.spent ? '' : word;
   };
   const tagged = tick => { for (const w in tags) { const o = tags[w]; if (o.counted && (o.spent || tick - o.last > 10 * TICKS)) { o.counted = false; X.pref('words', { ...X.prefs.words, [w]: ((X.prefs.words || {})[w] || 0) + 1 }); } } };
-  function world(run, S, p, mate) {
+  function world(run, S, p) {
     const V = App.view, m = V && V.eng && V.eng.vp; if (!m) return;
     if (n % 10 === 1) {
-      tagged(S.tick); marks = []; if (mate) marks.push({ k: 'mate', at: mate, pic: X.heroPic(mate.hero), c: X.style(mate.style).color, word: mate.down ? 'HELP!' : '', say: 'FRIEND', z: 1 });
+      tagged(S.tick); marks = []; for (const q of pals) marks.push({ k: 'mate', at: q, pic: X.heroPic(q.hero), c: X.style(q.style).color, word: q.down ? 'HELP!' : '', say: 'FRIEND', z: 1 });
       const near = []; for (const g of S.G) if (g.kind === 'chest' || g.kind === 'scroll') near.push({ k: g.kind, at: g, say: g.kind === 'chest' ? 'CHEST' : 'SCROLL', pic: g.kind === 'chest' ? 'chest' : 'n-book', c: '#ffc629', z: .4 }); if (S.dir.boss) near.length = 0; for (const e of S.E) if (e.boss || (e.chest && !S.dir.boss)) near.push({ k: 'foe', at: e, say: e.boss ? 'BOSS' : 'FOE', pic: 'ogre', c: '#ff4a3a', z: 1 });
       const more = run.sim.map.def.marks; if (more && !S.dir.boss) for (const q of more(run.sim, p) || []) near.push({ k: 'find', at: q, say: q.pic === 'ogre' && q.color === '#ffc629' ? 'GUARD' : WORD[q.pic], pic: X.has(q.pic) ? q.pic : 'star', c: q.color || '#7dffb0', z: .5 });
       for (const q of near) q.d = (q.at.x - p.x) * (q.at.x - p.x) + (q.at.y - p.y) * (q.at.y - p.y) - (q.k === 'foe' ? 400 : 0); near.sort((a, b) => a.d - b.d); for (let i = 1; i < near.length; i++) { const q = near[i], h = Math.atan2(q.at.y - p.y, q.at.x - p.x); for (let j = 0; j < i; j++) { const o = near[j], c = Math.cos(h - Math.atan2(o.at.y - p.y, o.at.x - p.x)); if (o.pic === q.pic && c > .92) { near.splice(i--, 1); break; } } } // two of a kind the same way: the nearer one is enough
-      marks.push(...near.slice(0, H.ptr.length - marks.length));
+      marks.push(...near.slice(0, pals.length > 1 ? 5 : 6 - marks.length));
     }
-    const mx = 5.5 * rem, top = (S.dir.boss || guard(run.sim, p) ? 24 : 20.5) * rem, bot = 6 * rem, cx = W / 2, cy = HH / 2;
+    const mx = 5.5 * rem, top = (S.dir.boss || guard(run.sim, p) ? 24 : 20.5) * rem, bot = 6 * rem, cx = W / 2, cy = HH / 2, low = (pals.length > 1 ? 21 + 6.2 * pals.length : 30) * rem;
     for (let i = 0; i < H.ptr.length; i++) {
       const q = H.ptr[i], k = marks[i], w = q.was; let on = false;
       if (k && !(k.at.gone || k.at.dead || k.at.kind === '')) {
         const a = k.k === 'mate' && V.where ? V.where(k.at) : null; spot(m, a ? a[0] : k.at.x, a ? a[1] : k.at.y, k.z, at); if (at.back) { at.x = cx + (k.at.x - p.x) * 999; at.y = cy + 9999; }
         const off = at.x < -rem || at.x > W + rem || at.y < rem || at.y > HH + rem; on = off;
         if (off) { // along the line from the middle to it, as far as a frame that keeps clear of the bars and the buttons
-          const dx = at.x - cx, dy = at.y - cy, f = Math.min(Math.abs((cx - mx) / (dx || 1e-6)), Math.abs((dy < 0 ? cy - top : cy - bot) / (dy || 1e-6))); let x = cx + dx * f, y = cy + dy * f; const br = W - 38 * rem; if (x > br && y > HH - 44 * rem) { if (dx * 1.2 > dy) { y = HH - 46 * rem; x = W - mx; } else x = br; } if (x < 30 * rem && y < 30 * rem) { if (y < x) x = 32 * rem; else y = 31 * rem; } if (x < 32 * rem && y > HH - 32 * rem) { if (HH - y < x) x = 33 * rem; else y = HH - 33 * rem; }
+          const dx = at.x - cx, dy = at.y - cy, f = Math.min(Math.abs((cx - mx) / (dx || 1e-6)), Math.abs((dy < 0 ? cy - top : cy - bot) / (dy || 1e-6))); let x = cx + dx * f, y = cy + dy * f; const br = W - 38 * rem; if (x > br && y > HH - 44 * rem) { if (dx * 1.2 > dy) { y = HH - 46 * rem; x = W - mx; } else x = br; } if (x < 30 * rem && y < low) { if (y < x) x = 32 * rem; else y = low + rem; } if (x < 32 * rem && y > HH - 32 * rem) { if (HH - y < x) x = 33 * rem; else y = HH - 33 * rem; }
           if (x > W - 27 * rem && y < 26 * rem) y = 26 * rem; if (powN && y > HH - 16 * rem && Math.abs(x - W * .47) < 26 * rem) y = HH - 17 * rem; // clear of relics and running power-ups
           for (let j = 0; j < i; j++) { const o = H.ptr[j].was; if (o.on && Math.abs(o.x - x) < 8.2 * rem && Math.abs(o.y - y) < 9.4 * rem) { if (y < HH * .3 || y > HH * .8) x = o.x + (o.x > cx ? -8.4 : 8.4) * rem; else y = o.y + (o.y > cy ? -9.6 : 9.6) * rem; } } // side by side, not on top of each other
           const r = Math.round(Math.atan2(dy, dx) * 57.3); x = Math.round(x); y = Math.round(y); if (w.x !== x || w.y !== y) { w.x = x; w.y = y; q.d.style.transform = `translate3d(${x}px,${y}px,0)`; } if (w.r !== r) { w.r = r; q.dir.style.transform = `rotate(${r}deg)`; } if (w.pic !== k.pic) { w.pic = k.pic; q.pic.src = X.src(k.pic); } if (w.c !== k.c) { w.c = k.c; q.d.style.setProperty('--k', k.c); } if (w.k !== k.k) { w.k = k.k; q.d.className = 'ptr ' + k.k; }
@@ -137,7 +139,7 @@ var UIX = window.UIX || {};
       }
       if (w.on !== on) { w.on = on; q.d.style.opacity = on ? 1 : 0; }
     }
-    const fallen = p.down ? p : mate && mate.down ? mate : null; if (is('lift', !!fallen)) H.lift.style.opacity = fallen ? 1 : 0; // the ring that fills while somebody is picked up
+    let fallen = p.down ? p : null; if (!fallen) for (const q of pals) if (q.down && (!fallen || q.up > fallen.up)) fallen = q; if (is('lift', !!fallen)) H.lift.style.opacity = fallen ? 1 : 0; // the ring that fills while somebody is picked up
     if (fallen) { const a = V.where ? V.where(fallen) : [fallen.x, fallen.y]; spot(m, a[0], a[1], .5, at); const x = Math.round(at.x), y = Math.round(at.y); if (is('lx', x) | is('ly', y)) H.lift.style.transform = `translate3d(${x}px,${y}px,0)`; const v = Math.round(fallen.up * 100); if (is('up', v)) H.arc.style.strokeDasharray = `${v} 100`; }
   }
   X.artOn = () => !!was.ready;

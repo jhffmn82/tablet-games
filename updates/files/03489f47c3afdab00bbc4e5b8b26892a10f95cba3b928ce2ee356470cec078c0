@@ -10,14 +10,14 @@ class Sim {
   constructor(cfg, S) {
     this.out = []; this.H = []; this.gearOf = new Map();
     if (S) { this.S = S; this.wake(); return; }
-    this.S = { tick: 0, time: 0, rng: cfg.seed | 0, id: 1, phase: 'play', cfg, P: [], E: [], B: [], Z: [], A: [], G: [], team: { xp: 0, need: TUNE.need(1), lv: 1, coins: 0, kills: 0, marks: 0, bond: 0, relics: [], links: [] }, dir: { wave: -1, acc: 0, moment: 0, boss: 0, beaten: 0, power: 750, half: 0, rest: 0, row: 0, last: -99 }, area: {}, flow: [-1, -1], paused: '', got: {} };
+    this.S = { tick: 0, time: 0, rng: cfg.seed | 0, id: 1, phase: 'play', cfg, P: [], E: [], B: [], Z: [], A: [], G: [], team: { xp: 0, need: TUNE.need(1), lv: 1, coins: 0, kills: 0, marks: 0, bond: 0, relics: [], links: [] }, dir: { wave: -1, acc: 0, moment: 0, boss: 0, beaten: 0, power: 750, half: 0, rest: 0, row: 0, last: -99 }, area: {}, flow: [-1, -1, -1, -1], paused: '', got: {} };
     this.map = Sim.map(cfg.area);
-    cfg.players.forEach((c, k) => { const s = this.map.starts[k] || this.map.starts[0]; this.S.P.push({ k, name: c.name, hero: c.hero, style: c.style, x: s[0], y: s[1], ox: s[0], oy: s[1], h: 0, mv: 0, hp: 1, max: 1, inv: 0, hit: -99, down: 0, up: 0, dashes: 1, jumps: 1, jumpAt: -99, air: 0, dive: 0, closeAt: -99, dashT: 0, dashH: 0, dashAt: -99, ki: 0, kiRoom: 0, tech: 0, techAt: -999, techN: 0, weapons: [], charms: [], perks: [...(c.perks || [])], talents: [], buffs: [], shield: 0, shove: [0, 0, 0], warp: [0, 0, 0], slow: 0, slowT: 0, stunT: 0, offers: null, due: 0, chest: 0, treasure: 0, study: 0, scrolls: c.scroll && SCROLLS[c.scroll] ? [c.scroll] : [], rerolls: 0, lives: 0, kills: 0, healed: 0, revived: 0, dmg: {}, bot: 0, gone: 0, rev: 0, mem: {} }); });
+    cfg.players.forEach((c, k) => { const B = this.map.starts, s = B[k] || (k > 1 && B[k - 2] ? [B[k - 2][0], B[k - 2][1] + 2] : B[0]); this.S.P.push({ k, name: c.name, hero: c.hero, style: c.style, x: s[0], y: s[1], ox: s[0], oy: s[1], h: 0, mv: 0, hp: 1, max: 1, inv: 0, hit: -99, down: 0, up: 0, dashes: 1, jumps: 1, jumpAt: -99, air: 0, dive: 0, closeAt: -99, dashT: 0, dashH: 0, dashAt: -99, ki: 0, kiRoom: 0, tech: 0, techAt: -999, techN: 0, weapons: [], charms: [], perks: [...(c.perks || [])], talents: [], buffs: [], shield: 0, shove: [0, 0, 0], warp: [0, 0, 0], slow: 0, slowT: 0, stunT: 0, offers: null, due: 0, chest: 0, treasure: 0, study: 0, scrolls: c.scroll && SCROLLS[c.scroll] ? [c.scroll] : [], rerolls: 0, lives: 0, kills: 0, healed: 0, revived: 0, dmg: {}, bot: 0, gone: 0, rev: 0, bond: 0, mem: {} }); });
     this.wake(); for (const p of this.S.P) { this.restat(p); p.hp = p.max; p.dashes = this.H[p.k].s.dashes; p.rerolls = this.H[p.k].s.rerolls; p.lives = this.H[p.k].s.lives; for (let i = 0; i < (cfg.players[p.k].lv || 1); i++) this.learn(p, cfg.players[p.k].weapon); this.hook(p, 'start'); }
     if (this.map.def.start) this.map.def.start(this);
   }
   // After a snapshot: rebuild what is worked out from the state.
-  wake() { this.map = this.map || Sim.map(this.S.cfg.area); this.map.gates(this.S.area.gates | 0); this.byId = new Map(); for (const e of this.S.E) this.byId.set(e.id, e); for (const p of this.S.P) this.restat(p, true); this.head = new Int32Array(this.map.gw * this.map.gh); this.next = new Int32Array(MAX.enemies + 80); this.grid(); this.fields = [null, null]; this.S.flow.forEach((c, k) => { if (c >= 0) this.fields[k] = this.map.flood(c, this.fields[k]); }); }
+  wake() { this.map = this.map || Sim.map(this.S.cfg.area); this.map.gates(this.S.area.gates | 0); this.byId = new Map(); for (const e of this.S.E) this.byId.set(e.id, e); for (const p of this.S.P) this.restat(p, true); this.head = new Int32Array(this.map.gw * this.map.gh); this.next = new Int32Array(MAX.enemies + 80); this.grid(); this.fields = [null, null, null, null]; this.S.flow.forEach((c, k) => { if (c >= 0) this.fields[k] = this.map.flood(c, this.fields[k]); }); }
   static map(id) { const M = Sim.maps || (Sim.maps = {}); return M[id] || (M[id] = new AreaMap(AREAS[id], id)); }
 
   // --- chance and small helpers
@@ -30,6 +30,8 @@ class Sim {
   enemy(id) { return this.byId.get(id) || null; }
   get rank() { return this.S.cfg.rank || 1; }
   get humans() { return this.S.P.length; }
+  // The friend a ninja does things with, of up to three: whoever is closest, standing, within r metres. ok(q): only these.
+  pal(p, r = 1e4, ok) { let b = null, bd = r * r; for (const q of this.S.P) { if (q === p || q.gone || q.down || ok && !ok(q)) continue; const d = (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y); if (d < bd) { bd = d; b = q; } } return b; }
 
   // --- a ninja's numbers: style + charms + perks + buffs + what they bring from home
   restat(p, quiet) {
@@ -100,7 +102,7 @@ class Sim {
 
   // --- harm. o: { by: ninja k or -1, w: weapon id, crit: chance, push, x, y (where it came from), proc: 0..1 how much the style's hooks count, kind: 'burn' ..., quiet }
   hurt(e, dmg, o = {}) {
-    if (e.dead || e.hid || e.age < 2 && e.boss) return false; const S = this.S, p = o.by >= 0 ? S.P[o.by] : null; let k = p ? 1 + TUNE.bond * S.team.bond : 1, crit = false, block = 0; if (e.guard) k *= 1 - e.guard;
+    if (e.dead || e.hid || e.age < 2 && e.boss) return false; const S = this.S, p = o.by >= 0 ? S.P[o.by] : null; let k = p ? 1 + TUNE.bond * p.bond : 1, crit = false, block = 0; if (e.guard) k *= 1 - e.guard;
     if (e.front && !o.kind) { const fx = o.x === undefined ? (p ? p.x : e.x) : o.x, fy = o.y === undefined ? (p ? p.y : e.y) : o.y, dx = fx - e.x, dy = fy - e.y, l = Math.sqrt(dx * dx + dy * dy); if (dx * D.cos(e.h) + dy * D.sin(e.h) > .3 * l) { k *= 1 - e.front; block = 1; } } // a shield held to the front
     if (e.fx) for (const n in e.fx) { const d = STATUS[n]; if (d && d.taken) k *= d.taken(e.fx[n], o, e); }
     if (p && (e.elite || e.boss || ENEMIES[e.kind].mini || ENEMIES[e.kind].guardian)) for (const id of p.scrolls) k *= SCROLLS[id].hunt || 1;
@@ -139,7 +141,7 @@ class Sim {
   // Back on the ground: what stands there is pushed away. Moves get you out of trouble; they are no way to beat foes.
   land(p) { const M = MOVES[p.style], dive = p.dive, n = this.blast(p.x, p.y, 1.6, 2, { by: p.k, push: 4, proc: 0, kind: 'move' }); p.dive = 0; p.inv = Math.max(p.inv, dive ? 8 : 4); this.tell('land', { p: p.k, x: p.x, y: p.y, dive, n, style: p.style }); if (M) M[dive ? 'dive' : 'land'](this, p); this.hook(p, 'land', dive); }
   fall(p) { p.air = 0; p.hp = 0; if (p.lives > 0) { p.lives--; p.hp = Math.round(p.max * .6); p.inv = 75; this.blast(p.x, p.y, 5, 40, { by: p.k, push: 3, proc: 0, kind: 'rise' }); this.tell('rise', { p: p.k, x: p.x, y: p.y, own: 1 }); return; } p.down = 1; p.up = 0; this.tell('down', { p: p.k, x: p.x, y: p.y }); }
-  heal(p, n, quiet, shared) { if (!shared && this.S.team.relics.includes('bowl')) for (const q of this.S.P) if (q !== p) this.heal(q, n * .7, true, 1); if (p.down || p.gone) return; const was = p.hp; p.hp = Math.min(p.max, p.hp + n); const g = p.hp - was; p.healed += g; if (g >= 1 && !quiet) this.tell('heal', { p: p.k, x: p.x, y: p.y, n: Math.round(g) }); }
+  heal(p, n, quiet, shared) { if (!shared && this.S.team.relics.includes('bowl')) for (const q of this.S.P) if (q !== p) this.heal(q, n * .7 / Math.sqrt(this.S.P.length - 1), true, 1); if (p.down || p.gone) return; const was = p.hp; p.hp = Math.min(p.max, p.hp + n); const g = p.hp - was; p.healed += g; if (g >= 1 && !quiet) this.tell('heal', { p: p.k, x: p.x, y: p.y, n: Math.round(g) }); }
   guard(p, n, most = 60) { p.shield = Math.min(Math.max(most, p.shield), p.shield + n); }
   ki(p, n) { if (p.tech <= 0 && !p.down) { const was = p.ki; p.ki = Math.min(TUNE.kiFull, p.ki + n * this.stat(p, 'ki')); if (was < TUNE.kiFull && p.ki >= TUNE.kiFull) this.tell('kiFull', { p: p.k }); } }
   shove(p, h, v) { p.shove = [p.shove[0] + 1, Math.round(D.cos(h) * v * 100), Math.round(D.sin(h) * v * 100)]; }  // the ninja's own tablet moves it (mover.js)
@@ -156,10 +158,10 @@ class Sim {
     const d = POWERS[id]; if (!d) return; for (const q of this.S.P) if (q === p || !q.gone && !q.down && (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) < 81) { this.tell('power', { p: q.k, id, x: q.x, y: q.y }); if (d.secs) { const k = 'pow.' + id, secs = d.secs * this.stat(q, 'powt'), b = q.buffs.find(o => o.id === k); if (b) b.till += this.secs(secs * .7); else { q.buffs.push({ id: k, till: this.S.tick + this.secs(secs) }); this.restat(q); } } if (d.got) d.got(this, q); }
   }
   relic(id, k) { const d = RELICS[id]; if (!d) return; this.S.team.relics.push(id); if (d.got) d.got(this); for (const p of this.S.P) this.restat(p); this.tell('relic', { id, p: k }); }
-  // Two ninjas, each with one half of a merged weapon: now and then it fires for both of them by itself, twice as often close together.
+  // Two ninjas, each with one half of a merged weapon: now and then it fires for both of them by itself, twice as often close together. Of more than two, the two closest who can. linkP: whose each link is.
   linked() {
-    const S = this.S, [a, b] = S.P; if (S.tick % 30 === 0) { const has = (p, id) => !p.gone && !p.down && p.weapons.some(w => w.id === id && w.lv >= 5), L = []; for (const id in MERGES) { const f = MERGES[id].from; if (f && (has(a, f[0]) && has(b, f[1]) || has(a, f[1]) && has(b, f[0]))) L.push(id); } for (const id of L) if (!S.team.links.includes(id)) this.tell('link', { id }); S.team.links = L; }
-    S.team.links.forEach((id, i) => { if ((S.tick + i * 37) % (S.team.bond > .5 ? 75 : 150)) return; for (const p of S.P) { const w = { id, lv: WEAPON_MAX, evo: 1, cd: 0, a: 0, b: 0, c: 0 }; WEAPONS[id].fire(this, p, w, this.gear(p, w)); } });
+    const S = this.S, T = S.team; if (S.tick % 30 === 0) { const has = (p, id) => !p.gone && !p.down && p.weapons.some(w => w.id === id && w.lv >= 5), L = [], W = []; for (const id in MERGES) { const f = MERGES[id].from; if (!f) continue; let w = null, wd = 1e9; for (const a of S.P) if (has(a, f[0])) for (const b of S.P) if (b !== a && has(b, f[1])) { const d = (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y); if (d < wd) { wd = d; w = a.k < b.k ? [a.k, b.k] : [b.k, a.k]; } } if (w) { L.push(id); W.push(w); } } for (const id of L) if (!T.links.includes(id)) this.tell('link', { id }); T.links = L; T.linkP = W; }
+    T.links.forEach((id, i) => { const two = T.linkP[i]; if ((S.tick + i * 37) % (S.P[two[0]].bond > .5 && S.P[two[1]].bond > .5 ? 75 : 150)) return; for (const p of S.P) { if (!two.includes(p.k)) continue; const w = { id, lv: WEAPON_MAX, evo: 1, cd: 0, a: 0, b: 0, c: 0 }; WEAPONS[id].fire(this, p, w, this.gear(p, w)); } });
   }
 
   // --- one step
@@ -167,7 +169,7 @@ class Sim {
     const S = this.S; this.out.length = 0; S.tick++; this.map.gates(S.area.gates | 0); this.grid(); for (let k = 0; k < S.P.length; k++) if (cmds[k]) this.obey(S.P[k], cmds[k]);
     if (S.phase === 'choose') { if (S.P.every(p => !p.offers || p.gone)) { S.phase = 'play'; for (const p of S.P) p.inv = Math.max(p.inv, 24); this.next1(); } return this.rest(); }
     if (S.phase !== 'play') return this.rest(); S.time++;
-    this.flows(); for (const p of S.P) this.ninja(p); if (S.P.length > 1 && typeof MERGES !== 'undefined') this.linked(); this.director(); if (this.map.def.tick) this.map.def.tick(this); this.foes(); this.grid(); this.shots(); this.zones(); this.allies(); this.pickups(); this.sweep();
+    this.flows(); for (const p of S.P) this.ninja(p); if (S.P.length > 1) this.bonds(); if (S.P.length > 1 && typeof MERGES !== 'undefined') this.linked(); this.director(); if (this.map.def.tick) this.map.def.tick(this); this.foes(); this.grid(); this.shots(); this.zones(); this.allies(); this.pickups(); this.sweep();
     if (S.phase === 'play' && S.P.every(p => p.down || p.gone)) this.over(false); else this.next1();
   }
   // While someone chooses or it is paused, what is on the foes does not run out.
@@ -196,17 +198,17 @@ class Sim {
   ninja(p) {
     const S = this.S, s = this.H[p.k].s; p.ox = p.x; p.oy = p.y; if (p.gone) return; if (p.nx !== undefined) { p.x = p.nx; p.y = p.ny; } if (p.inv > 0) p.inv--; if (p.mem.god) p.inv = 5; if (p.slowT > 0) p.slowT--; if (p.stunT > 0) p.stunT--;
     let stale = false; for (const b of p.buffs) if (b.till <= S.tick) { stale = true; if (b.id.startsWith('pow.')) this.tell('powerEnd', { p: p.k, id: b.id.slice(4) }); } if (stale) { p.buffs = p.buffs.filter(b => b.till > S.tick); this.restat(p); }
-    if (p.down) { const o = S.P.find(q => q !== p && !q.down && !q.gone && (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) < 2.4 * 2.4); if (o) { p.up += 1 / (TUNE.revive * TICKS); if (p.up >= 1) { p.down = 0; p.hp = Math.round(p.max * TUNE.reviveHp); p.inv = 75; o.revived++; this.blast(p.x, p.y, 4, 30, { by: o.k, push: 3, proc: 0, kind: 'rise' }); this.tell('rise', { p: p.k, x: p.x, y: p.y, own: 0 }); } } else p.up = Math.max(0, p.up - .5 / (TUNE.revive * TICKS)); return; }
+    if (p.down) { const o = this.pal(p, 2.4); if (o) { p.up += 1 / (TUNE.revive * TICKS); if (p.up >= 1) { p.down = 0; p.hp = Math.round(p.max * TUNE.reviveHp); p.inv = 75; o.revived++; this.blast(p.x, p.y, 4, 30, { by: o.k, push: 3, proc: 0, kind: 'rise' }); this.tell('rise', { p: p.k, x: p.x, y: p.y, own: 0 }); } } else p.up = Math.max(0, p.up - .5 / (TUNE.revive * TICKS)); return; }
     if (s.regen && S.tick % 15 === 0) this.heal(p, s.regen / 2, true); if (p.dashes < s.dashes) p.dashes = Math.min(s.dashes, p.dashes + 1 / (TUNE.dashWait * TICKS / s.dashcd)); if (p.air > 0) { if (--p.air === 0) this.land(p); } else if (p.jumps < s.jumps) p.jumps = Math.min(s.jumps, p.jumps + 1 / (TUNE.jumpWait * TICKS / s.jumpcd)); this.ki(p, TUNE.kiPerSecond / TICKS); p.kiRoom = Math.min(TUNE.kiKills, (p.kiRoom || 0) + TUNE.kiKills / TICKS); this.hook(p, 'tick'); if (p.buffs.length) for (const b of p.buffs.slice()) if (b.id.startsWith('pow.')) { const d = POWERS[b.id.slice(4)]; if (d && d.tick) d.tick(this, p); }
     if (p.tech > 0) { p.tech--; const T = STYLES[p.style].technique; if (T.tick) T.tick(this, p, p.tech); }
     for (const w of p.weapons) { const d = WEAPONS[w.id], g = this.gear(p, w); if (d.tick) d.tick(this, p, w, g); if (w.again > 0 && --w.again === 0) { const c = w.cd; d.fire(this, p, w, g); w.cd = c; } if (d.fire && --w.cd <= 0) { const t = g.every * TICKS + (w.f || 0); w.cd = Math.max(2, Math.round(t)); w.f = clamp(t - w.cd, -.5, .5); /* the rest of a tick counts next time */ d.fire(this, p, w, g); if (g.twice > 0 && this.rand() < g.twice) w.again = 4; } }
-    // Close together: the bond. Both learn a little faster and hit a little harder.
-    if (p.k === 0 && S.P.length > 1) { const q = S.P[1], near = !q.down && !q.gone && (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) < 49; S.team.bond = clamp(S.team.bond + (near ? 1 : -2) / (4 * TICKS), 0, 1); }
   }
-  // The style's big technique, or, when the other ninja used theirs a moment ago close by, the twin art of both.
+  // Close to a friend: the bond, for each ninja its own. They learn a little faster and hit a little harder. team.bond: the strongest, for the looks.
+  bonds() { const S = this.S; let b = 0; for (const p of S.P) { p.bond = p.gone ? 0 : clamp(p.bond + (!p.down && this.pal(p, 7) ? 1 : -2) / (4 * TICKS), 0, 1); b = Math.max(b, p.bond); } S.team.bond = b; }
+  // The style's big technique, or, when a friend close by used theirs a moment ago, the twin art of both. Several did: the closest one's.
   technique(p) {
     const S = this.S; if (p.down || p.gone || p.ki < TUNE.kiFull || p.tech > 0) return; const T = STYLES[p.style].technique; p.ki = 0; p.techN++; p.techAt = S.tick; p.tech = this.secs(T.secs || 1); p.inv = Math.max(p.inv, 20);
-    const q = S.P.find(o => o !== p && !o.gone && !o.down && S.tick - o.techAt < TICKS * 5 && (o.x - p.x) * (o.x - p.x) + (o.y - p.y) * (o.y - p.y) < 144), key = q && TWINS[[p.style, q.style].sort().join('+')];
+    const q = this.pal(p, 12, o => S.tick - o.techAt < TICKS * 5), key = q && TWINS[[p.style, q.style].sort().join('+')];
     this.tell('tech', { p: p.k, x: p.x, y: p.y, style: p.style, twin: key ? key.id : '' }); T.fire(this, p); this.hook(p, 'tech'); if (key) { q.techAt = -999; p.techAt = -999; S.team.twins = (S.team.twins || 0) + 1; key.fire(this, p, q); this.tell('twin', { a: p.k, b: q.k, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, id: key.id }); }
   }
 
@@ -216,7 +218,7 @@ class Sim {
   fits(x, y, p) { if (!this.map.walkable(x, y)) return false; const F = this.fields[p.k]; return !F || this.map.open || F[this.map.cell(x, y)] !== 255; }
 
   // --- the ways to the ninjas: a map of steps from each, renewed twice a second, so enemies walk round walls
-  flows() { const S = this.S, k = S.tick % 16; if (k !== 0 && k !== 8) return; const i = k ? 1 : 0, p = S.P[i]; if (!p || p.gone) return; const c = this.map.wcell(p.x, p.y); if (S.flow[i] === c && this.fields[i]) return; S.flow[i] = c; this.fields[i] = this.map.flood(c, this.fields[i]); }
+  flows() { const S = this.S, k = S.tick % 16; if (k % 4) return; const i = [0, 2, 1, 3][k / 4], p = S.P[i]; if (!p || p.gone) return; const c = this.map.wcell(p.x, p.y); if (S.flow[i] === c && this.fields[i]) return; S.flow[i] = c; this.fields[i] = this.map.flood(c, this.fields[i]); }
   // Which way to walk to a ninja: straight if nothing is between, else along the map of steps. Returns a heading.
   way(e, p) { const M = this.map, dx = p.x - e.x, dy = p.y - e.y; if (M.open || dx * dx + dy * dy < 4 || M.clear(e.x, e.y, p.x, p.y)) return D.atan2(dy, dx); const F = this.fields[p.k]; return F ? M.downhill(F, e.x, e.y, dx, dy) : D.atan2(dy, dx); }
   // Walk: heading, share of its speed. Handles slows. Pushes and crowding are done for you after AI.
@@ -307,7 +309,7 @@ class Sim {
   }
   take(p, g) {
     const S = this.S, k = g.kind; g.kind = ''; this.tell('take', { p: p.k, kind: k, x: g.x, y: g.y, v: g.v });
-    if (k === 'xp') this.gain(g.v * this.stat(p, 'xp') * TUNE.xpShare(S.P.filter(q => !q.gone).length) * (1 + .1 * S.team.bond)); else if (k === 'coin') S.team.coins += g.v * this.stat(p, 'greed'); else if (k === 'heart') { this.heal(p, g.v); for (const q of S.P) if (q !== p) this.heal(q, g.v * .4); } else if (k === 'magnet') { for (const q of S.G) if ((q.kind === 'xp' || q.kind === 'coin') && q.to < 0) { q.to = p.k; q.t = 0; } } else if (k === 'chest') { for (const q of S.P) if (!q.gone) q.chest++; } else if (k === 'treasure') { this.tell('treasure', { p: p.k, x: g.x, y: g.y }); for (const q of S.P) if (!q.gone) q.treasure++; } else if (ON['take.' + k]) ON['take.' + k](this, p, g); this.hook(p, 'take', k, g);
+    if (k === 'xp') this.gain(g.v * this.stat(p, 'xp') * TUNE.xpShare(S.P.filter(q => !q.gone).length) * (1 + .1 * p.bond)); else if (k === 'coin') S.team.coins += g.v * this.stat(p, 'greed'); else if (k === 'heart') { this.heal(p, g.v); for (const q of S.P) if (q !== p) this.heal(q, g.v * .4); } else if (k === 'magnet') { for (const q of S.G) if ((q.kind === 'xp' || q.kind === 'coin') && q.to < 0) { q.to = p.k; q.t = 0; } } else if (k === 'chest') { for (const q of S.P) if (!q.gone) q.chest++; } else if (k === 'treasure') { this.tell('treasure', { p: p.k, x: g.x, y: g.y }); for (const q of S.P) if (!q.gone) q.treasure++; } else if (ON['take.' + k]) ON['take.' + k](this, p, g); this.hook(p, 'take', k, g);
   }
   gain(n) { const t = this.S.team; t.xp += n; while (t.xp >= t.need) { t.xp -= t.need; t.lv++; t.need = TUNE.need(t.lv); for (const p of this.S.P) if (!p.gone) p.due++; this.tell('level', { lv: t.lv }); } }
 

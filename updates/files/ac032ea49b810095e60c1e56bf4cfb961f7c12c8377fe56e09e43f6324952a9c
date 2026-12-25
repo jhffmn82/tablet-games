@@ -1,19 +1,21 @@
-// One run, for one or two tablets. The host's tablet decides which commands belong to which step and never waits. It sends the guest nothing but those
+// One run, for one to four tablets. The host's tablet decides which commands belong to which step and never waits. It sends the guests nothing but those
 // commands (about 1 kB a second, however many enemies there are), and the guest's tablet works out the same fight from them. Now and then the host adds a
 // check number; if the guest's differs, or after a dropped link, the host sends a snapshot of everything.
 // Each tablet moves its own ninja at once (Mover) and tells the rules where it is, so running never feels late.
 //
-//   const run = new Run({ cfg, role: 'solo' | 'host' | 'guest', me: 0 | 1, net, state, mate });   run.frame(seconds, input)      every picture
+//   const run = new Run({ cfg, role: 'solo' | 'host' | 'guest', me: 0..3, net, state, seats, mateHere });   run.frame(seconds, input)      every picture
+// seats (host): whose tablet plays which ninja, [mine, pid, pid, pid]. here[k]: that tablet is linked now; else a pilot plays ninja k. mateHere: anybody linked (host), the host is there (guest)
 //   input: { x, y (stick), dash, jump, tech, acts: [[...]] }        run.on: { step(out) each step, sync(), over() }
 //   run.sim, run.S, run.alpha (0..1 between the last two steps), run.mover (my ninja, now)
 class Run {
   constructor(o) {
-    this.role = o.role; this.me = o.me || 0; this.net = o.net || null; this.on = o.on || {}; this.sim = o.state ? new Sim(null, o.state) : o.cfg ? new Sim(o.cfg) : null; this.acc = 0; this.alpha = 0; this.acts = []; this.batch = []; this.batchAt = 0; this.queue = []; this.waiting = 0; this.buffer = 3; this.parts = null; this.told = null; this.far = { p: null, a: [], seen: 0 }; this.pilots = {}; this.synced = !!this.sim; this.steps = 0; this.late = 0; this.syncs = 0; this.sendAcc = 0; this.mateHere = this.role !== 'solo' && !!o.mateHere;
+    this.role = o.role; this.me = o.me || 0; this.net = o.net || null; this.on = o.on || {}; this.sim = o.state ? new Sim(null, o.state) : o.cfg ? new Sim(o.cfg) : null; this.acc = 0; this.alpha = 0; this.acts = []; this.batch = []; this.batchAt = 0; this.queue = []; this.waiting = 0; this.buffer = 3; this.parts = null; this.told = null; this.fars = [0, 1, 2, 3].map(() => ({ p: null, a: [] })); this.pilots = {}; this.seats = o.seats || []; this.here = this.seats.map((s, k) => k > 0 && this.role === 'host' && !!o.mateHere); this.leaves = []; this.synced = !!this.sim; this.steps = 0; this.late = 0; this.syncs = 0; this.sendAcc = 0; this.linked = this.role === 'guest' && !!o.mateHere;
     if (this.sim) this.mover = new Mover(this.S.P[this.me]);
   }
   get S() { return this.sim.S; }
   get p() { return this.S.P[this.me]; }
   get boss() { return this.role !== 'guest'; }
+  get mateHere() { return this.role === 'host' ? this.here.some(Boolean) : this.role === 'guest' && this.linked; }
   act(...a) { this.acts.push(a); }
 
   frame(dt, input) {
@@ -28,8 +30,9 @@ class Run {
 
   hostStep() {
     const S = this.S, c = S.P.map((q, k) => {
-      if (k === this.me) return this.mine(); if (q.gone) { const f = this.far, back = this.role === 'host' && this.mateHere && f.a.some(a => a[0] === 'hero'); f.a = []; f.p = null; return back ? { a: [['hero']] } : null; } // left on purpose: only BACK IN counts
-      if (this.role === 'host' && this.mateHere) { const f = this.far, a = f.a.splice(0); if (q.bot) a.push(['bot', 0]); const p = f.p; f.p = null; return p || a.length ? { ...(p ? { p } : {}), ...(a.length ? { a } : {}) } : null; }
+      if (k === this.me) return this.mine(); if (q.gone) { const f = this.fars[k], back = this.role === 'host' && this.here[k] && f.a.some(a => a[0] === 'hero'); f.a = []; f.p = null; return back ? { a: [['hero']] } : null; } // left on purpose: only BACK IN counts
+      if (this.leaves[k]) { this.leaves[k] = 0; return { a: [['leave']] }; }
+      if (this.role === 'host' && this.here[k]) { const f = this.fars[k], a = f.a.splice(0); if (q.bot) a.push(['bot', 0]); const p = f.p; f.p = null; return p || a.length ? { ...(p ? { p } : {}), ...(a.length ? { a } : {}) } : null; }
       const b = this.pilots[k] || (this.pilots[k] = new Pilot(k, .75, S.cfg.seed & 1023)), r = b.tick(this.sim); if (!q.bot) return { a: [['bot', 1], ...((r && r.a) || [])], ...(r && r.p ? { p: r.p } : {}) }; return r;
     });
     this.sim.step(c); this.steps++; if (this.on.step) this.on.step(this.sim.out);
@@ -47,19 +50,22 @@ class Run {
   guestStep(q) { if (q.t !== this.S.tick + 1) { if (q.t <= this.S.tick) return; return this.ask(); } this.sim.step(q.c); this.steps++; if (this.on.step) this.on.step(this.sim.out); if (q.h !== undefined && q.h !== this.sim.hash()) { this.wrong = (this.wrong || 0) + 1; this.ask(); } }
   ask() { if (!this.synced) return; this.synced = false; this.queue = []; this.net.stream({ ask: 1 }); }
 
-  // From the link.
-  hear(m) {
-    if (this.role === 'host') { if (m.g) { if (m.g.p) this.far.p = m.g.p; if (m.g.a) this.far.a.push(...m.g.a.slice(0, 20)); } else if (m.ask) this.sync(); return; }
+  // From the link. pid: whose tablet it comes from.
+  seat(pid) { const k = this.seats.indexOf(pid); return k > 0 ? k : -1; }
+  hear(m, pid) {
+    if (this.role === 'host') { const k = this.seat(pid), f = this.fars[k]; if (!f || !this.here[k]) return; if (m.g) { if (m.g.p) f.p = m.g.p; if (m.g.a) f.a.push(...m.g.a.slice(0, 20)); } else if (m.ask) this.sync(k); return; }
     if (m.c) { m.c.forEach((c, i) => { const t = m.t + i; this.queue.push({ t, c, h: m.h && m.h[0] === t ? m.h[1] : undefined }); }); if (this.queue.length > 3000) this.queue.splice(0, 1000); }
     else if (m.s) { const P = this.parts && this.parts.id === m.s[0] ? this.parts : (this.parts = { id: m.s[0], n: m.s[2], got: [] }); P.got[m.s[1]] = m.d; this.asked = 0; if (P.got.filter(x => x !== undefined).length === P.n) { this.parts = null; Run.unpack(P.got.join('')).then(t => this.load(JSON.parse(t))); } }
   }
   load(S) { this.sim = new Sim(null, S); this.queue = this.queue.filter(q => q.t > S.tick); this.synced = true; this.syncs++; this.mover = new Mover(this.p); this.told = null; this.acc = 0; this.waiting = 0; if (this.on.sync) this.on.sync(); }
-  // Everything as it is now, for the other tablet. Android carries at most 32 kB at once, so in pieces.
-  sync() { const id = this.S.tick, text = JSON.stringify(this.S); this.flush(); this.syncs++; Run.pack(text).then(d => { const size = 9000, n = Math.ceil(d.length / size); for (let i = 0; i < n; i++) this.net.stream({ s: [id, i, n], d: d.slice(i * size, (i + 1) * size) }); }); }
-  // The other tablet is here again (or gone). Meanwhile a pilot plays its ninja.
-  mate(here) { this.mateHere = here; this.far = { p: null, a: [], seen: 0 }; if (this.role === 'host') { delete this.pilots[1 - this.me]; if (here) this.sync(); } else if (!here) { this.synced = this.synced && false; } }
-  // The host is gone for good: carry on here from what this tablet knows. The other ninja leaves, or a pilot plays it.
-  alone(keep) { this.role = 'solo'; this.mateHere = false; this.queue = []; this.synced = true; this.acc = 0; this.told = null; const o = this.S.P[1 - this.me]; if (o && !keep) o.gone = 1; if (this.S.phase === 'pause') this.act('go'); }
+  // Everything as it is now, for the tablet of ninja k. Android carries at most 32 kB at once, so in pieces.
+  sync(k) { const to = this.seats[k], id = this.S.tick, text = JSON.stringify(this.S); this.flush(); this.syncs++; Run.pack(text).then(d => { const size = 9000, n = Math.ceil(d.length / size); for (let i = 0; i < n; i++) this.net.stream({ s: [id, i, n], d: d.slice(i * size, (i + 1) * size) }, to); }); }
+  // A tablet is here again (or gone): for the host that of ninja k, for a guest the host's. Meanwhile a pilot plays its ninja.
+  mate(here, k) { if (this.role === 'host') { if (!(k > 0)) return; this.here[k] = here; this.fars[k] = { p: null, a: [] }; delete this.pilots[k]; if (here) this.sync(k); } else { this.linked = here; if (!here) this.synced = false; } }
+  // Ninja k's tablet will not come back (host): its ninja leaves the fight, the others go on.
+  left(k) { if (!(k > 0) || this.S.P[k].gone) return; this.here[k] = false; this.leaves[k] = 1; this.seats[k] = ''; }
+  // The host is gone for good: carry on here from what this tablet knows. The others leave, or pilots play them.
+  alone(keep) { this.role = 'solo'; this.linked = false; this.here = []; this.queue = []; this.synced = true; this.acc = 0; this.told = null; if (!keep) for (const o of this.S.P) if (o.k !== this.me) o.gone = 1; if (this.S.phase === 'pause') this.act('go'); }
 
   static async pack(text) { if (typeof CompressionStream === 'undefined') return 'T' + text; const b = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 8000)); return 'Z' + btoa(s); }
   static async unpack(d) { if (d[0] === 'T') return d.slice(1); const s = atob(d.slice(1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); }

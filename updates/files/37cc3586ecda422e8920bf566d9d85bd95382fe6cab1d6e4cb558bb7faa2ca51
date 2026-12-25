@@ -2,7 +2,7 @@
 // Everything a player earns lives on their own tablet (progress.js has the rules). While linked, one tablet hosts the run; if the other drops out a pilot plays
 // for it, and it gets the whole fight back when it returns.
 const App = {
-  link: { state: 'off', host: false, found: [], asks: [], players: [], trouble: null, can: false, near: null }, run: null, view: null, want: { area: 'bamboo', rank: 1 }, mates: {}, readies: new Set(),
+  link: { state: 'off', host: false, found: [], asks: [], players: [], trouble: null, can: false, near: null }, run: null, view: null, want: { area: 'bamboo', rank: 1 }, mates: {}, readies: new Set(), crew: [], fights: new Set(), loading: new Set(), // crew: a guest's list of everybody, from the host. fights: who is still in the fight I left. loading: whose tablet is not ready to begin yet
   key: 'spirit-ninjas' + (new URLSearchParams(location.search).get('pad') || ''),
 
   // ---- Saving. One place, on this tablet.
@@ -51,28 +51,31 @@ const App = {
     if (p.role && !alone && !this.apart) { const call = asked && !idle && n.auto && !n.call && n.state !== 'asking'; if (call) n.rest(); if (idle || call) p.role === 'host' ? n.host(this.me, true, !!asked) : n.join(this.me, true, !!asked); }
     else if (idle) n.listen(this.me); // alone in a fight, apart, or never linked: only hear who's calling
   },
-  get linked() { return this.net.peers.length > 0; }, get boss() { return !this.linked || this.net.isHost; }, get mate() { return this.net.peers[0] || null; },
+  get linked() { return this.net.peers.length > 0; }, get boss() { return !this.linked || this.net.isHost; }, get mate() { return this.net.peers[0] || null; }, get friendFights() { return this.fights.size > 0; },
+  seat(pid) { const k = this.net.isHost && Array.isArray(this.pair) ? this.pair.indexOf(pid) : -1; return k > 0 ? k : -1; }, // host: which ninja of this fight is that tablet's
   roster() {
     const n = this.net, card = (q, o) => ({ id: q.id, name: q.player.name, hero: q.player.hero, weapon: q.player.weapon, coat: q.player.coat, level: q.level, me: q.id === this.me.id, ready: this.readies.has(q.id), ...o }), me = this.mine();
-    let list = [card(me, { host: n.isHost || !this.linked, here: true })]; for (const p of n.peers) { const q = this.mates[p.pid]; list.push(q ? card(q, { host: !n.isHost, here: p.up }) : { id: p.pid, name: p.name, hero: 'ember1', weapon: 'kunai', coat: 0, level: 1, me: false, ready: false, host: !n.isHost, here: p.up }); }
-    Object.assign(this.link, { state: n.state, host: n.isHost, found: n.found, asks: n.asks, trouble: n.trouble, can: n.can, players: list, invite: n.invite, want: (n.want || this.tie && !this.linked && n.state === 'hosting') && this.wanted ? this.wanted.name : null, near: Invite, call: Invite.call, pals: !n.auto || n.state === 'near' ? null : n.pals.role === 'host' ? Object.values(n.pals.guests).map(g => g.name).slice(-2) : [n.pals.name] });
+    let list = [card(me, { host: n.isHost || !this.linked, here: true })]; for (const p of n.peers) { const q = this.mates[p.pid]; list.push(q ? card(q, { host: !n.isHost, here: p.up, tablet: p.tablet }) : { tablet: p.tablet, id: p.pid, name: p.name, hero: 'ember1', weapon: 'kunai', coat: 0, level: 1, me: false, ready: false, host: !n.isHost, here: p.up }); }
+    if (n.isHost) { for (const q of list) q.busy = q.me ? !!this.run : this.fights.has(q.id); const c = JSON.stringify(list.map(({ me, ...q }) => q)); if (c !== this.toldCrew && n.peers.length) { this.toldCrew = c; n.tell({ t: 'crew', list: JSON.parse(c) }); } } // the guests only know me: tell them about each other
+    else if (n.peers.length) for (const q of this.crew) if (q.id !== me.id && !n.peers.some(p => p.pid === q.id)) list.push({ ...q, me: false, host: false });
+    Object.assign(this.link, { state: n.state, room: n.isHost && n.peers.length < MAX_PLAYERS - 1, host: n.isHost, found: n.found, asks: n.asks, trouble: n.trouble, can: n.can, players: list, invite: n.invite, want: (n.want || this.tie && !this.linked && n.state === 'hosting') && this.wanted ? this.wanted.name : null, near: Invite, call: Invite.call, pals: !n.auto || n.state === 'near' ? null : n.pals.role === 'host' ? Object.values(n.pals.guests).map(g => g.name).slice(1 - MAX_PLAYERS) : [n.pals.name] });
   },
   wire() {
     this.net = new Net({
       change: () => { this.roster(); UI.refresh(); }, save: () => this.store(),
       linked: (p, back) => {
-        Invite.calm(); this.tie = null; this.friendFights = false;
+        Invite.calm(); this.tie = null; this.toldCrew = ''; if (!this.net.isHost) { this.crew = []; this.fights.clear(); }
         const n = this.net, h = !n.isHost && n.found.find(f => f.pid === p.pid); if (h) n.pals.tablet = h.tablet; this.apart = this.save.pals.mute = false; this.store();
         n.say(p, { t: 'hi', p: this.mine(), back, want: n.isHost ? this.want : null, ...(n.isHost ? { pass: n.pals.guests[p.pid].pass } : {}) }); if (!back && Snd) Snd.play('open');
-        const r = this.run; if (r && r.role === 'host' && this.pair === p.pid && r.S.phase !== 'over' && r.S.P[1].gone) { n.say(p, { t: 'still' }); n.hide(); } /* left on purpose: may come back, but isn't pulled in */ else if (r && r.role === 'host' && this.pair === p.pid && r.S.phase !== 'over') { n.say(p, { t: 'run', id: this.runId, area: r.S.cfg.area, now: 1 }); r.mate(true); if (back) UI.news(`${p.name} IS BACK`, 'good'); n.hide(); } else if (r && r.role === 'guest') r.mate(true);
+        const r = this.run, k = this.seat(p.pid), on = r && n.isHost && r.sim && r.S.phase !== 'over'; if (on && (r.role === 'solo' || k < 0 || r.S.P[k].gone)) { n.say(p, { t: 'still', out: r.role === 'solo' || k < 0 ? 1 : 0 }); n.hide(); } /* left on purpose: may come back, but isn't pulled in. out: was never in this fight, waits for the next */ else if (on) { n.say(p, { t: 'run', id: this.runId, area: r.S.cfg.area, now: 1, me: k }); r.mate(true, k); if (back) UI.news(`${p.name} IS BACK`, 'good'); n.hide(); } else if (r && r.role === 'guest') r.mate(true);
       },
-      lost: p => { const r = this.run; if (!r || r.role === 'solo') return; r.mate(false); this.lostAt = performance.now(); if (r.role === 'host' && r.S.phase !== 'over') UI.news(`LOOKING FOR ${p.name}`); },
+      lost: p => { const r = this.run; this.loaded(p.pid); if (!r || r.role === 'solo') return; const k = this.seat(p.pid); if (r.role === 'host' && k < 0) return; r.mate(false, k); this.lostAt = performance.now(); if (r.role === 'host' && r.S.phase !== 'over' && !r.S.P[k].gone) UI.news(`LOOKING FOR ${p.name}`); },
       gone: (p, kicked, soon) => {
-        this.readies.clear(); this.friendFights = false; const r = this.run, guest = r && r.role === 'guest'; if (!this.net.isHost) { this.apart = !soon; if (kicked) this.save.pals.role = null; this.store(); }
-        if (r && r.role !== 'solo') { if (guest && soon) { r.mate(false); this.lostAt = this.lostAt || performance.now(); } /* its game was closed and opened again: it may carry on with this fight */ else if (guest && !r.sim) this.drop(), UI.go('title'); else { r.alone(false); this.lostAt = 0; } } if (!kicked && !soon) UI.news(`${p.name} LEFT`); if (soon) this.again();
+        const r = this.run, guest = r && r.role === 'guest', k = this.seat(p.pid), more = this.net.isHost && this.net.peers.length > 0; this.fights.delete(p.pid); this.readies.delete(p.pid); if (!more) { this.readies.clear(); this.fights.clear(); } this.crew = []; this.toldCrew = ''; this.loaded(p.pid); if (!this.net.isHost) { this.apart = !soon; if (kicked) this.save.pals.role = null; this.store(); }
+        if (r && r.role !== 'solo') { if (guest && soon) { r.mate(false); this.lostAt = this.lostAt || performance.now(); } /* its game was closed and opened again: it may carry on with this fight */ else if (guest && !r.sim) this.drop(), UI.go('title'); else if (more) { if (r.sim) r.left(k); } /* the others fight on */ else { r.alone(false); this.lostAt = 0; } } if (!kicked && !soon) UI.news(`${p.name} LEFT`); if (soon) this.again();
       },
       mute: why => { this.store(); if (UI.screen === 'link') { this.net.trouble = why; this.roster(); UI.refresh(); } else this.hint = why === 'bluetooth'; },
-      message: (p, m) => this.heard(p, m), wave: () => {}, stream: (p, m) => { const r = this.run; if (r && r.role !== 'solo') r.hear(m); },
+      message: (p, m) => this.heard(p, m), wave: () => {}, stream: (p, m) => { const r = this.run; if (r && r.role !== 'solo') r.hear(m, p.pid); },
     });
     this.net.pals = this.save.pals; window.__link = e => this.net.hear(e);
     Invite.start(() => { this.roster(); UI.refresh(); }, j => { if (UI.screen) this.invited(j); else this.early = j; }, id => { this.can(); this.net.host(this.me, false, true); this.net.guests.add(id); });
@@ -81,34 +84,39 @@ const App = {
   },
   heard(p, m) {
     const host = this.net.isHost;
-    if (m.t === 'hi' || m.t === 'me') { if (m.pass && !host) Object.assign(this.save.pals, { role: 'guest', pid: p.pid, name: m.p.player.name, pass: m.pass }); p.name = m.p.player.name; this.mates[p.pid] = m.p; if (m.want && !host) this.want = m.want; if (m.t === 'hi' && !host && !this.save.chose && m.p.player.hero === this.me.hero) { const h = Object.keys(HEROES).find(h => HEROES[h].style !== HEROES[this.me.hero].style && this.isOpen('hero:' + h)); if (h) { this.me.hero = h; this.me.coat = 0; setTimeout(() => this.changed()); } } /* two new players: not the same ninja twice */ this.store(); this.roster(); UI.refresh(); }
+    if (m.t === 'hi' || m.t === 'me') { if (m.pass && !host) Object.assign(this.save.pals, { role: 'guest', pid: p.pid, name: m.p.player.name, pass: m.pass }); p.name = m.p.player.name; this.mates[p.pid] = m.p; if (m.want && !host) this.want = m.want; if (m.t === 'hi' && !host) this.differ([m.p.player.hero]); this.store(); this.roster(); UI.refresh(); }
+    else if (m.t === 'crew') { if (host) return; this.crew = m.list; const i = m.list.findIndex(q => q.id === this.me.id); if (i > 0) this.differ(m.list.slice(0, i).map(q => q.hero)); this.roster(); UI.refresh(); }
     else if (m.t === 'want') { if (!host) { this.want = m.want; UI.refresh(); } }
     else if (m.t === 'ready') { m.on ? this.readies.add(p.pid) : this.readies.delete(p.pid); this.roster(); UI.refresh(); }
-    else if (m.t === 'run') { if (host) return; const r = this.run; if (m.now && r && r.role === 'guest' && this.runId === m.id) return; if (r) this.payout(); this.pair = p.pid; this.begin(m.cfg || null, 1, 'guest', m.id, m.area); }
-    else if (m.t === 'over') { this.friendFights = false; UI.refresh(); }
-    else if (m.t === 'still') { if (!this.run) { this.friendFights = true; UI.refresh(); } }
-    else if (m.t === 'back') { const r = this.run; if (host && r && r.role === 'host' && this.pair === p.pid && r.S.phase !== 'over') { r.back = 1; this.net.say(p, { t: 'run', id: this.runId, area: r.S.cfg.area, now: 1 }); r.mate(true); UI.news(`${p.name} IS BACK`, 'good'); } else this.net.say(p, { t: 'over' }); }
-    else if (m.t === 'loaded') { if (m.id === this.runId) { this.there = true; this.launch(); } }
-    else if (m.t === 'alone') { this.friendFights = false; const r = this.run; if (r && r.role === 'guest') { if (!r.sim) { this.drop(); UI.go('title'); } else { r.alone(false); UI.news(`${p.name} LEFT`); } } }
+    else if (m.t === 'run') { if (host) return; const r = this.run; if (m.now && r && r.role === 'guest' && this.runId === m.id) return; if (r) this.payout(); this.pair = p.pid; this.begin(m.cfg || null, m.me || 1, 'guest', m.id, m.area); }
+    else if (m.t === 'over') { this.fights.delete(p.pid); this.roster(); UI.refresh(); }
+    else if (m.t === 'still') { this.out = !!m.out; if (!this.run) { this.fights.add(p.pid); this.roster(); UI.refresh(); } }
+    else if (m.t === 'back') { const r = this.run, k = this.seat(p.pid); if (host && r && r.role === 'host' && k > 0 && r.S.phase !== 'over') { (r.backs = r.backs || []).push(k); this.net.say(p, { t: 'run', id: this.runId, area: r.S.cfg.area, now: 1, me: k }); r.mate(true, k); UI.news(`${p.name} IS BACK`, 'good'); } else this.net.say(p, { t: 'over' }); }
+    else if (m.t === 'loaded') { if (m.id === this.runId) this.loaded(p.pid); }
+    else if (m.t === 'alone') { this.fights.clear(); setTimeout(() => { this.roster(); UI.refresh(); }); const r = this.run; if (r && r.role === 'guest') { if (!r.sim) { this.drop(); UI.go('title'); } else { r.alone(false); UI.news(`${p.name} LEFT`); } } }
   },
+
+  // New players: not the same ninja twice.
+  differ(taken) { if (this.save.chose || this.run || !taken.includes(this.me.hero)) return; const used = taken.map(h => (HEROES[h] || {}).style), h = Object.keys(HEROES).find(h => !used.includes(HEROES[h].style) && this.isOpen('hero:' + h)); if (h) { this.me.hero = h; this.me.coat = 0; setTimeout(() => this.changed()); } },
+  loaded(pid) { if (this.loading.delete(pid) && !this.loading.size) { this.there = true; this.launch(); } },
 
   // ---- One run: choose, start, stop.
   choose(area, rank) { if (!this.boss || !this.isOpen(`rank:${area}:${rank}`)) return false; this.want = { area, rank: +rank }; this.store(); if (this.linked) this.net.tell({ t: 'want', want: this.want }); UI.refresh(); return true; },
   ready() { const id = this.me.id, on = !this.readies.has(id); on ? this.readies.add(id) : this.readies.delete(id); if (this.linked) this.net.tell({ t: 'ready', on }); this.roster(); UI.refresh(); },
-  // Host or alone: start. Gives back true, or 'host' (only the host may), 'ready' (the other isn't ready yet).
+  // Host or alone: start. Gives back true, or 'host' (only the host may), 'ready' (somebody isn't ready yet). Whoever is out of range just now is in it too, as long as anybody else is here: a pilot plays for them till they are back.
   go() {
-    if (!this.boss) return 'host'; const m = this.mate; if (m && m.up && !(this.readies.has(m.pid) && this.mates[m.pid])) return 'ready'; const two = !!(m && m.up); this.payout(); this.cash(two);
-    const cfg = { seed: Math.floor(Math.random() * 2 ** 31), area: this.want.area, rank: this.want.rank, players: [Progress.player(this.save), ...(two ? [this.mates[m.pid].player] : [])], ...(this.cheat ? { test: true } : {}) }, id = Net.secret(6);
-    if (!two) { const p = this.save.pals; if (!this.linked && this.net.state !== 'off' && this.net.state !== 'near') this.net.rest(); if (!this.linked && this.net.can && (p.role || p.ok) && !p.mute) this.net.listen(this.me); } else { this.pair = m.pid; this.net.hide(); this.net.tell({ t: 'run', id, cfg }); }
+    if (!this.boss) return 'host'; const up = this.net.peers.filter(p => p.up); if (up.some(p => !(this.readies.has(p.pid) && this.mates[p.pid]))) return 'ready'; const two = up.length > 0, L = two ? this.net.peers.filter(p => this.mates[p.pid]) : []; this.payout(); this.cash(two);
+    const cfg = { seed: Math.floor(Math.random() * 2 ** 31), area: this.want.area, rank: this.want.rank, players: [Progress.player(this.save), ...L.map(p => this.mates[p.pid].player)], ...(this.cheat ? { test: true } : {}) }, id = Net.secret(6);
+    if (!two) { const p = this.save.pals; if (!this.linked && this.net.state !== 'off' && this.net.state !== 'near') this.net.rest(); if (!this.linked && this.net.can && (p.role || p.ok) && !p.mute) this.net.listen(this.me); } else { this.pair = [this.me.id, ...L.map(p => p.pid)]; this.net.hide(); for (const p of up) this.net.say(p, { t: 'run', id, cfg, me: this.seat(p.pid) }); }
     this.readies.clear(); this.begin(cfg, 0, two ? 'host' : 'solo', id); return true;
   },
   begin(cfg, me, role, id, area, state) {
-    this.drop(true); this.friendFights = false; this.two = role !== 'solo' || !!(state && state.P.length > 1); this.since = 0; this.paces.length = 0; this.runId = id; this.live = false; this.there = role !== 'host' || !!state; this.paid = this.tabs[id] || null; this.over = false; this.lostAt = 0; this.readies.clear(); Invite.stop(); Invite.hold(role !== 'solo'); area = area || cfg.area; UI.go('run', { area }); this.curtain(AREAS[area].name); const token = this.token = {};
+    this.drop(true); this.fights.clear(); this.out = false; this.loading = new Set(role === 'host' && !state ? this.net.peers.filter(p => p.up).map(p => p.pid) : []); this.two = role !== 'solo' || !!(state && state.P.length > 1); this.since = 0; this.paces.length = 0; this.runId = id; this.live = false; this.there = role !== 'host' || !!state; this.paid = this.tabs[id] || null; this.over = false; this.lostAt = 0; this.readies.clear(); Invite.stop(); Invite.hold(role !== 'solo'); area = area || cfg.area; UI.go('run', { area }); this.curtain(AREAS[area].name); const token = this.token = {};
     if (role === 'guest') this.make(cfg, me, role, null); // commands may come any moment
     setTimeout(() => { if (this.token !== token) return; if (!this.run) this.make(cfg, me, role, state); this.view.faces.clear(); this.view.enter(Sim.map(area)); for (const c of (this.run.sim ? this.run.S.cfg.players : [])) { const L = LOOKS.hero[c.hero]; if (L && L.dress) this.view.model(L.dress(c.coat || 0)); if (L && L.light) this.view.model(L.light(c.coat || 0)); } const on = () => { if (this.token !== token) return; if (!this.view.warm(40)) return setTimeout(on, 0); this.live = role === 'guest'; if (role === 'guest') this.net.tell({ t: 'loaded', id }); this.launch(); this.slowStart = setTimeout(() => { this.there = true; this.launch(); }, 9000); }; setTimeout(on, 60); }, 80);
   },
   make(cfg, me, role, state) {
-    const r = this.run = new Run({ cfg, role, me, net: this.net, state, mateHere: role !== 'solo' && !state }); r.on.step = out => { this.view.heard(out); for (const ev of out) this.told(ev, r); }; r.on.sync = () => { this.lostAt = 0; this.view.faces.clear(); if (this.live && Snd) Snd.music(r.S.cfg.area); }; return r;
+    const r = this.run = new Run({ cfg, role, me, net: this.net, state, seats: role === 'host' ? this.pair : [], mateHere: role !== 'solo' && !state }); if (role === 'host') this.net.peers.forEach(p => { if (!p.up) r.here[this.seat(p.pid)] = false; }); r.on.step = out => { this.view.heard(out); for (const ev of out) this.told(ev, r); }; r.on.sync = () => { this.lostAt = 0; this.view.faces.clear(); if (this.live && Snd) Snd.music(r.S.cfg.area); }; return r;
   },
   launch() { if (!this.there || !this.run || this.live && this.run.role !== 'guest') return; clearTimeout(this.slowStart); this.live = true; this.curtain(null); if (Snd && this.run.sim) Snd.music(this.run.S.cfg.area); },
   curtain(text) { const c = document.getElementById('curtain'); if (!c) return; if (text) { c.textContent = text; c.className = 'shut'; } else c.className = ''; },
@@ -123,12 +131,12 @@ const App = {
   // My friend doesn't choose a card: after a while its helper may.
   get canHurry() { const r = this.run; return !!(r && r.sim && r.S.phase === 'choose' && !r.p.offers && r.S.tick - (r.S.choseAt || 0) > WAIT); }, hurry() { if (this.canHurry) this.act('hurry'); },
   // I left, my friend still fights (friendFights): back in with my ninja (only a guest can: the fight lives on the host's tablet), or a fight of my own without the friend.
-  get canBack() { return this.friendFights && this.linked && !this.net.isHost; }, backIn() { if (!this.canBack) return false; this.net.tell({ t: 'back' }); return true; }, playAlone() { this.friendFights = false; this.unlink(); },
-  ended1(r) { if (this.linked && r.S.P.length > 1) this.net.tell({ t: 'over' }); }, // tell the friend that nobody is fighting here any more
+  get canBack() { return this.friendFights && this.linked && !this.net.isHost && !this.out; }, backIn() { if (!this.canBack) return false; this.net.tell({ t: 'back' }); return true; }, playAlone() { this.fights.clear(); this.unlink(); },
+  ended1() { if (this.linked) this.net.tell({ t: 'over' }); }, // tell the friend that nobody is fighting here any more
   // Leave a fight before its end: what was found is kept. The other ninja fights on.
   leave() {
     const r = this.run; if (!r) return UI.go('title'); if (!r.sim) { this.drop(); return UI.go('title'); }
-    const o = r.S.P[1 - r.me], on = this.linked && r.S.phase !== 'over' && !!o && !o.gone; if (r.role === 'host') this.net.tell({ t: 'alone' }); else if (r.role === 'guest') this.net.stream({ g: { a: [['leave']] } }); if (on) this.friendFights = true; else this.ended1(r); const d = this.payout(); this.drop(); this.forget(); UI.go('end', d);
+    const on = this.linked && r.S.phase !== 'over' && r.S.P.some(o => o.k !== r.me && !o.gone), who = r.role === 'host' ? this.net.peers.filter(p => { const k = this.seat(p.pid); return k > 0 && !r.S.P[k].gone; }) : this.net.peers; if (r.role === 'host') this.net.tell({ t: 'alone' }); else if (r.role === 'guest') this.net.stream({ g: { a: [['leave']] } }); const d = this.payout(); this.drop(); this.forget(); if (on && who.length) { for (const p of who) this.fights.add(p.pid); this.roster(); } else this.ended1(r); UI.go('end', d);
   },
   playOn() { const r = this.run; if (!r) return; if (r.role === 'guest') { r.alone(false); this.net.leave(); this.apart = false; } this.lostAt = 0; }, // my host is gone: carry on alone
   more() { const r = this.run; if (r && r.sim && r.S.phase === 'over' && r.S.won) { r.act('on'); return true; } return false; },
@@ -147,7 +155,7 @@ const App = {
   forget(two = this.two) { this.kept = null; try { localStorage.removeItem(this.slot(two)); } catch (e) { /* nothing there */ } },
   // What could be carried on with: { area, rank, time (seconds), level, names } or null.
   get unfinished() { if (this.run) return null; for (const two of [true, false]) { const o = this.kept1(two); if (o && o.S && AREAS[o.area] && o.role !== 'guest' && o.mark === LINK_VERSION) return o; } return null; },
-  async carryOn() { const o = this.unfinished; if (!o) return false; const S = JSON.parse(await Run.unpack(o.S)); if (S.phase === 'over' && S.won) { S.phase = 'play'; S.cfg.endless = true; } if (S.phase === 'play' || S.phase === 'choose') { S.phase = 'pause'; S.paused = S.P[o.me].name; } this.begin(null, o.me, o.role, o.id, o.area, S); this.pair = o.pair; this.paid = o.paid || this.tabs[o.id] || null; const m = this.mate; if (o.role === 'host' && m && m.up && m.pid === o.pair) { this.net.tell({ t: 'run', id: o.id, area: o.area, now: 1 }); setTimeout(() => { if (this.run) this.run.mate(true); }, 400); } else if (o.role === 'host') this.again(); return true; },
+  async carryOn() { const o = this.unfinished; if (!o) return false; const S = JSON.parse(await Run.unpack(o.S)); if (S.phase === 'over' && S.won) { S.phase = 'play'; S.cfg.endless = true; } if (S.phase === 'play' || S.phase === 'choose') { S.phase = 'pause'; S.paused = S.P[o.me].name; } this.pair = o.pair; this.begin(null, o.me, o.role, o.id, o.area, S); this.paid = o.paid || this.tabs[o.id] || null; const here = o.role === 'host' ? this.net.peers.filter(p => p.up && this.seat(p.pid) > 0 && !S.P[this.seat(p.pid)].gone) : []; if (here.length) { for (const p of here) this.net.say(p, { t: 'run', id: o.id, area: o.area, now: 1, me: this.seat(p.pid) }); setTimeout(() => { if (this.run) for (const p of here) if (p.up) this.run.mate(true, this.seat(p.pid)); }, 400); } else if (o.role === 'host') this.again(); return true; },
   // A kept fight that nobody will go on with brings what it was worth. A guest's may still go on when the host is found again: then only the rest is paid.
   async cash(two) { const o = this.kept1(two); this.forget(two); if (!o || !o.id) return; if (o.paid) this.tabs[o.id] = o.paid; if (!o.S) return; try { const S = JSON.parse(await Run.unpack(o.S)), d = Progress.settle(this.save, S, o.me, o.paid); this.tabs[o.id] = d.paid; this.store(); if (o.role === 'guest') localStorage.setItem(this.slot(two), JSON.stringify({ id: o.id, paid: d.paid, role: 'guest' })); if (UI.screen !== 'run') UI.refresh(); } catch (e) { /* too old to read */ } },
   // At the start: fights an update has made impossible to go on with, and those I was a guest in.
@@ -165,7 +173,7 @@ const App = {
     this.work += (Math.min(.05, (performance.now() - began) / 1000) - this.work) * .02;
   },
   fight(r, dt) {
-    const i = UI.input, was = r.sim && r.S.phase; if (this.lostAt && r.role === 'guest') dt = Math.min(dt, .1); Eng.resize(this.sharp()); this.pacing(dt); if (r.back && r.role === 'host') { r.back = 0; r.far.a.push(['hero']); }
+    const i = UI.input, was = r.sim && r.S.phase; if (this.lostAt && r.role === 'guest') dt = Math.min(dt, .1); Eng.resize(this.sharp()); this.pacing(dt); if (r.backs && r.role === 'host') { for (const k of r.backs.splice(0)) r.fars[k].a.push(['hero']); }
     const inp = { x: i.x, y: i.y, dash: i.dash, jump: i.jump, tech: i.tech, acts: [] }; r.frame(dt, inp); if (i.dash) this.taken('dash'); if (i.jump) this.taken('jump'); if (i.tech) this.taken('tech'); if (!r.sim) return this.covers(r); this.view.draw(r, dt); const S = r.S;
     if (UI.screen === 'run') { UI.choose(r.p); UI.hud(r); } if (S.phase === 'over' && !this.over && performance.now() - (this.ended || 0) > (S.won ? 2600 : 1500)) this.finish(); if (S.phase === 'play' && this.over) { this.over = false; UI.go('run', { area: S.cfg.area }); if (Snd) Snd.music(S.cfg.area); }
     this.covers(r); this.keepIn = (this.keepIn || 0) + dt; if (this.keepIn > 12 && S.phase === 'play') { this.keepIn = 0; this.keep(); }

@@ -34,7 +34,7 @@ const STY = {}; // the building blocks, for paths.js
   const each = (sim, x, y, r, f) => { const L = []; sim.near(x, y, r, e => { L.push(e); }); for (const e of L) if (!e.dead) f(e); return L.length; };
   const along = (sim, x, y, h, len, r, f) => { const L = []; sim.inLine(x, y, h, len, r, e => { L.push(e); }); for (const e of L) if (!e.dead) f(e); };
   const mates = sim => sim.S.P.filter(q => !q.gone && !q.down);
-  const friend = (sim, p, r) => mates(sim).find(q => q !== p && (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) < r * r);
+  const friend = (sim, p, r) => sim.pal(p, r); // the closest one
   const aim = (sim, p, r) => { const e = sim.crowd(p.x, p.y, r, 3); return e ? D.atan2(e.y - p.y, e.x - p.x) : p.h; };
   const live = (sim, p, look) => sim.S.A.filter(a => a.by === p.k && a.look === look && a.life > 0);
   const secsLeft = (sim, f) => max(.1, (f.till - sim.S.tick) / TICKS);
