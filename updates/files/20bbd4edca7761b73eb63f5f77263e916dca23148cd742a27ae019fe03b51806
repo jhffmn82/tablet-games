@@ -136,13 +136,13 @@ var UIX = window.UIX || {};
     return `${X.back('menu')}<div class="modes${score.length > 2 ? ' slim' : ''}">${[['vs', 'n-flags', 'RACE'], ['battle', 'n-battle', 'BATTLE']].map(([m, p, n]) => `<div class="btn ${P.mode === m ? 'yellow on' : 'blue'} big" data-do="mode" data-a="${m}">${X.img(p)}<span class="t">${n}</span></div>`).join('')}</div>
       ${score.length > 1 ? `<div class="pill tally${score.length > 2 ? ' many' : ''}">${score.map(([w, n]) => `<span class="t">${esc(score.length > 2 ? w.slice(0, 9) : w)} ${n}</span>`).join('<span class="t">-</span>')}</div>` : ''}
       <div class="tracks ${battle ? 'three' : ''}">${list.map(t => { const o = !battle || App.isOpen(t); return `<div class="card track${t === sel && o ? ' on' : ''}${o ? '' : ' locked'}" data-do="pickTrack" data-a="${t}">${X.thumb(t)}<span class="t">${X.place(t)}</span>${battle ? X.goalLine(t) : ''}${o ? '' : `<div class="needs">${X.img('t-' + cupOf(t).id)}${X.img('lock')}</div>`}</div>`; }).join('')}</div>
-      <div class="dock vsdock">${none ? X.btn('go', 'CAMPAIGN', { color: 'green', icon: 'n-map', arg: 'map', cls: 'huge go', main: true }) + '</div>' : `${cycle('rivals', 'n-robot', n, 'blue')}${skillBtn()}${together() ? cycle('fair', P.fair ? 'n-truck' : 'n-parts', P.fair ? 'FAIR' : 'OURS', 'blue', P.fair ? 2 : 1) : ''}
+      <div class="dock vsdock">${none ? X.btn('go', 'CAMPAIGN', { color: 'green', icon: 'n-map', arg: 'map', cls: 'huge go', main: true }) + '</div>' : `${cycle('rivals', 'n-robot', n, 'blue')}${skillBtn()}
         ${X.guest() ? waitHost('PICKS') : X.btn('raceVs', battle ? 'BATTLE' : 'RACE', { color: 'green', cls: 'huge go' + (can ? '' : ' off'), main: true })}</div>`}`;
   } };
   Object.assign(X.act, {
-    mode(m) { X.pref('mode', m); X.redraw(); }, rivals() { const n = Math.min(X.prefs.rivals, room()); X.pref('rivals', n >= room() ? 0 : n + 1); X.redraw(); }, fair() { X.pref('fair', !X.prefs.fair); X.redraw(); },
+    mode(m) { X.pref('mode', m); X.redraw(); }, rivals() { const n = Math.min(X.prefs.rivals, room()); X.pref('rivals', n >= room() ? 0 : n + 1); X.redraw(); },
     pickTrack(t, b) { if (X.prefs.mode === 'battle' && !App.isOpen(t)) { App.sfx('no'); X.shake(b); X.toast(`WIN THE ${cupOf(t).name}`); return; } X.pref(X.prefs.mode === 'battle' ? 'arena' : 'track', t); X.redraw(); },
-    raceVs() { const P = X.prefs, b = P.mode === 'battle', n = Math.min(P.rivals, room()); if (everyone().length + n < 2) { X.toast('ADD A RIVAL!'); return; } App.race({ mode: P.mode, track: b ? P.arena : P.track, laps: 3, rivals: n, skill: skill(), fair: together() && P.fair }); }, // alone, my own upgrades always count
+    raceVs() { const P = X.prefs, b = P.mode === 'battle', n = Math.min(P.rivals, room()); if (everyone().length + n < 2) { X.toast('ADD A RIVAL!'); return; } App.race({ mode: P.mode, track: b ? P.arena : P.track, laps: 3, rivals: n, skill: skill(), fair: false }); }, // always everybody's own truck, with all its upgrades
   });
 
   // --- ready? data: { cfg, by }

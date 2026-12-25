@@ -125,7 +125,7 @@ var UIX = window.UIX || {};
 
   // Small choices the screens remember for themselves (rivals, laps).
   const KEY = 'rumble.ui';
-  X.prefs = { skill: 'medium', laps: 3, rivals: 5, fair: true, teams: false, mode: 'vs', track: 'ranch', arena: 'pit' };
+  X.prefs = { skill: 'medium', laps: 3, rivals: 5, teams: false, mode: 'vs', track: 'ranch', arena: 'pit' };
   try { Object.assign(X.prefs, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* no storage: fine */ }
   X.pref = (k, v) => { X.prefs[k] = v; try { localStorage.setItem(KEY, JSON.stringify(X.prefs)); } catch (e) { /* fine */ } };
   X.linked = () => (App.link.players || []).length > 1 || App.link.state === 'linked' || App.link.state === 'lost';
