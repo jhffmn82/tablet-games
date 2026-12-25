@@ -11,6 +11,7 @@ const Invite = {
   busy: false,       // someone is invited, and we're waiting for them
   slow: false,       // looked for a while and found nobody
   trouble: null,
+  back: false,       // the search screen is in view again, and goes on once we know that nothing has to be asked
 
   // Be findable under this player's name. ask: may bring up Android's questions.
   ready(ask) {
@@ -24,6 +25,21 @@ const Invite = {
     Object.assign(this, { people: [], busy: false, slow: false, trouble: null });
     AndroidInvite.find();
     this.later(20000, () => { this.slow = true; });
+  },
+  // In view again. A question of Android's hides the page too, so searching straight away could ask forever.
+  again() {
+    this.back = true;
+    this.able = null;
+    this.ready(false);
+  },
+  resume() {
+    if (!this.back) return;
+    this.back = false;
+    if (this.able) this.find();
+    else {
+      this.trouble = this.trouble || 'permission';
+      App.people();
+    }
   },
   invite(p) {
     if (this.busy) return;
@@ -48,6 +64,7 @@ const Invite = {
   },
   stop() {
     clearTimeout(this.timer);
+    this.back = false;
     if (this.on) AndroidInvite.stop();
     this.busy = false;
   },
@@ -63,7 +80,7 @@ const Invite = {
   event(e) {
     const p = this.people.find(q => q.id === e.id);
     if (e.e === 'opened') return this.opened();
-    if (e.e === 'ready') { this.notes = e.notes; this.able = e.on; Link.ready(); }
+    if (e.e === 'ready') { this.notes = e.notes; this.able = e.on; Link.ready(); this.resume(); }
     else if (e.e === 'near') {
       if (p) { if (!e.name || p.name === e.name) return; p.name = e.name; }
       else if (e.name) this.people.push({ id: e.id, name: e.name, state: '' });

@@ -730,7 +730,7 @@ document.addEventListener('visibilitychange', () => {
   if (Game.on && Link.peer) Link.send({ t: 'away', on: document.hidden });
   if (document.hidden && !Voice.asking) { if (Game.on && !Game.drawing) Game.hush(); else Voice.stop(); }
   else if (Voice.state !== 'ready') Voice.check();
-  if (App.screen === 'find' && !Invite.busy) { if (document.hidden) Invite.stop(); else Invite.find(); }
+  if (App.screen === 'find' && !Invite.busy) { if (document.hidden) Invite.stop(); else Invite.again(); }
   if (App.screen !== 'home') return;
   if (document.hidden) { hidden = Date.now(); Link.rest(); }
   else if (over.hidden) {

@@ -197,7 +197,7 @@ async function boot() {
     if (document.hidden && Game.scene instanceof Fight && Game.scene.state !== 'over') Game.pause(true);
     if (Game.scene instanceof FindScreen && !Invite.busy) {
       if (document.hidden) Invite.stop();
-      else Invite.find();
+      else Invite.again();
     }
     if (!(Game.scene instanceof Title || Game.scene instanceof Lobby)) return;
     if (document.hidden) { hidden = Date.now(); Link.rest(); }
