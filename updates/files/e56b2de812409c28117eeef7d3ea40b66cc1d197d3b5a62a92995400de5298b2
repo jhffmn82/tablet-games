@@ -19,7 +19,7 @@ const App = {
 
   rename(name) { this.me.name = Net.clean(name).toUpperCase() || 'PLAYER'; this.changed(); this.findable(); },
   // Others can find and invite this tablet under my name. Android asks its questions once, right after the first name.
-  findable() { if (!Invite.on || !this.me.name) return; const ask = !this.save.asked; if (ask) { this.save.asked = true; this.store(); } Invite.ready(this.me.name, ask); },
+  findable() { if (!Invite.on || !this.me.name) return; const ask = !this.save.asked && !(window.AndroidLink && AndroidLink.allowed); /* an app that has it asks by itself, once per opening (Needs.java) */ if (ask) { this.save.asked = true; this.store(); } Invite.ready(this.me.name, ask); },
   set(k, v) { this.me.help[k] = v; if (this.race_ && this.race_.player) this.race_.player.who.help = this.me.help; this.changed(); },
   volume(k, v) { this.sound[k] = v; Snd.volume(k, v); this.store(); },
   setSkill(s) { this.save.skill = s; this.store(); },
@@ -69,9 +69,11 @@ const App = {
   unlink() { if (this.linked) this.apart = true; this.net.leave(); this.roster(); UI.refresh(); },
   // Take up my old place with the tablets I last played with. Quiet: nothing shows until they're linked. Called by the title screen and on waking up;
   // not after someone left on purpose, until the game is reopened. asked: the player opened TOGETHER, so what went before doesn't count.
+  // Linking by itself must never bring up a question of Android's. Once everything is allowed again, an earlier no is forgotten.
+  mayLink() { const p = this.save.pals; if (!AndroidLink.allowed) return !p.mute; if (!AndroidLink.allowed()) return false; if (p.mute) { p.mute = false; p.ok = true; this.store(); } return true; },
   again(asked) {
     const n = this.net, p = this.save.pals; if (asked) this.apart = p.mute = false; if (asked && n.want && n.trouble) return this.invited(this.wanted);
-    if (!n.can || !this.me.name || this.linked || p.mute || document.hidden || !(p.role || p.ok)) return;
+    if (!n.can || !this.me.name || this.linked || document.hidden || !(asked || this.mayLink()) || !(p.role || p.ok)) return;
     const idle = n.state === 'off' || n.state === 'near';
     if (p.role && !this.race_ && !this.apart) { const call = asked && !idle && n.auto && !n.call && n.state !== 'asking'; if (call) n.rest(); if (idle || call) p.role === 'host' ? n.host(this.me, true, !!asked) : n.join(this.me, true, !!asked); }
     else if (idle) n.listen(this.me); // racing, apart, or never linked: only hear who's calling
@@ -93,7 +95,7 @@ const App = {
       linked: (p, back) => { const h = !this.net.isHost && this.net.found.find(f => f.pid === p.pid); if (h) this.net.pals.tablet = h.tablet; this.apart = this.save.pals.mute = false; this.store(); this.net.say(p, { t: 'hi', p: this.me, camp: this.save.camp, back, ...(this.net.isHost ? { pass: this.net.pals.guests[p.pid].pass } : {}) }); if (this.net.isHost && back) { this.returned(p); if (this.race_) this.net.hide(); } if (!back) Snd.play('open'); this.unlost(); },
       lost: p => { if (this.race_ && !this.race_.over) this.missing(); },
       gone: (p, kicked, soon) => { this.readies.delete(p.pid); if (!this.net.isHost) { this.apart = !soon; if (kicked) { this.save.pals.role = null; this.store(); } if (this.race_ || this.asked) { this.drop(); UI.go('title', soon ? {} : { news: `${p.name} LEFT` }); } if (soon) this.again(); return; }
-        const racing = this.race_ && !this.race_.over; if (racing) { this.release(p.pid); this.unlost(); }
+        const racing = this.race_ && !this.race_.over; if (racing) { this.release(p.pid); this.unlost(); this.alone(p); }
         if (racing && this.paused && this.paused.by === p.name) { this.net.tell({ t: 'pause', on: 1, by: p.name, left: 1 }); this.setPause({ by: p.name, mine: false, left: true }); } // still paused, but not by anyone who can go on
         else if (!kicked && UI.news) UI.news(`${p.name} LEFT`); },
       save: () => this.store(),
@@ -131,7 +133,7 @@ const App = {
 
   // ---- Starting a race. The host asks, everyone says ready, everyone loads, then it goes.
   race(cfg) {
-    if (!this.boss) return; if (!this.linked) { if (this.net.state !== 'off' && this.net.state !== 'near') this.net.rest(); const p = this.save.pals; if (this.net.can && (p.role || p.ok) && !p.mute) this.net.listen(this.me); } // alone: nobody drops in, but an invite may come
+    if (!this.boss) return; if (!this.linked) { if (this.net.state !== 'off' && this.net.state !== 'near') this.net.rest(); const p = this.save.pals; if (this.net.can && this.mayLink() && (p.role || p.ok)) this.net.listen(this.me); } // alone: nobody drops in, but an invite may come
     const people = 1 + this.net.peers.length;
     this.asked = { laps: 3, skill: this.save.skill, rivals: FIELD - people, ...cfg, seed: Math.floor(Math.random() * 1e9) }; this.asked.rivals = clamp(this.asked.rivals, 0, FIELD - people); if (this.asked.teams) this.asked.rivals = FIELD - people;
     this.readies = new Set([this.me.id]);
@@ -165,7 +167,7 @@ const App = {
     const r = this.race_; r.time = s.time; s.trucks.forEach((a, k) => { const t = r.trucks[k]; t.seen = false; unpackTruck(t, a, 0); const [c, w, n, d, cr, kl] = s.more[k]; Object.assign(t, { coins: c, wrecks: w, score: n, done: d, crate: cr, kills: kl }); if (t.k === r.me) { Object.assign(t, { x: a[1] / 100, y: a[2] / 100, h: a[4] / 1000 }); t.z = r.track.height(t.x, t.y); if (r.track.line) t.idx = r.track.near(t.x, t.y, -1); t.rx = null; t.immune = 2; } });
     s.off.forEach((v, i) => { if (v) r.pickups[i].off = r.time + v / 10; }); r.loadGoal(s.goal); r.drops = s.drops; r.nextId = s.id + 50000; this.counted = 0; this.launch(); if (s.paused) this.setPause({ ...s.paused, mine: false });
   },
-  returned(p) { const r = this.race_; if (!r || r.over || !r.trucks.some(t => t.who.key === p.pid)) { if (this.asked) this.net.say(p, { t: 'ask', cfg: this.asked }); return; } const t = r.trucks.find(t => t.who.key === p.pid); r.own(t.k, false); t.seen = false; this.net.say(p, { t: 'race', cfg: r.cfg, now: this.snapshot() }); },
+  returned(p) { const r = this.race_; if (!r || r.over || !r.trucks.some(t => t.who.key === p.pid)) { if (this.asked) this.net.say(p, { t: 'ask', cfg: this.asked }); return; } const t = r.trucks.find(t => t.who.key === p.pid); r.own(t.k, false); t.seen = false; this.net.say(p, { t: 'race', cfg: r.cfg, now: this.snapshot() }); Invite.hold(true); },
   release(pid) { const r = this.race_, t = r && r.trucks.find(t => t.who.key === pid); if (t && !t.mine) r.own(t.k, true); },
 
   // ---- Stops and dropouts.
@@ -176,9 +178,10 @@ const App = {
   unlost() { if (!this.lostAt) return; if (this.net.peers.some(p => !p.up && !p.away)) return; this.lostAt = 0; UI.cover(null); if (this.net.isHost) this.net.tell({ t: 'wait', names: null }); this.recount(); },
   recount() { this.clockIs = null; if (this.race_ && this.live && this.race_.time > 0) this.hold = 3; }, // 3, 2, 1 before moving again
   // Don't wait: the computer drives for whoever is missing. On a tablet that lost its host, carry on alone.
-  playOn() { const r = this.race_; if (!r) return; if (this.net.isHost) { for (const p of this.net.peers) if (!p.up) { p.away = true; this.release(p.pid); } } else { this.net.leave(); r.host = true; r.trucks.forEach(t => { if (!t.mine) r.own(t.k, true); }); } this.lostAt = 0; UI.cover(null); if (this.net.isHost) this.net.tell({ t: 'wait', names: null }); this.recount(); },
+  playOn() { const r = this.race_; if (!r) return; if (this.net.isHost) { for (const p of this.net.peers) if (!p.up) { p.away = true; this.release(p.pid); } this.alone(); } else { Invite.hold(false); this.net.leave(); r.host = true; r.trucks.forEach(t => { if (!t.mine) r.own(t.k, true); }); } this.lostAt = 0; UI.cover(null); if (this.net.isHost) this.net.tell({ t: 'wait', names: null }); this.recount(); },
   quit() { const linked = this.linked; if (this.net.isHost && linked) return this.home(); if (linked && this.net.isHost) this.net.tell({ t: 'home' }); else if (linked) this.unlink(); this.drop(); UI.go('title'); },
   home() { this.asked = null; this.drop(); UI.go('title'); if (this.net.isHost && this.net.state !== 'off') this.net.host(this.me); if (this.linked && this.net.isHost) this.net.tell({ t: 'home' }); },
+  alone(left) { if (!this.net.peers.some(p => p !== left && !p.away)) Invite.hold(false); }, // nobody else in this race any more: invitations may come in again
   drop(quiet) { Invite.hold(false); if (this.race_) { this.race_.track.free(Eng); this.race_ = null; } this.live = false; this.paused = null; this.lostAt = 0; this.gap = null; this.hold = 0; Snd.engines([], false); UI.cover(null); if (!quiet) Snd.music('menu'); },
 
   // ---- After the flag.
@@ -193,6 +196,7 @@ const App = {
     this.net.tell({ t: 'results', r: res }); this.settle(res);
   },
   settle(res) {
+    Invite.hold(false); // the race is over, even if everyone stays on the results
     const a = res.awards[this.me.id] || { found: 0, prize: 0, bonus: 0, xp: 0 }, before = this.level, opened = new Set([...ALL_TRACKS, ...ARENAS].filter(t => this.isOpen(t))), stars0 = this.totalStars(), cups = CUPS.filter(c => this.cupDone(c.id)).map(c => c.id);
     this.mergeCamp(res.camp);
     const total = a.found + a.prize + a.bonus; this.me.coins += total; this.me.earned += total; this.me.xp += a.xp;

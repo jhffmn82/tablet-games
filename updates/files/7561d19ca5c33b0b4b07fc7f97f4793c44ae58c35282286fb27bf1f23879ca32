@@ -45,7 +45,7 @@ class Net {
   rest() { this.quiet(); AndroidLink.stop(); this.on.change(); }
   connect(id) { const f = this.found.find(q => q.id === id); if (!f) return; if (!f.same) { AndroidLink.stop(); return this.fail('version'); } this.key = f.key; this.hostPid = f.pid; this.state = 'asking'; AndroidLink.connect(id, this.asking(f.key)); clearTimeout(this.giveUp); this.giveUp = setTimeout(() => { if (this.state === 'asking') this.fail('other'); }, 30000); this.on.change(); }
   answer(id, yes) { const a = this.asks.find(q => q.id === id); if (!a) return; this.asks = this.asks.filter(q => q !== a); if (yes && this.peers.length < MAX_PLAYERS - 1) { this.welcome = this.welcome || {}; this.welcome[id] = a; AndroidLink.accept(id); } else AndroidLink.reject(id); this.on.change(); }
-  quiet() { this.guests = new Set(); this.want = null; clearTimeout(this.giveUp); clearTimeout(this.again); clearTimeout(this.turn); this.call = false; this.peers = []; this.found = []; this.asks = []; this.welcome = {}; this.state = 'off'; this.open = this.auto = false; }
+  quiet() { this.said = false; this.guests = new Set(); this.want = null; clearTimeout(this.giveUp); clearTimeout(this.again); clearTimeout(this.turn); this.call = false; this.peers = []; this.found = []; this.asks = []; this.welcome = {}; this.state = 'off'; this.open = this.auto = false; }
   hide() { this.open = this.call = false; if (this.state !== 'off' && this.isHost && AndroidLink.hide && this.peers.every(p => p.up)) AndroidLink.hide(); }
   leave() { if (this.state === 'off') return; for (const p of this.peers) this.say(p, { t: 'bye' }); this.quiet(); const s = this.stopping = {}; setTimeout(() => { if (this.stopping === s && this.state === 'off') AndroidLink.stop(); }, 400); this.on.change(); }
   kick(pid) { const p = this.peers.find(q => q.pid === pid); if (!p) return; this.say(p, { t: 'bye', kick: 1 }); this.peers = this.peers.filter(q => q !== p); if (!this.peers.length) this.state = 'hosting'; delete this.pals.guests[pid]; setTimeout(() => AndroidLink.drop(p.id), 300); this.on.gone(p, true); this.on.change(); }
@@ -97,6 +97,7 @@ class Net {
     else if (e.e === 'refused') { if (this.isHost) delete this.welcome[e.id]; if (this.state === 'lost') this.retry(1500); else if (!this.isHost) this.fail('refused'); }
     else if (e.e === 'error') {
       const ours = ['bluetooth', 'permission', 'location', 'play'].includes(e.why); // Android asked the player something: don't ask again and again
+      if (ours) this.said = true;
       if (e.why === 'permission' || e.why === 'play') { this.pals.ok = false; this.on.save(); }
       if (this.state === 'lost' || (this.isHost && this.peers.length)) this.retry(ours ? 9000 : 2500);
       else if (this.state === 'near' && !ours) this.retry(20000);
@@ -106,7 +107,7 @@ class Net {
   }
 
   peer(pid, name) { return { pid, name, up: false, sent: [], n: 0, got: 0, q: 0, qGot: 0, qAt: 0, echo: 0, times: new Map(), rtt: 90, heard: performance.now() }; }
-  up(p, id) { p.id = id; p.up = true; p.away = false; p.heard = performance.now(); p.times.clear(); p.echo = p.q; this.raw(p, { y: p.got }); }
+  up(p, id) { this.said = false; p.id = id; p.up = true; p.away = false; p.heard = performance.now(); p.times.clear(); p.echo = p.q; this.raw(p, { y: p.got }); }
   down(p) {
     if (!p.up) return; p.up = false; p.lostAt = performance.now();
     if (!this.isHost) { this.state = 'lost'; this.retry(300); } else AndroidLink.host(this.advert()); // stay findable for them
@@ -114,7 +115,7 @@ class Net {
   }
   // Look for the host again, and start over now and then in case the search got stuck.
   retry(ms) { clearTimeout(this.again); this.again = setTimeout(() => {
-    if (document.hidden) return this.retry(1500);
+    if (document.hidden || (this.said && AndroidLink.allowed && !AndroidLink.allowed())) return this.retry(1500); // said: Android has asked the player already (Bluetooth?). Wait for it, don't ask again
     if (this.isHost) { if (this.auto || this.peers.some(p => !p.up)) AndroidLink.host(this.advert()); } else if (this.state === 'near') { this.found = []; AndroidLink.join(); } else if (this.state === 'lost') { AndroidLink.join(); this.retry(20000); } else if (this.auto && this.state === 'looking') { this.found = []; AndroidLink.join(); this.retry(45000); }
   }, ms); }
 
