@@ -41,6 +41,8 @@ var UIX = window.UIX || {};
   // Metres to pixels, with the picture's own camera. z up from the ground.
   const spot = (m, x, y, z, o) => { const w = m[3] * x + m[7] * y + m[11] * z + m[15]; o.back = w <= 0; o.x = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * .5 + .5) * W; o.y = (.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * .5) * HH; return o; }, at = {};
 
+  // The guardian of a far corner this ninja is fighting: it gets the bar at the top, like the boss, but gold.
+  const guard = (sim, p) => { const L = sim.S.area && sim.S.area.lairs; let e = null, ed = 484; if (L && !p.gone) for (const o of L) { const g = sim.enemy(o.e), q = sim.map.plan.pois[o.i]; if (!g || g.mode === 'sleep') continue; const d = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y); if (d < ed) { ed = d; e = g; } } return e; };
   const ashes = p => p.talents.includes('ember.ashes');
   X.hud = run => {
     if (!live || !run || !run.sim) return; X.run = run; const S = run.S, p = run.p, s = run.sim.H[p.k].s, t = S.time / TICKS, team = S.team, mate = S.P.find(q => q !== p) || null, here = mate && !mate.gone; n++;
@@ -50,8 +52,8 @@ var UIX = window.UIX || {};
     if (n % 6 === 1) { held(H.w, p.weapons); extras(p, team.relics); powers(p, S.tick); } if (powN) for (let i = 0; i < powN; i++) { const b = run2[i]; rise('pwt' + i, H.pows[i].shade, (b.till - S.tick) / b.all); }
     // the team
     scale('xp', H.xp, team.xp / team.need); if (is('lv', team.lv)) { H.lv.textContent = 'LV ' + team.lv; if (team.lv > 1) pop(H.lvBox); } text('clock', H.clock, X.clock(t));
-    const len = run.sim.map.def.length || TUNE.length, boss = S.dir.boss ? run.sim.enemy(S.dir.boss) : null; show('road', H.road, t < len); if (t < len) { const v = Math.round(t / len * 400) / 4; if (is('mark', v)) H.mark.style.transform = `translate3d(${v}%,0,0)`; }
-    show('boss', H.boss, !!boss); cls('bossy', R, 'bossy', !!boss); if (boss) { text('bossName', H.bossName, String((ENEMIES[boss.kind] || {}).name || 'BOSS').toUpperCase()); scale('bossHp', H.bossHp.fill, boss.hp / boss.max); scale('bossL', H.bossHp.lag, boss.hp / boss.max); }
+    const len = run.sim.map.def.length || TUNE.length, boss = S.dir.boss ? run.sim.enemy(S.dir.boss) : guard(run.sim, p); show('road', H.road, t < len && !boss); if (t < len) { const v = Math.round(t / len * 400) / 4; if (is('mark', v)) H.mark.style.transform = `translate3d(${v}%,0,0)`; }
+    show('boss', H.boss, !!boss); cls('bossy', R, 'bossy', !!boss); cls('keeper', H.boss, 'keeper', !S.dir.boss); if (boss) { text('bossName', H.bossName, String((ENEMIES[boss.kind] || {}).name || 'BOSS').toUpperCase()); scale('bossHp', H.bossHp.fill, boss.hp / boss.max); scale('bossL', H.bossHp.lag, boss.hp / boss.max); }
     // the partner
     show('mate', H.mate, here); if (here) {
       if (is('mstyle', mate.style)) H.mate.style.cssText = X.vars(mate.style); src('matePic', H.matePic, X.heroPic(mate.hero)); const away = run.role === 'host' && mate.bot; text('mname', H.mateName, away ? 'LOOKING...' : String(mate.name).toUpperCase()); const v = Math.max(0, mate.hp) / mate.max; scale('mhp', H.mateHp.fill, v); scale('mhpl', H.mateHp.lag, v); scale('msh', H.mateHp.shield, mate.shield / mate.max); cls('mdown', H.mate, 'down', mate.down); cls('mbot', H.mate, 'bot', mate.bot); fade('mki', H.mateKi, mate.ki >= TUNE.kiFull ? 1 : 0); fade('tie', H.tie, Math.round(.15 * 20 + team.bond * 17) / 20);
@@ -118,7 +120,7 @@ var UIX = window.UIX || {};
       for (const q of near) q.d = (q.at.x - p.x) * (q.at.x - p.x) + (q.at.y - p.y) * (q.at.y - p.y) - (q.k === 'foe' ? 400 : 0); near.sort((a, b) => a.d - b.d); for (let i = 1; i < near.length; i++) { const q = near[i], h = Math.atan2(q.at.y - p.y, q.at.x - p.x); for (let j = 0; j < i; j++) { const o = near[j], c = Math.cos(h - Math.atan2(o.at.y - p.y, o.at.x - p.x)); if (o.pic === q.pic && c > .92) { near.splice(i--, 1); break; } } } // two of a kind the same way: the nearer one is enough
       marks.push(...near.slice(0, H.ptr.length - marks.length));
     }
-    const mx = 5.5 * rem, top = (S.dir.boss ? 24 : 20.5) * rem, bot = 6 * rem, cx = W / 2, cy = HH / 2;
+    const mx = 5.5 * rem, top = (S.dir.boss || guard(run.sim, p) ? 24 : 20.5) * rem, bot = 6 * rem, cx = W / 2, cy = HH / 2;
     for (let i = 0; i < H.ptr.length; i++) {
       const q = H.ptr[i], k = marks[i], w = q.was; let on = false;
       if (k && !(k.at.gone || k.at.dead || k.at.kind === '')) {

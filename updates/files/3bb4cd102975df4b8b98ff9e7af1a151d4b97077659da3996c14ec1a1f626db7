@@ -28,7 +28,7 @@ class Run {
 
   hostStep() {
     const S = this.S, c = S.P.map((q, k) => {
-      if (k === this.me) return this.mine(); if (q.gone) return null;
+      if (k === this.me) return this.mine(); if (q.gone) { const f = this.far, back = this.role === 'host' && this.mateHere && f.a.some(a => a[0] === 'hero'); f.a = []; f.p = null; return back ? { a: [['hero']] } : null; } // left on purpose: only BACK IN counts
       if (this.role === 'host' && this.mateHere) { const f = this.far, a = f.a.splice(0); if (q.bot) a.push(['bot', 0]); const p = f.p; f.p = null; return p || a.length ? { ...(p ? { p } : {}), ...(a.length ? { a } : {}) } : null; }
       const b = this.pilots[k] || (this.pilots[k] = new Pilot(k, .75, S.cfg.seed & 1023)), r = b.tick(this.sim); if (!q.bot) return { a: [['bot', 1], ...((r && r.a) || [])], ...(r && r.p ? { p: r.p } : {}) }; return r;
     });

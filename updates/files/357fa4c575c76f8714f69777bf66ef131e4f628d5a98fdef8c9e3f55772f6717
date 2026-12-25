@@ -136,7 +136,7 @@ class Sim {
   }
   // Dodged at the last moment: three seconds of power.
   close(p, o) { p.closeAt = this.S.tick; this.near(p.x, p.y, 5, e => { this.chill(e, .6, 1.2); }); this.tell('close', { p: p.k, x: p.x, y: p.y }); this.hook(p, 'close', o); }
-  // Back on the ground: what stands there is pushed away. Moves get you out of trouble; they are no way to beat foes (Justin, 24 December).
+  // Back on the ground: what stands there is pushed away. Moves get you out of trouble; they are no way to beat foes.
   land(p) { const M = MOVES[p.style], dive = p.dive, n = this.blast(p.x, p.y, 1.6, 2, { by: p.k, push: 4, proc: 0, kind: 'move' }); p.dive = 0; p.inv = Math.max(p.inv, dive ? 8 : 4); this.tell('land', { p: p.k, x: p.x, y: p.y, dive, n, style: p.style }); if (M) M[dive ? 'dive' : 'land'](this, p); this.hook(p, 'land', dive); }
   fall(p) { p.air = 0; p.hp = 0; if (p.lives > 0) { p.lives--; p.hp = Math.round(p.max * .6); p.inv = 75; this.blast(p.x, p.y, 5, 40, { by: p.k, push: 3, proc: 0, kind: 'rise' }); this.tell('rise', { p: p.k, x: p.x, y: p.y, own: 1 }); return; } p.down = 1; p.up = 0; this.tell('down', { p: p.k, x: p.x, y: p.y }); }
   heal(p, n, quiet, shared) { if (!shared && this.S.team.relics.includes('bowl')) for (const q of this.S.P) if (q !== p) this.heal(q, n * .7, true, 1); if (p.down || p.gone) return; const was = p.hp; p.hp = Math.min(p.max, p.hp + n); const g = p.hp - was; p.healed += g; if (g >= 1 && !quiet) this.tell('heal', { p: p.k, x: p.x, y: p.y, n: Math.round(g) }); }

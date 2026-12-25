@@ -28,6 +28,8 @@ const TUNE = {
   bond: .15,                                                                // two ninjas close together: so much more harm
   vetStart: 1.6,                                                            // players past their fourth run: so many more foes in the first minute and a half
   xpShare: n => (n > 1 ? .72 : 1),                                          // two ninjas gather faster: each gem is worth this much
+  // A guardian is as strong as the crowd is at that moment, so an early one can be won with what a ninja has early, and it grows all the time. at: when its corner calls. Long before that a little more, or it would fall in no time.
+  lair: (t, at) => 1 + .5 * clamp(1 - t / at, 0, 1),
   guard: .55, kiPerKill: .15, kiKills: 6, kiPerSecond: 2, kiFull: 100,
   contact: .7,                                                              // seconds between two touches of the same enemy
   heart: .007, coin: .018,                                                  // chance per kill
