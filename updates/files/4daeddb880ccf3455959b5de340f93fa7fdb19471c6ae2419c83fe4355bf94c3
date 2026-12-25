@@ -15,7 +15,9 @@ const App = {
   // My things changed: save, show, and tell the other tablet.
   changed() { this.store(); if (this.linked) this.net.tell({ t: 'me', p: this.mine() }); this.roster(); UI.refresh(); },
   rename(name) { this.me.name = Net.clean(name).toUpperCase() || 'NINJA'; this.changed(); this.findable(); },
-  findable(ask) { if (!Invite.on || !this.me.name) return; if (ask) { this.save.asked = true; this.store(); } Invite.ready(this.me.name, !!ask); }, get mustAsk() { return Invite.on && !this.save.asked; }, // others can find and invite this tablet under my name; Android asks its questions once, after a page that says why
+  findable(ask) { if (!Invite.on || !this.me.name) return; if (ask) { this.save.asked = true; this.store(); } Invite.ready(this.me.name, !!ask); }, get mustAsk() { return Invite.on && !this.save.asked && !(AndroidInvite.checks && AndroidInvite.checks()); }, // others can find and invite this tablet under my name; Android asks its questions once, after a page that says why; a newer app does that itself, each time it's opened (Needs.java)
+  // Permissions and Bluetooth are there (again): take up what failed for want of them.
+  able() { const n = this.net, F = Invite.trouble; if (/^(permission|settings|bluetooth)$/.test(F || '') && UI.screen === 'link' && n.state === 'off') return this.find(); if (!this.save.pals.mute && !n.barred) return; this.save.pals.mute = n.barred = false; this.store(); if (Invite.finding) return; if (n.state === 'near') n.rest(); this.again(); },
   set(k, v) { this.save.help[k] = v; if (k === 'numbers' && this.view) this.view.numbers = v !== false; if (k === 'shake' && this.view) this.view.steady = v === false; this.store(); UI.refresh(); },
   volume(k, v) { this.sound[k] = v; if (Snd) Snd.volume(k, v); this.store(); },
   sfx(n) { if (Snd) { Snd.wake(); Snd.play(n); } },
@@ -75,7 +77,7 @@ const App = {
     this.net.pals = this.save.pals; window.__link = e => this.net.hear(e);
     Invite.start(() => { this.roster(); UI.refresh(); }, j => { if (UI.screen) this.invited(j); else this.early = j; }, id => { this.can(); this.net.host(this.me, false, true); this.net.guests.add(id); });
     if (Invite.me) { if (this.save.tablet && this.save.tablet !== Invite.me) { this.me.id = Net.secret(8); Object.assign(this.save.pals, { role: null, guests: {} }); } this.save.tablet = Invite.me; this.store(); } // a save copied over from another tablet: this one is somebody else
-    this.findable();
+    Invite.able = () => this.able(); this.findable();
   },
   heard(p, m) {
     const host = this.net.isHost;
@@ -154,7 +156,7 @@ const App = {
   sleep() {
     const r = this.run; this.searching = Invite.finding && UI.screen === 'link'; if (r && r.sim && this.live && (r.S.phase === 'play' || (r.S.phase === 'choose' && !r.p.offers))) { if (r.role === 'guest') this.net.stream({ g: { a: [['pause']] } }); else { r.act('pause'); r.hostStep(); r.flush(); } } this.keep(); this.store(); if (this.net.auto) this.net.rest(); Invite.stop(); Invite.hold(false);
   },
-  wake() { const r = this.run; if (r && r.role !== 'solo') Invite.hold(true); if (this.searching && UI.screen === 'link' && !this.linked) this.find(); else this.again(); this.searching = false; },
+  wake() { const r = this.run; if (r && r.role !== 'solo') Invite.hold(true); if (this.searching && UI.screen === 'link' && !this.linked) { if (!Invite.trouble) this.find(); } else this.again(); this.searching = false; },
 
   // ---- Every picture.
   frame(now) {

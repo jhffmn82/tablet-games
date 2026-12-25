@@ -102,6 +102,7 @@ class Net {
       if (this.isHost && !this.peers.length) { this.welcome = {}; this.asks = []; } // who had asked has to ask again
       const ours = ['bluetooth', 'permission', 'settings', 'location', 'play'].includes(e.why); // Android asked the player something: don't ask again and again
       if (e.why === 'permission' || e.why === 'settings' || e.why === 'play') { this.pals.ok = false; this.on.save(); }
+      if (this.state === 'near' && ours) this.barred = true;
       if (this.state === 'lost' || (this.isHost && this.peers.length)) this.retry(ours ? 9000 : 2500);
       else if (this.state === 'near' && !ours) this.retry(20000);
       else if (this.auto && ours) { this.rest(); this.pals.mute = true; this.on.mute(e.why); }
@@ -182,7 +183,7 @@ const Invite = {
     if (e.e === 'opened') return this.collect();
     if (e.e === 'called') { const name = Net.clean(e.name || '') || 'SOMEONE'; clearTimeout(this.over); this.call = { key: e.key, name, number: e.number }; this.over = setTimeout(() => { this.call = null; this.change(); }, 300000); }
     else if (e.e === 'off') { if (!this.call || this.call.key !== e.key) return; this.calm(); } // the one who called has gone away
-    else if (e.e === 'ready') this.notes = e.notes;
+    else if (e.e === 'ready') { this.notes = e.notes; if (e.on && this.able) this.able(); }
     else if (e.e === 'near') { const name = Net.clean(e.name || ''); if (!name || !this.finding || (p && p.name === name)) return; if (p) p.name = name; else this.people.push({ id: e.id, name, state: '' }); }
     else if (e.e === 'inviting') { if (p) this.host(e.id); }
     else if (e.e === 'answer') { if (!p || !/asking|got|none/.test(p.state)) return; p.state = e.what === 4 ? 'shut' : e.what === 3 ? 'no' : e.what === 2 ? 'coming' : 'got';
