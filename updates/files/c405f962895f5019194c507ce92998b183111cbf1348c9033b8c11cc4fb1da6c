@@ -172,31 +172,35 @@ const Robot = {
     const s = Math.min(PW * .72 / Math.max(1, x1 - x0), PH * .72 / Math.max(1, y1 - y0)), ox = PW / 2 - (x0 + x1) / 2 * s, oy = PH / 2 - (y0 + y1) / 2 * s;
     this.plan = d.map(p => p.map((v, i) => Math.round(v * s + (i % 2 ? oy : ox))));
     for (const p of this.plan) for (let i = 2; i < p.length; i += 2) long += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
-    this.speed = Math.max(20, long / Math.max(15, 30 - .4 - d.length * .25));          // a picture takes 30 seconds, with the pauses between its lines
+    this.lift = Math.min(.25, 3 / d.length);                      // a picture takes 10 seconds, at most 3 of them pauses between its lines
+    this.speed = Math.max(20, long / (10 - .4 - d.length * this.lift));
     this.hand = null;
     this.wait = .4;
   },
-  pen(dt) {
-    if (this.wait > 0) { this.wait -= dt; return; }
-    if (!this.hand) {
-      if (!this.plan.length) return this.done(dt);
-      const p = this.plan.shift();
-      this.hand = { p, i: 2, x: p[0], y: p[1] };
-      return this.say({ t: 'ink', o: [['line', COLORS[0], SIZES[0] + 2, [p[0], p[1]]]] });
+  pen(dt) {                     // uses up all of dt, over the end of a line and the pause after it, so many short lines take no longer
+    while (dt > 0) {
+      if (this.wait > 0) { const w = Math.min(this.wait, dt); this.wait -= w; dt -= w; continue; }
+      if (!this.hand) {
+        if (!this.plan.length) return this.done(dt);
+        const p = this.plan.shift();
+        this.hand = { p, i: 2, x: p[0], y: p[1] };
+        this.say({ t: 'ink', o: [['line', COLORS[0], SIZES[0] + 2, [p[0], p[1]]]] });
+      }
+      const h = this.hand, pts = [];
+      let go = this.speed * dt;
+      while (go > 0 && h.i < h.p.length) {
+        const dx = h.p[h.i] - h.x, dy = h.p[h.i + 1] - h.y, d = Math.hypot(dx, dy);
+        if (d <= go) { h.x = h.p[h.i]; h.y = h.p[h.i + 1]; h.i += 2; go -= d; } else { h.x += dx * go / d; h.y += dy * go / d; go = 0; }
+        pts.push(Math.round(h.x), Math.round(h.y));
+      }
+      dt = go / this.speed;
+      if (pts.length) this.say({ t: 'ink', o: [['more', pts]] });
+      if (h.i >= h.p.length) { this.hand = null; this.wait = this.lift; }
     }
-    const h = this.hand, pts = [];
-    let go = this.speed * dt;
-    while (go > 0 && h.i < h.p.length) {
-      const dx = h.p[h.i] - h.x, dy = h.p[h.i + 1] - h.y, d = Math.hypot(dx, dy);
-      if (d <= go) { h.x = h.p[h.i]; h.y = h.p[h.i + 1]; h.i += 2; go -= d; } else { h.x += dx * go / d; h.y += dy * go / d; go = 0; }
-      pts.push(Math.round(h.x), Math.round(h.y));
-    }
-    if (pts.length) this.say({ t: 'ink', o: [['more', pts]] });
-    if (h.i >= h.p.length) { this.hand = null; this.wait = .25; }
   },
   done(dt) {                    // still not guessed a good while later: it draws the same thing once more, another way
     this.again += dt;
-    if (this.again < 20 || this.left < 25 || !this.second || this.talking) return;
+    if (this.again < 40 || this.left < 25 || !this.second || this.talking) return;
     const { n, second } = this;
     this.second = null;
     second.then(({ lines }) => {
