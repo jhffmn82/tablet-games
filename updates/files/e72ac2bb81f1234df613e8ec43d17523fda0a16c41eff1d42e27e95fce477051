@@ -118,14 +118,24 @@ function mindOf(KERNEL, BRAIN, HAND, see, SIGHT) {
     }
     return out;
   }
-  // The clearest of sixteen.
+  // The clearest of sixteen. Some go on scribbling when they were already good, so if none is clear yet, the best
+  // eight are also looked at as they were at earlier moments, from halfway on. It stops there only if that is clearly better: otherwise a house would lose its window.
+  function until(lines, n) {                                // the first n points of a drawing, without a lone last dot
+    const out = [];
+    for (const l of lines) { if (n < 2) break; out.push(l.slice(0, n * 2)); n -= l.length / 2; }
+    return out;
+  }
   async function draw(cls) {
-    let best = { lines: null, clear: -1 };
-    for (const lines of await sketch(cls)) {
-      if (!lines.length) continue;
-      await pause();
-      const q = look(lines), clear = cls.reduce((s, c) => s + q[c], 0);
-      if (clear > best.clear) best = { lines, clear };
+    const sure = async lines => { await pause(); const q = look(lines); return cls.reduce((s, c) => s + q[c], 0); }, all = [];
+    for (const lines of await sketch(cls)) if (lines.length) all.push({ lines, clear: await sure(lines) });
+    all.sort((a, b) => b.clear - a.clear);
+    let best = all[0] || { lines: null, clear: -1 };
+    if (best.clear < .93) for (const { lines } of all.slice(0, 8)) {
+      const n = lines.reduce((s, l) => s + l.length / 2, 0);
+      for (let k = Math.ceil(n / 8 - 1) * 8; k >= Math.max(12, n / 2); k -= 8) {
+        const part = until(lines, k), clear = await sure(part);
+        if (clear - (best.cut ? 0 : .03) > best.clear) best = { lines: part, clear, cut: true };
+      }
     }
     return best;
   }
