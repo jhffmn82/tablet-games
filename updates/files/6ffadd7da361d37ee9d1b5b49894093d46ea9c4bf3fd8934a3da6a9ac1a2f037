@@ -35,9 +35,10 @@ function isRight(word, said) {
 }
 
 // The recognizer offers several ways to hear one guess. Show the first that is a thing from the lists, or else its favorite.
-let allWords;
+let allWords, allFor;
 function bestHeard(alts) {
-  allWords = allWords || new Set(Object.values(WORDS).flat(2).map(w => stem(tidy(w))));
+  const lists = Robot.on ? SOLO : WORDS;
+  if (allFor !== lists) { allFor = lists; allWords = new Set(Object.values(lists).flat(2).map(w => stem(tidy(w)))); }
   return cleanGuess(alts.find(a => allWords.has(stem(cleanGuess(a)))) || alts[0]);
 }
 
@@ -48,3 +49,7 @@ function drawScore(used, limit) {
 function guessScore(guesses) {
   return [100, 85, 70, 60, 50, 40, 30, 20][guesses - 1] || 10;
 }
+// With the robot every word can come, so harder ones are worth more: a quarter more, or half as much again.
+function harder(word) { return !Robot.on ? 0 : SOLO.tricky.some(w => w[0] === word) ? .5 : SOLO.medium.some(w => w[0] === word) ? .25 : 0; }
+function worth(word, points) { return Math.round(points * (1 + harder(word)) / 5) * 5; }
+function bonus(word) { const h = harder(word); return h ? ` ${h === .5 ? 'Tricky word: 50%' : 'Medium word: 25%'} more points!` : ''; }

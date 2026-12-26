@@ -16,16 +16,17 @@ const SIZES = [8, 20, 46];
 const SWAPS = 2;             // how often a player may ask for a different word
 
 // Words come in a shuffled order that's kept, so none comes back until the whole list has been used.
+// With the robot there are no levels: any word it knows can come, and harder ones are worth more (see worth).
 function dealWord() {
-  const level = Saved.get('level', 'easy'), decks = Saved.get('decks', {});
-  let deck = decks[level] || [];
-  const list = WORDS[level];
+  const lists = Robot.on ? SOLO : WORDS, level = Saved.get('level', 'easy'), pile = Robot.on ? 'solo' : level, decks = Saved.get('decks', {});
+  let deck = decks[pile] || [];
+  const list = Robot.on ? Object.values(SOLO).flat() : lists[level];
   if (!deck.length) {
     deck = list.map(w => w[0]);
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
   }
   const name = deck.pop();
-  Saved.set('decks', { ...decks, [level]: deck });
+  Saved.set('decks', { ...decks, [pile]: deck });
   return list.find(w => w[0] === name) || (Saved.set('decks', {}), dealWord());   // the list changed in an update
 }
 
@@ -42,6 +43,10 @@ const VOICE = {
   checking: '', unsure: 'Before a trip, turn Wi-Fi off and test the voice.', ready: 'Voice guessing is ready.', get: 'Guessing out loud needs a download, just once.', loading: 'Getting voice guessing ready. Stay on Wi-Fi.',
   wifi: 'To guess out loud, connect to Wi-Fi once, then open the game again.', none: "This tablet can't listen, so guesses are typed.",
 };
+
+const WEB = !!window.WEB;     // the browser version (tools/web.py): only against the robot, and nobody has to give a name
+if (WEB) document.body.classList.add('web');
+if (WEB && !Saved.get('name', '')) Saved.set('name', 'You');
 
 const App = {
   screen: '',
@@ -75,18 +80,20 @@ const App = {
   home(news = '') {
     const name = Saved.get('name', '');
     if (!name) return this.name();
+    const solo = `<button class="btn good big" id="solo"><span>${WEB ? 'Play' : 'Play alone'}<small>With the robot</small></span></button>`;
     const like = id => 'Like ' + LEVELS.find(l => l.id === id).like, level = Saved.get('level', 'easy');
     this.show('home', `<div class="home"><div class="mid">
-      <h1 class="logo">${svg('ice')}<span><span class="c">Doodle</span> <span class="h">Heat</span></span>${svg('fire')}</h1>
+      <h1 class="logo">${svg('ice')}<span>${WEB ? '<span class="c">Pictionary</span><span class="h">Bot</span>' : '<span class="c">Doodle</span> <span class="h">Heat</span>'}</span>${svg('fire')}</h1>
       <p class="news" ${news ? '' : 'hidden'}>${esc(news)}</p>
-      ${Link.on ? `<div class="two"><button class="btn sun big" id="host"><span>Start a game<small>The other tablet joins</small></span></button>
-        <button class="btn cold big" id="join"><span>Join a game<small>After the other one starts</small></span></button></div>`
-    : '<p class="soft">This game needs two Android tablets with the app.</p>'}
+      ${Link.on ? `<div class="two three"><button class="btn sun big" id="host"><span>Start a game<small>The other tablet joins</small></span></button>
+        <button class="btn cold big" id="join"><span>Join a game<small>After the other one starts</small></span></button>${solo}</div>`
+    : `<div class="two one">${solo}</div>${WEB ? '<p class="soft">You draw and the robot guesses. Then it draws, and you guess.</p>' : '<p class="soft">For two players it needs two Android tablets with the app.</p>'}`}
       <div class="pal"></div>
-      <div class="setup"><span>Words for me to draw</span>${this.choice('level', LEVELS.map(l => [l.id, l.name]), level)}<span class="like">${like(level)}</span></div>
-    </div><footer><button class="btn" id="rename">I'm ${esc(name)}</button><span class="voice"><span id="voice">${VOICE[Voice.state]}</span> <button class="btn" id="try" ${window.AndroidEars ? '' : 'hidden'}>${this.voiceButton()}</button></span><button class="btn" id="wall">Our drawings</button></footer></div>`);
+      <div class="setup" ${WEB ? 'hidden' : ''}><span>Words for me to draw</span>${this.choice('level', LEVELS.map(l => [l.id, l.name]), level)}<span class="like">${like(level)}</span></div>
+    </div><footer><button class="btn" id="rename" ${WEB ? 'hidden' : ''}>I'm ${esc(name)}</button><span class="voice" ${WEB ? 'hidden' : ''}><span id="voice">${VOICE[Voice.state]}</span> <button class="btn" id="try" ${window.AndroidEars ? '' : 'hidden'}>${this.voiceButton()}</button></span><button class="btn" id="wall">${WEB ? 'My' : 'Our'} drawings</button></footer></div>`);
     this.on('#host', () => this.host());
     this.on('#join', () => this.join());
+    this.on('#solo', () => this.solo());
     this.on('#rename', () => this.name());
     this.on('#wall', () => this.wall());
     this.on('#try', () => Voice.state === 'get' ? Voice.get() : this.tryVoice());
@@ -174,6 +181,27 @@ const App = {
       Invite.ready(false);
       Sound.start();
       this.home();
+    });
+  },
+
+  // ---- Alone, with the robot (js/robot.js).
+
+  solo() {
+    const each = Saved.get('each', 3), secs = Saved.get('soloSecs', 120), many = Object.values(SOLO).flat().length;
+    this.show('solo', `<div class="sheet"><h2>Play with the robot</h2><p class="soft">You draw and it guesses, then it draws and you guess. Give its guesses ${svgRow('fire', 1)} for close and ${svgRow('ice', 1)} for way off: it listens!</p><div class="rows">
+      <div class="row"><span>Drawings each</span>${this.choice('each', [[2, 2], [3, 3], [5, 5]], each)}</div>
+      <div class="row"><span>Time to guess</span>${this.choice('secs', [[60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']], secs)}</div>
+      <p class="soft">Any of ${many} words can come up. Trickier ones are worth more points.</p></div>
+      <div class="row"><button class="btn" id="back">Back</button><button class="btn good big" id="play">Play</button></div>
+      <p class="credit">The robot learned from doodles people made in Quick, Draw! by Google (CC BY 4.0).</p></div>`);
+    this.choose('each', v => Saved.set('each', +v));
+    this.choose('secs', v => Saved.set('soloSecs', +v));
+    this.on('#back', () => this.leave());
+    this.on('#play', () => {
+      const m = { t: 'start', game: 0, each: Saved.get('each', 3), secs: Saved.get('soloSecs', 120) };
+      Link.alone(Saved.get('name'));
+      Link.send(m);
+      Game.start(m);
     });
   },
 
@@ -314,7 +342,7 @@ const App = {
   },
   wall() {
     const pics = Saved.get('pics', []);
-    this.show('wall', `<div class="end"><h2>Our drawings</h2><div class="wall">${pics.length ? this.pictures(pics) : '<p class="empty">Drawings from your games are kept here.</p>'}</div><button class="btn sun" id="back">Back</button></div>`);
+    this.show('wall', `<div class="end"><h2>${WEB ? 'My' : 'Our'} drawings</h2><div class="wall">${pics.length ? this.pictures(pics) : '<p class="empty">Drawings from your games are kept here.</p>'}</div><button class="btn sun" id="back">Back</button></div>`);
     this.on('#back', () => this.home());
     this.hang(pics);
   },
@@ -368,7 +396,7 @@ const Game = {
       return;
     }
     if (this.state === 'word' && this.drawing) {
-      App.pop(`<h2>${esc(Link.name)}, draw this</h2><p class="soft">Don't let ${esc(this.them)} see!</p><div class="theword" style="--fit:${fit(this.word[0])}">${esc(this.word[0])}</div><div class="row"><button class="btn" id="swap" ${this.swaps ? '' : 'disabled hidden'}>Different word</button><button class="btn sun big" id="go">Start drawing</button></div>`, () => { this.asking = true; this.cover(); });
+      App.pop(`<h2>${WEB ? 'Draw this' : `${esc(Link.name)}, draw this`}</h2><p class="soft">${Robot.on ? "The robot can't see the word, only your drawing." : `Don't let ${esc(this.them)} see!`}${bonus(this.word[0])}</p><div class="theword" style="--fit:${fit(this.word[0])}">${esc(this.word[0])}</div><div class="row"><button class="btn" id="swap" ${this.swaps ? '' : 'disabled hidden'}>Different word</button><button class="btn sun big" id="go">Start drawing</button></div>`, () => { this.asking = true; this.cover(); });
       App.on('#swap', () => { this.swaps--; this.word = dealWord(); this.cover(); });
       App.on('#go', () => { Link.send({ t: 'go', n: this.n }); this.go(); });
       return;
@@ -654,7 +682,7 @@ const Game = {
   finish(win, ago = 0, count = Math.max(1, this.guesses.length)) {       // the guess that counts may not be the last
     this.pour();
     const used = Math.max(0, this.secs - this.left - ago);
-    const m = { t: 'end', n: this.n, win, word: this.word[0], used: Math.round(used), count, d: win ? drawScore(used, this.secs) : 0, g: win ? guessScore(count) : 0 };
+    const m = { t: 'end', n: this.n, win, word: this.word[0], used: Math.round(used), count, d: win ? worth(this.word[0], drawScore(used, this.secs)) : 0, g: win ? worth(this.word[0], guessScore(count)) : 0 };
     Link.send(m);
     this.ended(m);
   },
@@ -674,7 +702,7 @@ const Game = {
   },
   result() {
     const m = this.end, artist = esc(this.names[this.drawer]), guesser = esc(this.names[1 - this.drawer]), last = this.n + 1 >= this.each * 2;
-    App.pop(`<h2>${m.win ? `${guesser} got it!` : "Time's up!"}</h2><div class="theword" style="--fit:${fit(m.word)}">${esc(m.word)}</div>
+    App.pop(`<h2>${m.win ? `${guesser} got it!` : "Time's up!"}</h2><div class="theword" style="--fit:${fit(m.word)}">${esc(m.word)}</div>${m.win && bonus(m.word) ? `<p class="soft">${bonus(m.word)}</p>` : ''}
       <div class="pts"><div>${artist} drew it<b>${m.d}</b>${m.win ? `in ${m.used} seconds` : 'no points'}</div><div>${guesser} guessed<b>${m.g}</b>${m.win ? (m.count === 1 ? 'first try!' : `in ${m.count} guesses`) : 'no points'}</div></div>
       <button class="btn sun big" id="next">${last ? 'See the team score' : 'Next drawing'}</button>`, () => { this.asking = true; this.cover(); });
     App.on('#next', () => {
@@ -686,8 +714,8 @@ const Game = {
   final() {
     this.state = 'final';
     // They play as a team: both scores multiplied. Best so far is kept for each length of game.
-    const [a, b] = this.points, team = a * b, bests = Saved.get('best', {}), old = bests[this.each] || 0, best = team > old;
-    if (best) Saved.set('best', { ...bests, [this.each]: team });
+    const [a, b] = this.points, team = a * b, kept = Robot.on ? 'soloBest' : 'best', bests = Saved.get(kept, {}), old = bests[this.each] || 0, best = team > old;
+    if (best) Saved.set(kept, { ...bests, [this.each]: team });
     App.show('final', `<div class="end"><h2>Team score</h2><div class="pts team"><div>${esc(this.names[0])}<b>${a}</b></div><i>×</i><div>${esc(this.names[1])}<b>${b}</b></div><i>=</i><div class="sum"><b>${team.toLocaleString('en-US')}</b></div></div>
       <p class="${best ? 'news' : 'soft'}">${best ? (old ? 'A new best!' : 'Your first score to beat!') : `Best so far: ${old.toLocaleString('en-US')}`}</p><div class="wall">${App.pictures(this.pics)}</div>
       <div class="two" style="width:auto"><button class="btn" id="quit">Finish</button><button class="btn sun" id="more">Play again</button></div></div>`);

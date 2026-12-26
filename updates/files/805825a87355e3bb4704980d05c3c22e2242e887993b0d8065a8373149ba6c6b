@@ -34,6 +34,13 @@ const Link = {
     return id;
   },
 
+  // The robot takes the other tablet's place (js/robot.js).
+  alone(name) {
+    this.rest();
+    if (this.role) this.end();
+    Object.assign(this, { role: 'host', name, peer: Robot.name, down: false, met: false });
+    Robot.on = true;
+  },
   begin(role, name, invited) {      // invited: { id, key }, see js/invite.js
     const { pal } = this;
     this.start({ role, name, expect: invited ? invited.id : null, key: role === 'guest' ? null : invited ? invited.key : pal && pal.role === 'host' ? pal.key : newKey() });
@@ -101,6 +108,11 @@ const Link = {
   },
   end() {
     if (!this.role) return;
+    if (Robot.on) {
+      Robot.stop();
+      this.role = this.peer = null;
+      return;
+    }
     if (this.peer && !this.down) this.send({ t: 'bye' });
     if (this.met) this.left = true;
     this.role = this.peer = this.asking = null;
@@ -112,11 +124,13 @@ const Link = {
   },
 
   send(m) {
+    if (Robot.on) return Robot.hear(m);
     m = { ...m, s: this.sent.length + 1 };
     this.sent.push(m);
     if (!this.down) this.raw(m);
   },
   raw(m) {           // for what soon goes stale, like the clock: not kept
+    if (Robot.on) return Robot.hear(m);
     if (this.peer && !this.down) this.put(m);
   },
   put(m) {
@@ -125,7 +139,7 @@ const Link = {
 
   // From Link.java. What the screens need to know goes on to App: found, gone, asked, linked, trouble, lost, back, message.
   event(e) {
-    if (!this.role) return;
+    if (!this.role || Robot.on) return;
     const [name, key, version, id, tablet] = String(e.name || '').split('|'), same = +version === LINK_VERSION, { pal } = this;
     if (e.e === 'found') {
       if (!key || this.peer && !this.down) return;

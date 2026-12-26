@@ -1,0 +1,227 @@
+// Playing alone. The robot takes the place of the other tablet: what the game sends over the link goes to Robot.hear, and
+// what it answers comes back as if from another player. It never gets to know the word: it looks at the drawing (eyes.js),
+// and a small network that learned from millions of doodles (mind.js) gives every word it knows a likelihood. Flames and ice cubes
+// shift those by what the words mean. When it's the robot's turn, a second network draws from memory: it
+// sketches the word 16 times, and the first network picks the sketch it finds clearest.
+
+// ---- What words mean. 1: the same, .7 and more: the same small kind (cat, dog), .3 and more: something in common.
+function alike(a, b) {
+  if (a === b) return 1;
+  let s = 0;
+  for (const [w, set] of KINDS) if (set.has(a) && set.has(b)) s += w;
+  const r = s >= 3 ? Math.min(1, .72 + (s - 3) * .06) : s > 0 ? .3 + s * .06 : 0;
+  return PAIRS.has(`${a}+${b}`) || PAIRS.has(`${b}+${a}`) ? Math.max(r, .3) : r;
+}
+const heatOf = s => s >= .7 ? 3 : s >= .36 ? 2 : s >= .3 ? 1 : -2;
+
+// The likelihoods after what was said about earlier guesses: [{ word, heat }]. The more of them were wrong, the less it
+// trusts its eyes and the more it goes by the flames and ice cubes. The numbers come from trying many on people's doodles.
+const EXPECT = { 1: [.33, 3], 2: [.5, 6], 3: [.85, 8] };       // how alike a guess with so many flames is, and how much that counts
+function weigh(p, words, said) {
+  const eyes = Math.max(.4, 1 - .1 * Math.max(0, said.length - 3));
+  return p.map((v, i) => {
+    if (said.some(g => g.word === words[i])) return 0;
+    let log = eyes * Math.log(v + 1e-5);
+    for (const g of said) {
+      if (!g.heat) continue;
+      const s = alike(g.word, words[i]);
+      if (g.heat > 0) log -= Math.min(4, Math.abs(s - EXPECT[g.heat][0]) * EXPECT[g.heat][1]);
+      else log -= Math.min(4, s * 6 * (1 - g.heat / 3));
+    }
+    return Math.exp(log);
+  });
+}
+
+const Robot = {
+  on: false,
+  every: 8,                 // seconds between two guesses
+  name: 'Robot',
+
+  words: [...new Set(ANSWERS)],
+  entry(word) {
+    this.list = this.list || new Map(Object.values(SOLO).flat().map(w => [w[0], w]));
+    return this.list.get(word);
+  },
+
+  start(m) {
+    this.on = true;
+    clearInterval(this.timer);
+    this.timer = setInterval(() => this.tick(), 100);
+    Object.assign(this, { game: m.game, each: m.each, secs: m.secs, away: false });
+    this.round(0);
+  },
+  stop() {
+    this.on = false;
+    this.idea = this.second = null;
+    clearInterval(this.timer);
+  },
+  get draws() { return (this.game + this.n) % 2 === 1; },
+  round(n) {
+    this.paper = this.paper || { marks: [] };
+    Object.assign(this, { n, state: 'word', time: 0, left: this.secs, said: [], next: this.every, busy: false, talking: false, late: 0, seen: '', marks: [], jobs: [] });
+    if (this.draws) this.later(2.2, () => this.begin());
+    else this.idea = null;
+    this.think();
+  },
+  say(m) { setTimeout(() => { if (this.on) App.message({ ...m, n: this.n }); }); },
+  later(s, fn) { this.jobs.push({ at: this.time + s, fn }); },
+
+  // From the game, as it would go to the other tablet.
+  hear(m) {
+    if (m.t === 'start') return this.start(m);
+    if (m.t === 'again') return this.start({ game: m.game, each: this.each, secs: this.secs });
+    if (m.t === 'bye') return this.stop();
+    if (m.t === 'away') { this.away = m.on; return; }
+    if (m.t === 'next') return this.round(m.n);
+    if (m.n !== this.n) return;
+    if (m.t === 'go') this.state = 'on';
+    else if (m.t === 'end') this.state = 'over';
+    else if (m.t === 'ink') for (const op of m.o) this.ink(op);
+    else if (m.t === 'tag') { const g = this.said.find(q => q.id === m.id); if (g) g.heat = m.heat; }
+    else if (m.t === 'ear') { this.talking = m.on; this.late = 0; }
+    else if (m.t === 'guess') this.guessed(m);
+  },
+  tick() {
+    const now = performance.now(), dt = Math.min(.5, (now - (this.then || now)) / 1000);
+    this.then = now;
+    if (this.away || document.hidden) return;
+    this.time += dt;
+    for (const j of this.jobs.filter(j => j.at <= this.time)) { this.jobs.splice(this.jobs.indexOf(j), 1); j.fn(); }
+    if (this.state !== 'on') return;
+    if (!this.draws) { this.next -= dt; if (this.next <= 0 && !this.busy) this.guess(); return; }
+    this.pen(dt);
+    const whole = Math.ceil(this.left);
+    this.left = Math.max(0, this.left - dt);
+    if (Math.ceil(this.left) !== whole) this.say({ t: 'clock', left: this.left });
+    if (this.left > 0) return;
+    this.late += dt;
+    if (!this.talking || this.late > 8) this.finish(false);
+  },
+
+  // ---- It guesses.
+
+  ink([what, a, b, c]) {
+    const { marks } = this, last = marks[marks.length - 1];
+    if (what === 'line') marks.push({ k: 'line', c: a, w: b, p: [...c] });
+    else if (what === 'more') { if (last && last.k === 'line') last.p.push(...a); }
+    else if (what === 'fill') marks.push({ k: 'fill' });
+    else if (what === 'clear') marks.push({ k: 'clear' });
+    else if (what === 'undo') marks.pop();
+  },
+  async look(lines) {           // how likely each word is
+    const out = await Mind.ask('look', lines), p = new Array(this.words.length).fill(0);
+    out.forEach((v, i) => { p[this.words.indexOf(ANSWERS[i])] += v; });
+    return p;
+  },
+  async guess() {
+    const lines = linesOf(this.marks), { n } = this;
+    let long = 0;
+    for (const p of lines) for (let i = 2; i < p.length; i += 2) long += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+    if (long < 80) { this.next = 1; return; }                    // nothing to see yet
+    this.busy = true;
+    const p = weigh(await this.look(lines), this.words, this.said);
+    this.busy = false;
+    if (!this.on || this.n !== n || this.state !== 'on') return;
+    const best = p.indexOf(Math.max(...p));
+    this.next = this.every;
+    if (!(p[best] > 0)) return;
+    const g = { id: this.said.length + 1, word: this.words[best], heat: 0 };
+    this.say({ t: 'ear', on: true });
+    this.busy = true;
+    this.later(1, () => {
+      this.busy = false;
+      if (this.state !== 'on') return;
+      this.said.push(g);
+      this.say({ t: 'guess', id: g.id, text: g.word, alts: [], ago: 0 });
+    });
+  },
+
+  // ---- It draws.
+
+  // Its next word, and a sketch for it. It thinks about that while the other one draws.
+  think() {
+    if (!this.idea) {
+      let word;
+      do word = dealWord(); while (word[0] === 'nose');        // its noses can come out in an awkward shape
+      this.idea = { word, sketch: this.imagine(word[0]) };
+    }
+    return this.idea;
+  },
+  // Sixteen sketches from memory, and the clearest of them: { lines, clear }.
+  imagine(word) {
+    return Mind.ask('draw', ANSWERS.flatMap((a, i) => a === word ? [i] : []));
+  },
+  async begin() {
+    const idea = this.think(), { n } = this;
+    const { lines } = await idea.sketch;
+    if (!this.on || this.n !== n || this.idea !== idea || this.state !== 'word') return;
+    this.word = idea.word;
+    this.idea = null;
+    this.state = 'on';
+    this.count = 0;
+    this.second = this.imagine(this.word[0]);        // another one, in case the first isn't guessed
+    this.say({ t: 'go' });
+    this.again = 0;
+    this.draw(lines);
+  },
+  draw(d) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, long = 0;
+    for (const p of d) for (let i = 0; i < p.length; i += 2) {
+      x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]);
+    }
+    const s = Math.min(PW * .72 / Math.max(1, x1 - x0), PH * .72 / Math.max(1, y1 - y0)), ox = PW / 2 - (x0 + x1) / 2 * s, oy = PH / 2 - (y0 + y1) / 2 * s;
+    this.plan = d.map(p => p.map((v, i) => Math.round(v * s + (i % 2 ? oy : ox))));
+    for (const p of this.plan) for (let i = 2; i < p.length; i += 2) long += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+    this.speed = Math.max(20, long / Math.max(15, 30 - .4 - d.length * .25));          // a picture takes 30 seconds, with the pauses between its lines
+    this.hand = null;
+    this.wait = .4;
+  },
+  pen(dt) {
+    if (this.wait > 0) { this.wait -= dt; return; }
+    if (!this.hand) {
+      if (!this.plan.length) return this.done(dt);
+      const p = this.plan.shift();
+      this.hand = { p, i: 2, x: p[0], y: p[1] };
+      return this.say({ t: 'ink', o: [['line', COLORS[0], SIZES[0] + 2, [p[0], p[1]]]] });
+    }
+    const h = this.hand, pts = [];
+    let go = this.speed * dt;
+    while (go > 0 && h.i < h.p.length) {
+      const dx = h.p[h.i] - h.x, dy = h.p[h.i + 1] - h.y, d = Math.hypot(dx, dy);
+      if (d <= go) { h.x = h.p[h.i]; h.y = h.p[h.i + 1]; h.i += 2; go -= d; } else { h.x += dx * go / d; h.y += dy * go / d; go = 0; }
+      pts.push(Math.round(h.x), Math.round(h.y));
+    }
+    if (pts.length) this.say({ t: 'ink', o: [['more', pts]] });
+    if (h.i >= h.p.length) { this.hand = null; this.wait = .25; }
+  },
+  done(dt) {                    // still not guessed a good while later: it draws the same thing once more, another way
+    this.again += dt;
+    if (this.again < 20 || this.left < 25 || !this.second || this.talking) return;
+    const { n, second } = this;
+    this.second = null;
+    second.then(({ lines }) => {
+      if (!this.on || this.n !== n || this.state !== 'on') return;
+      this.say({ t: 'ink', o: [['clear']] });
+      this.draw(lines);
+    });
+  },
+  guessed(m) {
+    if (this.state !== 'on') return;
+    this.talking = false;
+    this.count++;
+    if ([m.text, ...m.alts].some(a => isRight(this.word, a))) return this.finish(true, m.ago);
+    const known = [m.text, ...m.alts].map(a => this.meant(a)).find(Boolean);
+    if (known) this.later(.8, () => { if (this.state === 'on') this.say({ t: 'tag', id: m.id, heat: heatOf(alike(known, this.word[0])) }); });
+  },
+  // Which word of the lists somebody said. The robot can't tell how close anything else is.
+  meant(text) {
+    const all = [...Object.values(SOLO).flat(), ...Object.values(WORDS).flat()];
+    const w = all.find(w => stem(cleanGuess(text)) === stem(w[0])) || all.filter(w => isRight(w, text)).sort((a, b) => b[0].length - a[0].length)[0];
+    return w && w[0];
+  },
+  finish(win, ago = 0) {
+    this.state = 'over';
+    const used = Math.max(0, this.secs - this.left - ago), count = Math.max(1, this.count);
+    this.say({ t: 'end', win, word: this.word[0], used: Math.round(used), count, d: win ? worth(this.word[0], drawScore(used, this.secs)) : 0, g: win ? worth(this.word[0], guessScore(count)) : 0 });
+  },
+};

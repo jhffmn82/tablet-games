@@ -19,7 +19,7 @@ const Voice = {
     if (this.listening) return;
     this.on = on;
     this.listening = true;
-    AndroidEars.listen(JSON.stringify(Object.values(WORDS).flat().map(w => w[0])));
+    AndroidEars.listen(JSON.stringify(Object.values(Robot.on ? SOLO : WORDS).flat().map(w => w[0])));
   },
   stop() {           // forget it
     if (!this.listening) return;

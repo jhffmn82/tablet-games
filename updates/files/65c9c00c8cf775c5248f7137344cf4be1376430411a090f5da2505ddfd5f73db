@@ -1,0 +1,64 @@
+// How the robot sees a drawing: only the middle of each line, made to fill a small gray picture. So it doesn't matter
+// how big, where or with what brush something is drawn. What it learned from was drawn by this same code.
+const SIGHT = 48;
+
+// The lines that are left on the paper: marks as in js/paper.js. Rubbing out removes the parts of older lines under it.
+function linesOf(marks) {
+  let lines = [];
+  for (const m of marks) {
+    if (m.k === 'clear') lines = [];
+    if (m.k !== 'line') continue;
+    if (m.c !== WHITE) { lines.push(m.p); continue; }
+    const r2 = (m.w / 2) ** 2, e = m.p, left = [];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < e.length; i += 2) { x0 = Math.min(x0, e[i]); x1 = Math.max(x1, e[i]); y0 = Math.min(y0, e[i + 1]); y1 = Math.max(y1, e[i + 1]); }
+    const gone = (x, y) => {
+      if (x < x0 - m.w || x > x1 + m.w || y < y0 - m.w || y > y1 + m.w) return false;
+      if (e.length === 2) return (x - e[0]) ** 2 + (y - e[1]) ** 2 < r2;
+      for (let i = 2; i < e.length; i += 2) if (away2(x, y, e[i - 2], e[i - 1], e[i], e[i + 1]) < r2) return true;
+      return false;
+    };
+    for (const p of lines) {
+      let now = [];
+      const put = (x, y) => { if (gone(x, y)) { if (now.length) left.push(now); now = []; } else now.push(x, y); };
+      put(p[0], p[1]);
+      for (let i = 2; i < p.length; i += 2) {
+        const dx = p[i] - p[i - 2], dy = p[i + 1] - p[i - 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 12));
+        for (let k = 1; k <= n; k++) put(p[i - 2] + dx * k / n, p[i - 1] + dy * k / n);
+      }
+      if (now.length) left.push(now);
+    }
+    lines = left;
+  }
+  return lines;
+}
+
+// How far a spot is from a stretch of line, squared.
+function away2(x, y, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, d = dx * dx + dy * dy;
+  const t = d ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / d)) : 0;
+  return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2;
+}
+
+// Lines to a picture of SIGHT x SIGHT, 0 to 255.
+function see(lines, out = new Uint8Array(SIGHT * SIGHT)) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of lines) for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
+  out.fill(0);
+  if (!(x1 >= x0)) return out;
+  const s = (SIGHT - 6) / Math.max(x1 - x0, y1 - y0, 1), ox = (SIGHT - (x0 + x1) * s) / 2 - .5, oy = (SIGHT - (y0 + y1) * s) / 2 - .5, far = 1.4;
+  for (const p of lines) {
+    let ax = p[0] * s + ox, ay = p[1] * s + oy;
+    for (let i = p.length > 2 ? 2 : 0; i < p.length; i += 2) {
+      const bx = p[i] * s + ox, by = p[i + 1] * s + oy;
+      const l = Math.max(0, Math.ceil(Math.min(ax, bx) - far)), r = Math.min(SIGHT - 1, Math.floor(Math.max(ax, bx) + far));
+      const t = Math.max(0, Math.ceil(Math.min(ay, by) - far)), b = Math.min(SIGHT - 1, Math.floor(Math.max(ay, by) + far));
+      for (let y = t; y <= b; y++) for (let x = l; x <= r; x++) {
+        const v = Math.min(255, (far - Math.sqrt(away2(x, y, ax, ay, bx, by))) * 255) | 0;
+        if (v > out[y * SIGHT + x]) out[y * SIGHT + x] = v;
+      }
+      ax = bx; ay = by;
+    }
+  }
+  return out;
+}

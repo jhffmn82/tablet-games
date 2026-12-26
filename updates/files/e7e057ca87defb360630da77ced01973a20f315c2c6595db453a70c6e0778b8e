@@ -1,0 +1,149 @@
+// The robot's two networks. BRAIN (brain.js) looks at a drawing and says how likely each answer is. HAND (hand.js) is a
+// small transformer that writes a drawing one point at a time, as a language model writes words, told only what to draw.
+// It draws sixteen at once, and BRAIN picks the clearest. The heavy sums are in WebAssembly (kernel.js).
+// All of it runs in a worker, so painting never waits for it.
+function mindOf(KERNEL, BRAIN, HAND, see, SIGHT) {
+  const LANES = 16, mem = new WebAssembly.Memory({ initial: 900 }), bytes = s => { const raw = atob(s), b = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) b[i] = raw.charCodeAt(i); return b; };
+  const run = new WebAssembly.Instance(new WebAssembly.Module(bytes(KERNEL)), { env: { memory: mem } }).exports, M = new Float32Array(mem.buffer);
+  let free = 1 << 18;                                       // the first megabyte belongs to the kernel
+  const room = n => { const at = free; free += Math.ceil(n / 16) * 16; if (free > M.length) throw new Error('out of memory'); return at; };
+  const p = at => at * 4, whole = n => Math.ceil(n / LANES) * LANES;
+
+  // ---- Looking.
+
+  const layers = (() => {
+    const b = bytes(BRAIN.data), f = new Float32Array(b.buffer, 0, BRAIN.floats), q = new Int8Array(b.buffer);
+    let at = BRAIN.floats * 4, fa = 0;
+    return BRAIN.layers.map(l => {
+      const each = l.k === 'dw' ? l.n * l.n : l.k === 'conv' ? l.n * l.n * l.a : l.a, w = room(each * l.b), bias = room(l.b);
+      const scale = f.subarray(fa, fa += l.b);
+      M.set(f.subarray(fa, fa += l.b), bias);
+      for (let c = 0; c < l.b; c++) for (let i = 0; i < each; i++) M[w + c * each + i] = q[at++] * scale[c];
+      return { ...l, w, bias };
+    });
+  })();
+  const pics = [room(40000), room(40000), room(40000)];
+  function look(lines) {                                    // how likely each answer is
+    let [x, y, keep] = pics, size = SIGHT;
+    const px = see(lines);
+    for (let i = 0; i < px.length; i++) M[x + i] = px[i] / 255;
+    let kept = false;
+    for (const l of layers) {
+      const lanes = whole(size * size);
+      if (l.k === 'fc') {
+        for (let c = 0; c < l.a; c++) { let s = 0; for (let i = 0; i < size * size; i++) s += M[x + c * lanes + i]; M.fill(s / (size * size), y + c * LANES, y + (c + 1) * LANES); }
+        run.mul(p(l.w), p(y), p(l.bias), p(keep), l.b, l.a, LANES);
+        const out = Array.from({ length: l.b }, (_, i) => M[keep + i * LANES]), top = Math.max(...out), e = out.map(v => Math.exp(v - top)), sum = e.reduce((a, b) => a + b);
+        return e.map(v => v / sum);
+      }
+      if (l.k === 'pw') {
+        run.mul(p(l.w), p(x), p(l.bias), p(y), l.b, l.a, lanes);
+        run.relu(p(y), kept ? p(keep) : 0, l.b * lanes);
+      } else {
+        const next = Math.ceil(size / l.s), n = whole(next * next);
+        kept = !!l.res;
+        if (kept) M.copyWithin(keep, x, x + l.b * lanes);
+        run.window(p(l.w), p(x), p(l.bias), p(y), l.b, l.n, l.s, size, next, lanes, n, l.k === 'conv' ? 1 : 0);
+        run.relu(p(y), 0, l.b * n);
+        size = next;
+      }
+      [x, y] = [y, x];
+    }
+  }
+
+  // ---- Drawing.
+
+  const { d, h, m, max } = HAND, w = {};
+  {
+    const b = bytes(HAND.data), f = new Float32Array(b.buffer, 0, HAND.floats), q = new Int8Array(b.buffer);
+    let at = HAND.floats * 4, fa = 0;
+    for (const [name, rows, cols] of HAND.parts) {
+      w[name] = room(rows * (cols || 1));
+      if (!cols) { M.set(f.subarray(fa, fa += rows), w[name]); continue; }
+      const s = f.subarray(fa, fa += rows);
+      for (let r = 0, i = w[name]; r < rows; r++) for (let c = 0; c < cols; c++) M[i++] = q[at++] * s[r];
+    }
+  }
+  const PARTS = ['n1.weight', 'n1.bias', 'q.weight', 'q.bias', 'o.weight', 'o.bias', 'n2.weight', 'n2.bias', 'f.0.weight', 'f.0.bias', 'f.2.weight', 'f.2.bias'];
+  const list = room(PARTS.length * HAND.layers), ints = new Int32Array(mem.buffer);
+  for (let l = 0; l < HAND.layers; l++) PARTS.forEach((n, i) => { ints[list + l * PARTS.length + i] = p(w[`body.${l}.${n}`]); });
+  const K = [], V = [], fin = 38, X = room(d * LANES), F = room(fin * LANES), Y = room(d * LANES), O = room((m * 6 + 3) * LANES), tmp = room(12 * d * LANES);
+  for (let l = 0; l < HAND.layers; l++) { K.push(room(max * d * LANES)); V.push(room(max * d * LANES)); }
+  function step(t) {                                        // X goes in as point t; O says what may come next
+    for (let l = 0; l < HAND.layers; l++) run.layer(p(X), p(list + l * PARTS.length), p(K[l]), p(V[l]), p(tmp), d, h, t);
+    run.last(p(X), p(w['n.weight']), p(w['n.bias']), p(Y), d);
+    run.mul(p(w['out.weight']), p(Y), p(w['out.bias']), p(O), m * 6 + 3, d, LANES);
+  }
+  function word(cls, t) {                                   // X += what to draw, and which point this is
+    for (let i = 0; i < d; i++) { const at = M[w['pos.weight'] + t * d + i]; for (let b = 0; b < LANES; b++) M[X + i * LANES + b] += M[w['word.weight'] + cls[b] * d + i] + at; }
+  }
+  function points(now, cls, t) {                            // now: per lane x, y, pen, and the x, y before
+    now.forEach(([x, y, pen, bx, by], b) => {
+      const f = [x * 2 - 1, y * 2 - 1, (x - bx) * 5, (y - by) * 5, pen === 1 ? 1 : 0, pen === 2 ? 1 : 0];
+      for (const g of [Math.sin, Math.cos]) for (const v of [x, y]) for (let i = 0; i < 8; i++) f.push(g(v * 2 ** i * Math.PI / 2));
+      f.forEach((v, i) => { M[F + i * LANES + b] = v; });
+    });
+    run.mul(p(w['inp.0.weight']), p(F), p(w['inp.0.bias']), p(Y), d, fin, LANES);
+    run.gelu(p(Y), d * LANES);
+    run.mul(p(w['inp.2.weight']), p(Y), p(w['inp.2.bias']), p(X), d, d, LANES);
+    word(cls, t);
+  }
+  // Sixteen drawings from memory: lines in a square of 255. cls: the answers to draw. Every lane plays around a bit more or less.
+  // After every point there's a pause, in which a look can come first: a guess never waits for the sketching.
+  const pause = () => new Promise(r => setTimeout(r));
+  async function sketch(cls, play = [.2, .25, .3, .35, .4], rand = Math.random) {
+    cls = Array.from({ length: LANES }, (_, b) => cls[b % cls.length]);
+    const out = cls.map(() => []), at = cls.map(() => [.5, .5]), done = cls.map(() => false);
+    const pick = (from, n, b, heat) => { let top = -Infinity, sum = 0; const e = []; for (let i = 0; i < n; i++) top = Math.max(top, M[from + i * LANES + b]); for (let i = 0; i < n; i++) sum += e[i] = Math.exp((M[from + i * LANES + b] - top) / heat); let r = rand() * sum, i = 0; while (i < n - 1 && (r -= e[i]) > 0) i++; return i; };
+    const bell = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand()), hold = v => Math.exp(Math.max(-6, Math.min(1.5, v))), clip = v => Math.max(-.2, Math.min(1.2, v));
+    M.fill(0, X, X + d * LANES);
+    word(cls, 0);
+    step(0);
+    for (let t = 0; t < max - 2; t++) {
+      const now = cls.map((_, b) => {
+        const heat = play[b % play.length], [bx, by] = at[b], pen = done[b] ? 2 : t ? pick(O + m * 6 * LANES, 3, b, Math.max(heat, .3)) : 1;
+        if (pen === 2) done[b] = true;
+        if (done[b]) return [bx, by, 2, bx, by];
+        const k = pick(O, m, b, Math.max(heat, .15)), g = j => M[O + (j * m + k) * LANES + b], u = bell() * Math.sqrt(heat), v = bell() * Math.sqrt(heat), r = Math.tanh(g(5)) * .98;
+        const x = clip(bx + (g(1) + hold(g(3)) * u) / 5), y = clip(by + (g(2) + hold(g(4)) * (r * u + Math.sqrt(1 - r * r) * v)) / 5);
+        if (pen === 1) out[b].push([]);
+        out[b][out[b].length - 1].push(x * 255, y * 255);
+        at[b] = [x, y];
+        return [x, y, pen === 1 ? 1 : 2, t ? bx : x, t ? by : y];
+      });
+      if (done.every(Boolean)) break;
+      points(now, cls, t + 1);
+      step(t + 1);
+      await pause();
+    }
+    return out;
+  }
+  // The clearest of sixteen.
+  async function draw(cls) {
+    let best = { lines: null, clear: -1 };
+    for (const lines of await sketch(cls)) {
+      if (!lines.length) continue;
+      await pause();
+      const q = look(lines), clear = cls.reduce((s, c) => s + q[c], 0);
+      if (clear > best.clear) best = { lines, clear };
+    }
+    return best;
+  }
+  return { look, draw, sketch, test: { points, step, word, X, O, M, LANES, d } };
+}
+
+// In the game: a worker, asked with Mind.ask('look', lines) or Mind.ask('draw', answers).
+const Mind = {
+  waiting: new Map(), id: 0,
+  start() {
+    if (this.worker) return;
+    const code = `const WHITE = ${JSON.stringify(WHITE)}, SIGHT = ${SIGHT};\n${away2}\n${see}\n${mindOf}\nlet mind, line = Promise.resolve();\nonmessage = ({ data: { id, what, on, kit } }) => { if (kit) { mind = mindOf(...kit, see, SIGHT); return; } if (what === 'look') postMessage({ id, r: mind.look(on) }); else line = line.then(() => mind.draw(on)).then(r => postMessage({ id, r })); };`;
+    this.worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+    this.worker.onmessage = ({ data }) => { this.waiting.get(data.id)(data.r); this.waiting.delete(data.id); };
+    this.worker.postMessage({ kit: [KERNEL, BRAIN, HAND] });
+  },
+  ask(what, on) {
+    this.start();
+    return new Promise(done => { this.waiting.set(++this.id, done); this.worker.postMessage({ id: this.id, what, on }); });
+  },
+};
