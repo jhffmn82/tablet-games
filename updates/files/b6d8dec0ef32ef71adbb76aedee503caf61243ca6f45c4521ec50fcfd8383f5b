@@ -13,14 +13,15 @@ const Saved = {
 
 const COLORS = ['#1c1c24', '#8d95a5', '#8a5a33', '#ffc79f', '#e5383b', '#ff8c1a', '#ffd60a', '#2fb344', '#1c7ed6', '#74c8ff', '#8b47d6', '#ff7ac6'];
 const SIZES = [8, 20, 46];
+const SECS = 60;             // how long a round is
 const SWAPS = 2;             // how often a player may ask for a different word
 
 // Words come in a shuffled order that's kept, so none comes back until the whole list has been used.
-// With the robot there are no levels: any word it knows can come, and harder ones are worth more (see worth).
+// Harder words are worth more with the robot (see worth).
 function dealWord() {
-  const lists = Robot.on ? SOLO : WORDS, level = Saved.get('level', 'easy'), pile = Robot.on ? 'solo' : level, decks = Saved.get('decks', {});
+  const lists = Robot.on ? SOLO : WORDS, level = Saved.get(Robot.on ? 'soloLevel' : 'level', 'easy'), pile = (Robot.on ? 'solo up to ' : 'up to ') + level, decks = Saved.get('decks', {});
   let deck = decks[pile] || [];
-  const list = Robot.on ? Object.values(SOLO).flat() : lists[level];
+  const list = upTo(lists, level);
   if (!deck.length) {
     deck = list.map(w => w[0]);
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
@@ -187,18 +188,18 @@ const App = {
   // ---- Alone, with the robot (js/robot.js).
 
   solo() {
-    const each = Saved.get('each', 3), secs = Saved.get('soloSecs', 120), many = Object.values(SOLO).flat().length;
+    const each = Saved.get('each', 3), level = Saved.get('soloLevel', 'easy'), many = l => `${upTo(SOLO, l).length} words can come up${l === 'easy' ? '' : ', the easier ones too'}. ${l === 'easy' ? '' : 'Harder ones are worth more points.'}`;
     this.show('solo', `<div class="sheet"><h2>Play with the robot</h2><p class="soft">You draw and it guesses, then it draws and you guess. Give its guesses ${svgRow('fire', 1)} for close and ${svgRow('ice', 1)} for way off: it listens!</p><div class="rows">
       <div class="row"><span>Drawings each</span>${this.choice('each', [[2, 2], [3, 3], [5, 5]], each)}</div>
-      <div class="row"><span>Time to guess</span>${this.choice('secs', [[60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']], secs)}</div>
-      <p class="soft">Any of ${many} words can come up. Trickier ones are worth more points.</p></div>
+      <div class="row"><span>Words</span>${this.choice('level', LEVELS.map(l => [l.id, l.name]), level)}</div>
+      <p class="soft many">${many(level)}</p></div>
       <div class="row"><button class="btn" id="back">Back</button><button class="btn good big" id="play">Play</button></div>
       <p class="credit">The robot learned from doodles people made in Quick, Draw! by Google (CC BY 4.0).</p></div>`);
     this.choose('each', v => Saved.set('each', +v));
-    this.choose('secs', v => Saved.set('soloSecs', +v));
+    this.choose('level', v => { Saved.set('soloLevel', v); $('.many').textContent = many(v); });
     this.on('#back', () => this.leave());
     this.on('#play', () => {
-      const m = { t: 'start', game: 0, each: Saved.get('each', 3), secs: Saved.get('soloSecs', 120) };
+      const m = { t: 'start', game: 0, each: Saved.get('each', 3), secs: SECS };
       Link.alone(Saved.get('name'));
       Link.send(m);
       Game.start(m);
@@ -206,13 +207,11 @@ const App = {
   },
 
   host() {
-    const each = Saved.get('each', 3), secs = Saved.get('secs', 90);
+    const each = Saved.get('each', 3);
     this.show('host', `<div class="sheet"><h2>Start a game</h2><div class="rows">
-      <div class="row"><span>Drawings each</span>${this.choice('each', [[2, 2], [3, 3], [5, 5]], each)}</div>
-      <div class="row"><span>Time to guess</span>${this.choice('secs', [[60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min']], secs)}</div></div>
+      <div class="row"><span>Drawings each</span>${this.choice('each', [[2, 2], [3, 3], [5, 5]], each)}</div></div>
       <p class="soft" id="state"></p><div class="row"><button class="btn" id="back">Back</button><button class="btn sun" id="again" hidden>Try again</button></div></div>`);
     this.choose('each', v => Saved.set('each', +v));
-    this.choose('secs', v => Saved.set('secs', +v));
     this.on('#back', () => this.leave());
     this.on('#again', () => this.look('host'));
     this.look('host');
@@ -289,7 +288,7 @@ const App = {
     Invite.stop();
     Link.want = null;
     if (Link.role === 'host') {
-      const m = { t: 'start', game: 0, each: Saved.get('each', 3), secs: Saved.get('secs', 90) };
+      const m = { t: 'start', game: 0, each: Saved.get('each', 3), secs: SECS };
       Link.send(m);
       Game.start(m);
     } else this.state('Here we go', true);

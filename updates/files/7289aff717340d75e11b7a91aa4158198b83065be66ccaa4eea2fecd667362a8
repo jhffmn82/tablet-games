@@ -2,7 +2,8 @@
 // what it answers comes back as if from another player. It never gets to know the word: it looks at the drawing (eyes.js),
 // and a small network that learned from millions of doodles (mind.js) gives every word it knows a likelihood. Flames and ice cubes
 // shift those by what the words mean. When it's the robot's turn, a second network draws from memory: it
-// sketches the word 16 times, and the first network picks the sketch it finds clearest.
+// sketches the word 32 times, and the first network picks the sketch it finds clearest. Once that's drawn, it paints it:
+// a third network has thought up the brush strokes by then, and they go under the lines.
 
 // The likelihoods after what was said about earlier guesses: [{ word, heat }]. For each word it asks what the player would
 // have said if that were the word, going by how close the two are in meaning (near.js): the further that is from what the
@@ -55,13 +56,13 @@ const Robot = {
   },
   stop() {
     this.on = false;
-    this.idea = this.second = null;
+    this.idea = this.second = this.colors = null;
     clearInterval(this.timer);
   },
   get draws() { return (this.game + this.n) % 2 === 1; },
   round(n) {
     this.paper = this.paper || { marks: [] };
-    Object.assign(this, { n, state: 'word', time: 0, left: this.secs, said: [], next: this.every, busy: false, talking: false, late: 0, seen: '', marks: [], jobs: [] });
+    Object.assign(this, { n, state: 'word', time: 0, left: this.secs, said: [], next: this.every, busy: false, talking: false, late: 0, seen: '', marks: [], jobs: [], colors: null, plan: [], hand: null });
     if (this.draws) this.later(2.2, () => this.begin());
     else this.idea = null;
     this.think();
@@ -150,13 +151,17 @@ const Robot = {
     }
     return this.idea;
   },
-  // Sixteen sketches from memory, and the clearest of them: { lines, clear }.
+  // Sketches from memory, and the clearest of them: { lines, clear }.
+  // And how to paint it, as soon as that's thought of too: { colors: [{ c, w, p }] }.
   imagine(word) {
-    return Mind.ask('draw', ANSWERS.flatMap((a, i) => a === word ? [i] : []));
+    const sketch = Mind.ask('draw', ANSWERS.flatMap((a, i) => a === word ? [i] : []));
+    sketch.then(async d => { if (d.lines) d.colors = await Mind.ask('paint', { lines: d.lines, word }); });
+    return sketch;
   },
   async begin() {
     const idea = this.think(), { n } = this;
-    const { lines } = await idea.sketch;
+    Mind.ask('hurry');
+    const sketch = await idea.sketch;
     if (!this.on || this.n !== n || this.idea !== idea || this.state !== 'word') return;
     this.word = idea.word;
     this.idea = null;
@@ -165,29 +170,42 @@ const Robot = {
     this.second = this.imagine(this.word[0]);        // another one, in case the first isn't guessed
     this.say({ t: 'go' });
     this.again = 0;
-    this.draw(lines);
+    this.draw(sketch);
   },
-  draw(d) {
+  draw(sketch) {
+    const d = sketch.lines;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, long = 0;
     for (const p of d) for (let i = 0; i < p.length; i += 2) {
       x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]);
     }
     const s = Math.min(PW * .72 / Math.max(1, x1 - x0), PH * .72 / Math.max(1, y1 - y0)), ox = PW / 2 - (x0 + x1) / 2 * s, oy = PH / 2 - (y0 + y1) / 2 * s;
-    this.plan = d.map(p => p.map((v, i) => Math.round(v * s + (i % 2 ? oy : ox))));
-    for (const p of this.plan) for (let i = 2; i < p.length; i += 2) long += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+    const place = (v, i) => Math.round(v * s + (i % 2 ? oy : ox));
+    this.plan = d.map(p => ({ p: p.map(place) }));
+    this.colors = () => {                                    // the strokes, once they're known: bows of a few points
+      if (sketch.colors) this.colors = null;
+      return (sketch.colors || []).map(({ c, w, p }) => ({ c, w: Math.round(w * s), p: [0, .2, .4, .6, .8, 1].flatMap(t => [0, 1].map(i => place((1 - t) ** 2 * p[i] + 2 * t * (1 - t) * p[2 + i] + t * t * p[4 + i], i))) }));
+    };
+    for (const { p } of this.plan) for (let i = 2; i < p.length; i += 2) long += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
     this.lift = Math.min(.25, 3 / d.length);                      // a picture takes 10 seconds, at most 3 of them pauses between its lines
     this.speed = Math.max(20, long / (10 - .4 - d.length * this.lift));
     this.hand = null;
     this.wait = .4;
+  },
+  paint(plan) {                 // so many strokes or few: lines and paint are done 20 seconds after the start
+    const long = plan.reduce((n, { p }) => { for (let i = 2; i < p.length; i += 2) n += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return n; }, 0);
+    this.plan = plan;
+    this.lift = Math.min(.45, 5 / plan.length);
+    this.speed = Math.max(60, long / Math.max(1, 9.4 - .6 - plan.length * this.lift));
+    this.wait = .6;
   },
   pen(dt) {                     // uses up all of dt, over the end of a line and the pause after it, so many short lines take no longer
     while (dt > 0) {
       if (this.wait > 0) { const w = Math.min(this.wait, dt); this.wait -= w; dt -= w; continue; }
       if (!this.hand) {
         if (!this.plan.length) return this.done(dt);
-        const p = this.plan.shift();
-        this.hand = { p, i: 2, x: p[0], y: p[1] };
-        this.say({ t: 'ink', o: [['line', COLORS[0], SIZES[0] + 2, [p[0], p[1]]]] });
+        const { p, c, w } = this.plan.shift();
+        this.hand = { p, i: 2, x: p[0], y: p[1], u: !!c };
+        this.say({ t: 'ink', o: [c ? ['under', c, w, [p[0], p[1]]] : ['line', COLORS[0], SIZES[0] + 2, [p[0], p[1]]]] });
       }
       const h = this.hand, pts = [];
       let go = this.speed * dt;
@@ -201,15 +219,25 @@ const Robot = {
       if (h.i >= h.p.length) { this.hand = null; this.wait = this.lift; }
     }
   },
-  done(dt) {                    // still not guessed a good while later: it draws the same thing once more, another way
+  rest() {                      // the round is over: a painting it had begun is finished at once
+    const left = (this.plan || []).filter(m => m.c), h = this.hand;
+    if (h && h.u && h.i < h.p.length) this.say({ t: 'ink', o: [['more', h.p.slice(h.i)]] });
+    if (left.length) this.say({ t: 'ink', o: left.flatMap(({ c, w, p }) => [['under', c, w, p.slice(0, 2)], ['more', p.slice(2)]]) });
+    this.plan = [];
+    this.hand = null;
+  },
+  done(dt) {
+    const strokes = this.colors ? this.colors() : [];
+    if (strokes.length) return this.paint(strokes);
+    // still not guessed a good while later: it draws the same thing once more, another way
     this.again += dt;
-    if (this.again < 40 || this.left < 25 || !this.second || this.talking) return;
+    if (this.again < 15 || this.left < 22 || !this.second || this.talking) return;
     const { n, second } = this;
     this.second = null;
-    second.then(({ lines }) => {
+    second.then(sketch => {
       if (!this.on || this.n !== n || this.state !== 'on') return;
       this.say({ t: 'ink', o: [['clear']] });
-      this.draw(lines);
+      this.draw(sketch);
     });
   },
   guessed(m) {
@@ -233,6 +261,7 @@ const Robot = {
   },
   finish(win, ago = 0) {
     this.state = 'over';
+    this.rest();
     const used = Math.max(0, this.secs - this.left - ago), count = Math.max(1, this.count);
     this.say({ t: 'end', win, word: this.word[0], used: Math.round(used), count, d: win ? worth(this.word[0], drawScore(used, this.secs)) : 0, g: win ? worth(this.word[0], guessScore(count)) : 0 });
   },

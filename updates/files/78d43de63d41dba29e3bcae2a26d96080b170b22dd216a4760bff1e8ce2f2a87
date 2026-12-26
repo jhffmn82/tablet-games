@@ -38,6 +38,7 @@
 <script src="js/eyes.js"></script>
 <script src="js/brain.js"></script>
 <script src="js/hand.js"></script>
+<script src="js/paint.js"></script>
 <script src="js/kernel.js"></script>
 <script src="js/mind.js"></script>
 <script src="js/robot.js"></script>

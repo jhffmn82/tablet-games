@@ -2,7 +2,7 @@
 // size whatever the screen, so the picture (and what a bucket of paint fills) comes out alike.
 //
 // A mark is { k: 'line', c: color, w: width, p: [x, y, x, y, ...] }, { k: 'fill', c, x, y } or { k: 'clear' }.
-// Places run from 0 to PW and PH.
+// Places run from 0 to PW and PH. A line with u: 1 lies under the other lines: the robot paints its drawings that way.
 const PW = 1000, PH = 860, SHARP = 1.5;
 const WHITE = '#ffffff';
 
@@ -20,6 +20,8 @@ class Paper {
     this.wipe();
   }
   wipe() {
+    this.lines = [];              // what was drawn since, and if something lies under it, two more sheets: under and top
+    this.under = this.top = null;
     this.ctx.setTransform(SHARP, 0, 0, SHARP, 0, 0);
     this.ctx.fillStyle = WHITE;
     this.ctx.fillRect(0, 0, PW, PH);
@@ -30,6 +32,9 @@ class Paper {
     const [what, a, b, c] = op;
     if (what === 'line') {
       this.marks.push({ k: 'line', c: a, w: b, p: [] });
+      this.extend(c);
+    } else if (what === 'under') {
+      this.marks.push({ k: 'line', c: a, w: b, p: [], u: 1 });
       this.extend(c);
     } else if (what === 'more') this.extend(a);
     else if (what === 'fill') {
@@ -66,7 +71,32 @@ class Paper {
 
   // The bit of a line that point i adds: a curve between the middles of the last two stretches.
   piece(m, i) {
-    const { ctx } = this, p = m.p;
+    if (!m.u) {
+      if (i === 0) this.lines.push(m);
+      this.stretch(this.ctx, m, i);
+      if (this.top) this.stretch(this.top, m, i);
+      return;
+    }
+    if (!this.top) {
+      const sheet = () => { const c = document.createElement('canvas'); c.width = this.canvas.width; c.height = this.canvas.height; const x = c.getContext('2d', { willReadFrequently: true }); x.setTransform(SHARP, 0, 0, SHARP, 0, 0); return x; };
+      this.under = sheet();
+      this.top = sheet();
+      this.under.fillStyle = WHITE;
+      this.under.fillRect(0, 0, PW, PH);
+      for (const l of this.lines) for (let j = 0; j < l.p.length; j += 2) this.stretch(this.top, l, j);
+    }
+    this.stretch(this.under, m, i);
+    const x = [], y = [];                                     // only the part that changed is put together again
+    for (let j = Math.max(0, i - 4); j <= i; j += 2) { x.push(m.p[j]); y.push(m.p[j + 1]); }
+    const l = Math.max(0, Math.floor((Math.min(...x) - m.w / 2 - 2) * SHARP)), t = Math.max(0, Math.floor((Math.min(...y) - m.w / 2 - 2) * SHARP));
+    const w = Math.min(this.canvas.width, Math.ceil((Math.max(...x) + m.w / 2 + 2) * SHARP)) - l, h = Math.min(this.canvas.height, Math.ceil((Math.max(...y) + m.w / 2 + 2) * SHARP)) - t;
+    if (w <= 0 || h <= 0) return;
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const s of [this.under, this.top]) this.ctx.drawImage(s.canvas, l, t, w, h, l, t, w, h);
+    this.ctx.setTransform(SHARP, 0, 0, SHARP, 0, 0);
+  }
+  stretch(ctx, m, i) {
+    const p = m.p;
     ctx.strokeStyle = ctx.fillStyle = m.c;
     ctx.lineWidth = m.w;
     ctx.lineCap = ctx.lineJoin = 'round';
