@@ -641,7 +641,8 @@ const Game = {
       g.heat = m.heat;
       this.showHeat(g);
       if (g.heat) { Sound.play(g.heat > 0 ? 'fire' : 'ice', Math.abs(g.heat)); sparks(g.heat); }
-    } else if (m.t === 'end') this.ended(m);
+    } else if (m.t === 'huh') this.bubble(`The robot doesn't know the word ${esc(m.text)}.`);
+    else if (m.t === 'end') this.ended(m);
   },
   guessed(m) {              // on the drawer's tablet
     if (this.state !== 'on') return;

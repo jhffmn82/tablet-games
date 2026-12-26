@@ -32,6 +32,22 @@ function weigh(p, words, said) {
   });
 }
 
+// Letters to change, add, drop or swap to get from one word to the other (no more than 3 matter).
+function slips(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let two = [], one = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const now = [i];
+    for (let j = 1; j <= b.length; j++) {
+      now[j] = Math.min(one[j] + 1, now[j - 1] + 1, one[j - 1] + (a[i - 1] !== b[j - 1]));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) now[j] = Math.min(now[j], two[j - 2] + 1);
+    }
+    two = one; one = now;
+  }
+  return one[b.length];
+}
+const misspelt = (a, b) => a[0] === b[0] && slips(a, b) <= (b.length > 6 ? 2 : b.length > 3 ? 1 : 0);
+
 const Robot = {
   on: false,
   every: 8,                 // seconds between two guesses
@@ -213,15 +229,20 @@ const Robot = {
     if (this.state !== 'on') return;
     this.talking = false;
     this.count++;
-    if ([m.text, ...m.alts].some(a => isRight(this.word, a))) return this.finish(true, m.ago);
-    const known = [m.text, ...m.alts].map(a => this.meant(a)).find(Boolean);
-    if (known) this.later(.8, () => { if (this.state === 'on') this.say({ t: 'tag', id: m.id, heat: heatOf(alike(known, this.word[0])) }); });
+    const all = [m.text, ...m.alts], typed = stem(cleanGuess(m.text));
+    const slip = Near.at(typed) < 0;                         // no word it knows: misspelt, perhaps
+    if (all.some(a => isRight(this.word, a)) || (slip && this.word.some(w => misspelt(typed, stem(tidy(w)))))) return this.finish(true, m.ago);
+    const near = slip && Near.words.find(w => misspelt(typed, stem(tidy(w))));
+    let heat = near ? this.heat(near) : null;
+    for (const a of all) if (heat === null) heat = this.heat(a);
+    this.later(.8, () => { if (this.state === 'on') this.say(heat === null ? { t: 'huh', text: m.text } : { t: 'tag', id: m.id, heat }); });
   },
-  // Which word of the lists somebody said. The robot can't tell how close anything else is.
-  meant(text) {
-    const all = [...Object.values(SOLO).flat(), ...Object.values(WORDS).flat()];
-    const w = all.find(w => stem(cleanGuess(text)) === stem(w[0])) || all.filter(w => isRight(w, text)).sort((a, b) => b[0].length - a[0].length)[0];
-    return w && w[0];
+  // How warm something is that somebody said, 3 flames to 3 ice cubes, or null if the robot doesn't know the word: all its
+  // words are put in order by how much their meaning is like the guess's (near.js), and it counts where the right one stands.
+  heat(text) {
+    const said = stem(cleanGuess(text)), all = Near.at(said) >= 0 ? [said] : said.split(' ').filter(w => Near.at(w) >= 0);
+    if (!all.length) return null;
+    return Math.max(...all.map(w => Near.heat(w, this.word[0])));
   },
   finish(win, ago = 0) {
     this.state = 'over';

@@ -30,7 +30,7 @@ button { font: inherit; color: inherit; border: 0; padding: 0; background: none;
 /* Title */
 .home { height: 100%; display: grid; grid-template-rows: 1fr auto; padding: 24px 40px 22px; }
 .home .mid { display: grid; align-content: center; justify-items: center; gap: 22px; }
-.logo { display: flex; align-items: center; gap: 18px; font-size: min(11vh, 92px); }
+.logo { display: flex; align-items: center; gap: 18px; font-size: min(11vh, 92px, 9vw); }
 .logo svg { width: 1em; height: 1em; }
 .logo .c { color: #a7e2ff; text-shadow: 0 .05em 0 #1f6fa8; }
 .logo .h { color: #ffb347; text-shadow: 0 .05em 0 #b53c06; }

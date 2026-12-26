@@ -34,6 +34,7 @@
 <script src="js/link.js"></script>
 <script src="js/invite.js"></script>
 <script src="js/robot-words.js"></script>
+<script src="js/near.js"></script>
 <script src="js/eyes.js"></script>
 <script src="js/brain.js"></script>
 <script src="js/hand.js"></script>
