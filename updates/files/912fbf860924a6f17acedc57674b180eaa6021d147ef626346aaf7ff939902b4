@@ -6,17 +6,19 @@ const UI = (() => {
   X.canPlay = () => name === 'run' && !kind;
   X.redraw = () => { if (scr && box) { X.draw(box, scr.html(X.data)); if (scr.drawn) scr.drawn(box); } };
   // Somebody wants to play with me: App.link.call (an invitation to this tablet) or App.link.invite (a friend has TOGETHER open). A big card once, wherever I am; after NOT NOW a green button stays in the menus.
-  let no = null, paused = false, shownAt = 0, under = null; const keyOf = v => v && (v.key || v.id || v.name); X.caller = () => (App.link && (App.link.call || App.link.invite)) || null;
+  // NOT NOW counts for that tablet, for ten minutes: a friend's game comes and goes all the time (net.js, turns) and gets a new key each time. An invitation sent to me (call) is a new question each time.
+  const no = new Map(), rang = new Map(), whose = v => v && (App.link.call === v ? v.key : v.tablet || v.pid), keyOf = v => v && (App.link.call === v ? `${v.key} ${v.number}` : whose(v)), said = v => [keyOf(v), App.link.call === v ? '' : whose(v)].some(k => no.get(k) > performance.now()), refuse = (v, ms) => { if (!v) return; no.set(keyOf(v), performance.now() + ms); no.set(whose(v), performance.now() + ms); };
+  let paused = false, shownAt = 0, under = null; X.caller = () => (App.link && (App.link.call || App.link.invite)) || null;
   X.inviteBtn = cls => { const v = X.caller(); return v ? X.btn('callYes', `JOIN ${X.esc(v.name)}`, { color: 'green', icon: 'highfive', cls: 'invite ' + (cls || '') }) : ''; };
   const signs = () => {
-    const v = X.caller(), k = keyOf(v), solo = name !== 'run' || (App.run && App.run.role === 'solo' && App.run.sim), here = !!v && !['title', 'link', 'name', 'end', 'run'].includes(name); sign.hidden = !here; if (here) { sign.className = 'sign on-' + name; X.draw(sign, X.inviteBtn('')); }
-    if (k && k !== wasInvite) App.sfx('open'); wasInvite = k; if (!v) no = null;
-    const card = !!v && k !== no && solo && name !== 'name' && (name !== 'link' || (App.link.call && !App.link.want)) && !(name === 'run' && !App.live && App.token) && kind !== 'ask'; if (card && kind !== 'call') { under = kind ? [kind, X.coverData] : null; shownAt = performance.now(); if (name === 'run' && App.run.S.phase === 'play') { paused = true; App.pause(); } U.cover('call'); } else if (!card && kind === 'call') shut();
+    const v = X.caller(), k = keyOf(v), solo = name !== 'run' || (App.run && App.run.sim && (App.run.role === 'solo' || App.net.lonely)), here = !!v && !['title', 'link', 'name', 'end', 'run'].includes(name); sign.hidden = !here; if (here) { sign.className = 'sign on-' + name; X.draw(sign, X.inviteBtn('')); }
+    if (k && k !== wasInvite && !(rang.get(k) > performance.now() - 300000)) { rang.set(k, performance.now()); App.sfx('open'); } wasInvite = k;
+    const card = !!v && !said(v) && solo && name !== 'name' && (name !== 'link' || (App.link.call && !App.link.want)) && !(name === 'run' && !App.live && App.token) && kind !== 'ask'; if (card && kind !== 'call') { under = kind ? [kind, X.coverData] : null; shownAt = performance.now(); if (name === 'run' && App.run.S.phase === 'play') { paused = true; App.pause(); } U.cover('call'); } else if (!card && kind === 'call') shut();
   };
   const shut = () => { const p = paused, u = under; paused = false; under = null; kind = 'call'; U.cover(null, null, true); if (p) App.resume(); else if (u) U.cover(...u); }; // back to what was there before
   Object.assign(X.act, {
-    callNo() { if (performance.now() - shownAt < 450) return; no = keyOf(X.caller()); if (App.link.call && App.callNo) App.callNo(); if (kind === 'call') shut(); UI.refresh(); },
-    callYes() { if (kind === 'call' && performance.now() - shownAt < 450) return; const v = X.caller(), call = App.link.call; paused = false; under = null; if (kind === 'call') U.cover(null, null, true); if (!v) return; no = keyOf(v); if (call && App.callYes) App.callYes(); else if (App.joinIn(v.id) !== false) UI.go('link'); },
+    callNo() { if (performance.now() - shownAt < 450) return; refuse(X.caller(), 600000); if (App.link.call && App.callNo) App.callNo(); if (kind === 'call') shut(); UI.refresh(); },
+    callYes() { if (kind === 'call' && performance.now() - shownAt < 450) return; const v = X.caller(), call = App.link.call; paused = false; under = null; if (kind === 'call') U.cover(null, null, true); if (!v) return; refuse(v, 20000); if (call && App.callYes) App.callYes(); else if (App.joinIn(v.id) !== false) UI.go('link'); },
   });
   const U = {
     keys: null, // null: arrows and WASD both; 'arrows' or 'wasd' when two windows share one PC

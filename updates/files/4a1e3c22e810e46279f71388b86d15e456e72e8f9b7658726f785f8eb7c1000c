@@ -36,10 +36,10 @@ const App = {
   // ---- Linking up (net.js does the hard part).
   host() { this.can(); this.net.host(this.me, false, true); }, look() { this.can(); this.net.join(this.me); }, connect(id) { this.net.connect(id); }, answer(id, yes) { this.net.answer(id, yes); }, kick(id) { this.net.kick(id); this.store(); },
   can() { if (!this.save.pals.ok) { this.save.pals.ok = true; this.store(); } },
-  joinIn(id) { if (this.linked || !this.net.found.some(f => f.id === id)) return false; this.apart = this.save.pals.mute = false; this.keep(); this.drop(); return this.net.accept(id); }, // a tap on an invite: leave what I'm doing (it is kept) and ask to come in
+  joinIn(id) { const f = this.net.found.find(q => q.id === id); if (this.linked || !f) return false; this.wanted = { key: f.tablet, name: f.name }; this.apart = this.save.pals.mute = false; this.keep(); this.drop(); return this.net.accept(id); }, // a tap on an invite: leave what I'm doing (it is kept) and ask to come in
   find() { if (!Invite.on || !this.boss) return false; if (!this.save.asked) { this.save.asked = true; this.store(); } if (!this.linked) this.net.rest(); Invite.find(); return true; }, stopFind() { Invite.stop(); },
   invite(id) { this.save.pals.mute = this.apart = false; Invite.invite(id); },
-  invited(j) { const n = this.net; if (!n.can || (this.linked && n.pals.tablet === j.key)) return;
+  invited(j) { const n = this.net; if (!n.can || n.has(j.key)) return; // invited by someone I still count as linked: its game was opened again
     if (!this.linked && n.isHost && n.state === 'hosting' && n.guests.has(j.key) && Invite.me < j.key) { this.keep(); this.drop(); this.wanted = this.tie = j; Invite.stop(); clearTimeout(this.tied); this.tied = setTimeout(() => { this.tie = null; this.roster(); UI.refresh(); }, 60000); this.roster(); return UI.go('link'); } // we invited each other: the tablet with the lower number stays the host and waits, the other one comes
     Invite.stop(); this.wanted = j; this.save.pals.mute = this.apart = false; if (this.linked) this.net.leave(); this.keep(); this.drop(); this.can(); this.net.seek(this.me, j.key); this.roster(); UI.go('link'); }, // an invitation was tapped: go to that game
   callYes() { const c = Invite.reply(true); if (c) this.invited({ key: c.key, name: c.name }); return !!c; }, callNo() { return !!Invite.reply(false); }, // the card that comes up when someone invites me while my game is open
@@ -64,12 +64,12 @@ const App = {
     this.net = new Net({
       change: () => { this.roster(); UI.refresh(); }, save: () => this.store(),
       linked: (p, back) => {
-        Invite.calm(); this.tie = null; this.toldCrew = ''; if (!this.net.isHost) { this.crew = []; this.fights.clear(); }
+        Invite.calm(); if (this.run && this.run.role !== 'solo') Invite.hold(true); this.tie = null; this.toldCrew = ''; if (!this.net.isHost) { this.crew = []; this.fights.clear(); }
         const n = this.net, h = !n.isHost && n.found.find(f => f.pid === p.pid); if (h) n.pals.tablet = h.tablet; this.apart = this.save.pals.mute = false; this.store();
         n.say(p, { t: 'hi', p: this.mine(), back, want: n.isHost ? this.want : null, ...(n.isHost ? { pass: n.pals.guests[p.pid].pass } : {}) }); if (!back && Snd) Snd.play('open');
         const r = this.run, k = this.seat(p.pid), on = r && n.isHost && r.sim && r.S.phase !== 'over'; if (on && (r.role === 'solo' || k < 0 || r.S.P[k].gone)) { n.say(p, { t: 'still', out: r.role === 'solo' || k < 0 ? 1 : 0 }); n.hide(); } /* left on purpose: may come back, but isn't pulled in. out: was never in this fight, waits for the next */ else if (on) { n.say(p, { t: 'run', id: this.runId, area: r.S.cfg.area, now: 1, me: k }); r.mate(true, k); if (back) UI.news(`${p.name} IS BACK`, 'good'); n.hide(); } else if (r && r.role === 'guest') r.mate(true);
       },
-      lost: p => { const r = this.run; this.loaded(p.pid); if (!r || r.role === 'solo') return; const k = this.seat(p.pid); if (r.role === 'host' && k < 0) return; r.mate(false, k); this.lostAt = performance.now(); if (r.role === 'host' && r.S.phase !== 'over' && !r.S.P[k].gone) UI.news(`LOOKING FOR ${p.name}`); },
+      lost: p => { const r = this.run; this.loaded(p.pid); if (this.net.lonely) Invite.hold(false); /* nobody here now: an invitation may come */ if (!r || r.role === 'solo') return; const k = this.seat(p.pid); if (r.role === 'host' && k < 0) return; r.mate(false, k); this.lostAt = performance.now(); if (r.role === 'host' && r.S.phase !== 'over' && !r.S.P[k].gone) UI.news(`LOOKING FOR ${p.name}`); },
       gone: (p, kicked, soon) => {
         const r = this.run, guest = r && r.role === 'guest', k = this.seat(p.pid), more = this.net.isHost && this.net.peers.length > 0; this.fights.delete(p.pid); this.readies.delete(p.pid); if (!more) { this.readies.clear(); this.fights.clear(); } this.crew = []; this.toldCrew = ''; this.loaded(p.pid); if (!this.net.isHost) { this.apart = !soon; if (kicked) this.save.pals.role = null; this.store(); }
         if (r && r.role !== 'solo') { if (guest && soon) { r.mate(false); this.lostAt = this.lostAt || performance.now(); } /* its game was closed and opened again: it may carry on with this fight */ else if (guest && !r.sim) this.drop(), UI.go('title'); else if (more) { if (r.sim) r.left(k); } /* the others fight on */ else { r.alone(false); this.lostAt = 0; } } if (!kicked && !soon) UI.news(`${p.name} LEFT`); if (soon) this.again();
@@ -80,7 +80,7 @@ const App = {
     this.net.pals = this.save.pals; window.__link = e => this.net.hear(e);
     Invite.start(() => { this.roster(); UI.refresh(); }, j => { if (UI.screen) this.invited(j); else this.early = j; }, id => { this.can(); this.net.host(this.me, false, true); this.net.guests.add(id); });
     if (Invite.me) { if (this.save.tablet && this.save.tablet !== Invite.me) { this.me.id = Net.secret(8); Object.assign(this.save.pals, { role: null, guests: {} }); } this.save.tablet = Invite.me; this.store(); } // a save copied over from another tablet: this one is somebody else
-    Invite.able = () => this.able(); this.findable();
+    Invite.accept = () => this.callYes(); Invite.able = () => this.able(); this.findable();
   },
   heard(p, m) {
     const host = this.net.isHost;
@@ -164,7 +164,7 @@ const App = {
   sleep() {
     const r = this.run; this.searching = Invite.finding && UI.screen === 'link'; if (r && r.sim && this.live && (r.S.phase === 'play' || (r.S.phase === 'choose' && !r.p.offers))) { if (r.role === 'guest') this.net.stream({ g: { a: [['pause']] } }); else { r.act('pause'); r.hostStep(); r.flush(); } } this.keep(); this.store(); if (this.net.auto) this.net.rest(); Invite.stop(); Invite.hold(false);
   },
-  wake() { const r = this.run; if (r && r.role !== 'solo') Invite.hold(true); if (this.searching && UI.screen === 'link' && !this.linked) { if (!Invite.trouble) this.find(); } else this.again(); this.searching = false; },
+  wake() { const r = this.run; if (r && r.role !== 'solo' && !this.net.lonely) Invite.hold(true); if (this.searching && UI.screen === 'link' && !this.linked) { if (!Invite.trouble) this.find(); } else this.again(); this.searching = false; },
 
   // ---- Every picture.
   frame(now) {
