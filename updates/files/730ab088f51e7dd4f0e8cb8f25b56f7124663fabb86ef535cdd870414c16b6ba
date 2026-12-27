@@ -254,8 +254,8 @@ const UI = (() => {
   const X = UIX; let name = '', scr = null, box = null, cover = null, coverKind = null;
   X.redraw = () => { if (scr && box) X.draw(box, scr.html(X.data)); };
   // The small sign of somebody calling, in the corner of every screen that has no place of its own for it.
-  let sign = null, was = null; const OWN = ['title', 'results', 'link', 'name', 'ready', 'learn'];
-  const signs = () => { const v = App.link.invite, here = v && !OWN.includes(name) && scr !== X.screens.loading ? v : null; sign.hidden = !here; if (here) { sign.className = 'sign on-' + name; X.draw(sign, name === 'race' ? `<div class="pill">${X.img(TRUCKS[v.truck] ? 'v-' + v.truck : 'n-link')}<span class="t">${X.esc(v.name)}</span></div>` : X.inviteBtn('')); } const k = v && v.pid; if (k && k !== was) App.sfx('open'); was = k; };
+  let sign = null, was = null, forget = 0; const OWN = ['title', 'results', 'link', 'name', 'ready', 'learn'];
+  const signs = () => { const v = App.link.invite, here = v && !OWN.includes(name) && scr !== X.screens.loading ? v : null; sign.hidden = !here; if (here) { sign.className = 'sign on-' + name; X.draw(sign, name === 'race' ? `<div class="pill">${X.img(TRUCKS[v.truck] ? 'v-' + v.truck : 'n-link')}<span class="t">${X.esc(v.name)}</span></div>` : X.inviteBtn('')); } const k = v && v.pid; if (k && k !== was) { App.sfx('open'); was = k; clearTimeout(forget); } if (!k && was && !forget) forget = setTimeout(() => { forget = 0; if (!App.link.invite) was = null; }, 300000); else if (k) { clearTimeout(forget); forget = 0; } }; // a friend's game comes and goes all the time: ring once
   const U = {
     keys: null, // null: arrows and WASD both; 'arrows' or 'wasd': one set only, and both windows on one PC hear the keyboard
     get input() { return X.input; }, get screen() { return name; }, get mapCanvas() { return X.mapCanvas; }, // 300 x 188, for track.map(canvas)

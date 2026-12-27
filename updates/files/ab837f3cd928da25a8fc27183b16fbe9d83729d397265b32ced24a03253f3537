@@ -60,12 +60,17 @@ const App = {
   host() { this.can(); this.net.host(this.me, false, true); }, look() { this.can(); this.net.join(this.me); }, connect(id) { this.net.connect(id); }, answer(id, yes) { this.net.answer(id, yes); }, kick(id) { this.net.kick(id); this.store(); },
   can() { if (!this.save.pals.ok) { this.save.pals.ok = true; this.store(); } }, // Android has asked its permission question by now (net.js takes it back after a no)
   // Tap on an invite: leave what I'm doing and ask to come in.
-  joinIn(id) { if (this.linked || !this.net.found.some(f => f.id === id)) return false; this.apart = this.save.pals.mute = false; if (this.race_) this.drop(); this.asked = null; return this.net.accept(id); },
+  joinIn(id) { const f = this.net.found.find(q => q.id === id); if (this.linked || !f) return false; this.wanted = { key: f.tablet, name: f.name }; this.apart = this.save.pals.mute = false; if (this.race_) this.drop(); this.asked = null; return this.net.accept(id); },
   // Who's near with this game, and an invitation for one of them: that makes this tablet the host. Only with nobody linked, or as their host.
   find() { if (!Invite.on || !this.boss) return false; if (!this.linked) this.net.rest(); Invite.find(); return true; },
   invite(id) { this.save.pals.mute = this.apart = false; Invite.invite(id); },
   // An invitation was tapped: leave what I'm doing and go to that game.
-  invited(j) { if (!this.net.can || (this.linked && this.net.pals.tablet === j.key)) return; Invite.stop(); this.wanted = j; this.save.pals.mute = this.apart = false; if (this.linked) this.net.leave(); if (this.race_) this.drop(); this.asked = null; this.can(); this.net.seek(this.me, j.key); this.roster(); UI.go('link'); },
+  invited(j) { const n = this.net; if (!n.can || n.has(j.key)) return; clearTimeout(this.tied);
+    if (Invite.mine === j.key && Invite.me < j.key) { // we invited each other: if both tap, nobody would host. The one with the lower number takes turns, and begins as the host it already is
+      const coming = Invite.people.some(p => p.id === j.key && p.state === 'coming'), stop = performance.now() + 90000, turn = host => { if (this.linked || this.wanted !== j || performance.now() > stop || n.state === 'off') return; const busy = n.isHost && (n.asks.length || Object.keys(n.welcome || {}).length); if (busy) host = true; else if (host) { n.host(this.me, false, true); n.guests.add(j.key); } else if (n.state !== 'asking') n.seek(this.me, j.key); this.tied = setTimeout(() => turn(!host), busy ? 5000 : !host ? 15000 : coming ? 40000 : 20000); }; /* it takes the other one up to 12 seconds to get here */
+      if (!this.linked && n.isHost && n.state === 'hosting') { Invite.stop(); this.wanted = j; if (this.race_) this.drop(); this.asked = null; turn(true); this.roster(); return UI.go('link'); }
+    }
+    Invite.stop(); this.wanted = j; this.save.pals.mute = this.apart = false; if (this.linked) this.net.leave(); if (this.race_) this.drop(); this.asked = null; this.can(); this.net.seek(this.me, j.key); this.roster(); UI.go('link'); },
   unlink() { if (this.linked) this.apart = true; this.net.leave(); this.roster(); UI.refresh(); },
   // Take up my old place with the tablets I last played with. Quiet: nothing shows until they're linked. Called by the title screen and on waking up;
   // not after someone left on purpose, until the game is reopened. asked: the player opened TOGETHER, so what went before doesn't count.
@@ -92,8 +97,8 @@ const App = {
     this.readies = new Set();
     this.net = new Net({
       change: () => { this.roster(); UI.refresh(); },
-      linked: (p, back) => { const h = !this.net.isHost && this.net.found.find(f => f.pid === p.pid); if (h) this.net.pals.tablet = h.tablet; this.apart = this.save.pals.mute = false; this.store(); this.net.say(p, { t: 'hi', p: this.me, camp: this.save.camp, back, ...(this.net.isHost ? { pass: this.net.pals.guests[p.pid].pass } : {}) }); if (this.net.isHost && back) { this.returned(p); if (this.race_) this.net.hide(); } if (!back) Snd.play('open'); this.unlost(); },
-      lost: p => { if (this.race_ && !this.race_.over) this.missing(); },
+      linked: (p, back) => { const h = !this.net.isHost && this.net.found.find(f => f.pid === p.pid); if (h) this.net.pals.tablet = h.tablet; this.apart = this.save.pals.mute = false; this.store(); this.net.say(p, { t: 'hi', p: this.me, camp: this.save.camp, back, ...(this.net.isHost ? { pass: this.net.pals.guests[p.pid].pass } : {}) }); if (this.race_ && !this.race_.over) Invite.hold(true); if (this.net.isHost && back) { this.returned(p); if (this.race_) this.net.hide(); } if (!back) Snd.play('open'); this.unlost(); },
+      lost: p => { if (this.net.lonely) Invite.hold(false); /* nobody here now: an invitation may come */ if (this.race_ && !this.race_.over) this.missing(); },
       gone: (p, kicked, soon) => { this.readies.delete(p.pid); if (!this.net.isHost) { this.apart = !soon; if (kicked) { this.save.pals.role = null; this.store(); } if (this.race_ || this.asked) { this.drop(); UI.go('title', soon ? {} : { news: `${p.name} LEFT` }); } if (soon) this.again(); return; }
         const racing = this.race_ && !this.race_.over; if (racing) { this.release(p.pid); this.unlost(); this.alone(p); }
         if (racing && this.paused && this.paused.by === p.name) { this.net.tell({ t: 'pause', on: 1, by: p.name, left: 1 }); this.setPause({ by: p.name, mine: false, left: true }); } // still paused, but not by anyone who can go on
