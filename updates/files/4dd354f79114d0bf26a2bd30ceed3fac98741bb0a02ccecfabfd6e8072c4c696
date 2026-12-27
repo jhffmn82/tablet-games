@@ -93,7 +93,7 @@ const App = {
     else if (m.t === 'still') { this.out = !!m.out; if (!this.run) { this.fights.add(p.pid); this.roster(); UI.refresh(); } }
     else if (m.t === 'back') { const r = this.run, k = this.seat(p.pid); if (host && r && r.role === 'host' && k > 0 && r.S.phase !== 'over') { (r.backs = r.backs || []).push(k); this.net.say(p, { t: 'run', id: this.runId, area: r.S.cfg.area, now: 1, me: k }); r.mate(true, k); UI.news(`${p.name} IS BACK`, 'good'); } else this.net.say(p, { t: 'over' }); }
     else if (m.t === 'loaded') { if (m.id === this.runId) this.loaded(p.pid); }
-    else if (m.t === 'alone') { this.fights.clear(); setTimeout(() => { this.roster(); UI.refresh(); }); const r = this.run; if (r && r.role === 'guest') { if (!r.sim) { this.drop(); UI.go('title'); } else { r.alone(false); UI.news(`${p.name} LEFT`); } } }
+    else if (m.t === 'alone') { this.fights.clear(); setTimeout(() => { this.roster(); UI.refresh(); }); const r = this.run; if (r && r.role === 'guest') { if (!r.sim) { this.drop(); UI.go('title'); } else { r.alone(false); UI.news(`${p.name} LEFT`); } } else if (!r) this.net.say(p, { t: 'over' }); /* we left at the same moment: nobody fights any more */ }
   },
 
   // New players: not the same ninja twice.

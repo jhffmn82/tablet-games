@@ -4,7 +4,8 @@ var UIX = window.UIX || {};
 
 (() => {
   const X = UIX;
-  X.esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  // A number stays on one line with what it counts: "5 seconds", "20% more", "1 in 10".
+  X.esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';').replace(/(\d%?) (?=(?:seconds?|metres?|minutes?|times|more|less|coins|bigger|faster)\b)/g, '$1\u00a0').replace(/\b(in|by) (?=\d)/g, '$1\u00a0');
   X.q = (sel, root = X.root) => root.querySelector(sel);
   X.el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const esc = X.esc;

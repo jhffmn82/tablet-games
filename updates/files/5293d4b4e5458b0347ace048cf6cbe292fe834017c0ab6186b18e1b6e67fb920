@@ -1,0 +1,198 @@
+// The fifteen weapons and the fifteen charms: names, numbers, level-ups, awakenings. What each weapon does in each style is in weapons-ways.js (loaded before this).
+// levels: seven steps up; say is what the card shows. style[id].tune evens the six versions out (shares: .2 is 20% more; n, pierce, crit are added).
+(() => {
+  // n: one more of them. The card's words belong to the weapon, so a small child knows what will change.
+  const up = (say, o) => ({ say, ...o }), P = (n = 25) => up(n + '% more damage', { dmg: n / 100 }), Q = (n = 12) => up('Attacks ' + Math.round(100 / (1 - n / 100) - 100) + '% faster', { every: -n / 100 });
+  // The six versions of a weapon, evened out: [share of damage more or less, the same again once awakened]. From test/weapon.cjs.
+  const EVEN = {
+    kunai: { volt: [.52, -.45], bloom: [0, -.45], shade: [0, -.25], stone: [-.2] },
+    shuriken: { ember: [.48], tide: [.2, -.55], bloom: [2.96], shade: [.15], stone: [.02] },
+    sickle: { ember: [.2], volt: [.68], tide: [2.16], shade: [.2], stone: [.8] },
+    bow: { shade: [.78], volt: [.35], bloom: [.15], ember: [-.2], tide: [-.05] },
+    bombs: { volt: [-.15, -.25], ember: [-.24], tide: [-.37], bloom: [-.35], shade: [-.73] },
+    caltrops: { shade: [1.64], bloom: [.32], volt: [.98], tide: [1.77] },
+    wheel: { volt: [1.66, -.35], bloom: [-.55], ember: [-.28], stone: [-.26], tide: [.2] },
+    fan: { tide: [.6], bloom: [5.93], shade: [3.46], volt: [-.28, -.15], stone: [.6], ember: [.25] },
+    talisman: { tide: [3.33], bloom: [-.84, -.25], shade: [.84, -.2], stone: [-.36] },
+    drum: { bloom: [.3, .3], ember: [-.2], shade: [-.2], tide: [-.67] },
+    lantern: { ember: [1.56], volt: [11.06, .3], bloom: [.9], tide: [.25], stone: [.25] },
+    scroll: { ember: [0, -.15], shade: [-.15, -.2], volt: [.15], tide: [.25] },
+    nunchaku: { volt: [1.55], bloom: [.25], ember: [.1], tide: [.2], stone: [2.1], shade: [-.22] },
+    staff: { volt: [.78], shade: [2.3], tide: [.65] },
+    katana: { volt: [.2], ember: [-.24] },
+  };
+  // What each form has no use for, measured by dev/uses.cjs (run it again after a change in weapons-ways.js): n count, s size, l life, p goes through, v speed, e every; N: no use for striking twice either. sim.gear turns these into something useful, and the cards say so.
+  const NO = {
+    kunai: { ember: 'l', tide: 'p', volt: 'l', stone: 'lp', bloom: 'l', shade: 'lp' }, shuriken: { tide: 'l', volt: 'p', stone: 'pv', bloom: 'lp', shade: 'p' },
+    katana: { ember: 'nlpv', tide: 'nlpv', volt: 'slpv', stone: 'nlpv', bloom: 'lpv', shade: 'nlpv' }, sickle: { ember: 'nlpv', tide: 'nlpv', volt: 'nlpv', stone: 'nlpv', bloom: 'lpv', shade: 'lpv' },
+    staff: { ember: 'nlpv', tide: 'nlpv', volt: 'lpv', stone: 'nlpv', bloom: 'lpv', shade: 'nlpv' }, nunchaku: { ember: 'nlpv', tide: 'nlpv', volt: 'nlpv', stone: 'nlpv', bloom: 'nlpv', shade: 'Nlpv' },
+    bow: { ember: 'slpv', tide: 'slp', volt: 'nslpv', stone: 'slp', bloom: 'slp', shade: 'slpv' }, bombs: { ember: 'lpv', tide: 'lpv', volt: 'lpv', stone: 'lpv', bloom: 'lpv', shade: 'lpv' },
+    caltrops: { ember: 'pv', tide: 'pv', volt: 'nspv', stone: 'lpv', bloom: 'pv', shade: 'lpv' }, wheel: { ember: 'pv', tide: 'pv', volt: 'lp', stone: 'pv', bloom: 'p', shade: 'lp' },
+    fan: { ember: 'nlpv', tide: 'nlpv', volt: 'lpv', stone: 'nlpv', bloom: 'slpv', shade: 'slpv' }, talisman: { ember: 'lpv', tide: 'lpv', volt: 'lpv', stone: 'lpv', bloom: 'slpv', shade: 'slpv' },
+    drum: { ember: 'nlpv', tide: 'nlpv', volt: 'lpv', stone: 'nlpv', bloom: 'lpv', shade: 'nlpv' }, lantern: { ember: 'lpv', tide: 'lpv', volt: 'slpv', stone: 'lpv', bloom: 'slpv', shade: 'slpv' },
+    scroll: { ember: 'pv', tide: 'pv', volt: 'pv', stone: 'pv', bloom: 'pv', shade: 'pv' },
+  };
+  // The words on the card for a step this form uses in another way.
+  const MORE = { kunai: { stone: 'Half the time, one more kunai', shade: 'Strikes one more foe' }, staff: { bloom: 'One more bamboo shoot' }, bow: { ember: 'Two more arrows', tide: 'Half the time, one more dragon', stone: 'Half the time, one more arrow' }, caltrops: { stone: 'One more trap, 3 times in 5', bloom: 'One more bush, 7 times in 10' }, fan: { volt: 'One more whirlwind', bloom: '3 more petals', shade: 'One more crow' }, talisman: { volt: 'One more bolt', stone: 'Half the time, one more cage' }, drum: { volt: 'One more bolt, 10% more damage', bloom: 'One more flower, 10% more damage' }, lantern: { shade: 'One more wisp' } }; // what one more means for a form
+  const BEST = { kunai: '50% more damage, one more kunai', shuriken: '50% more damage, 25% bigger', katana: '50% more damage, 15% wider', sickle: '50% more damage, 10% longer chain', staff: '50% more damage, 15% longer', nunchaku: '50% more damage, 15% longer', bow: '55% more damage, one more arrow', bombs: '50% more damage, 15% bigger blast', caltrops: '50% more damage, 20% bigger', wheel: '50% more damage, 20% bigger', fan: '50% more damage, 15% wider', talisman: '50% more damage, 15% bigger', drum: '50% more damage, 15% wider', lantern: '50% more damage, 15% bigger', scroll: '50% more damage, 35% bigger beast' };
+  const words = (levels, no, more = '') => { let twice = 0; return levels.map(o => { if (o.n && no.includes('n')) return ['1 attack in 3 strikes twice', '2 attacks in 3 strike twice', 'Every attack strikes twice'][Math.min(2, twice++)]; if (o.n) return no.includes('N') ? '30% more damage' : more || o.say; const s = o.size && no.includes('s'), l = o.life && no.includes('l'), p = o.pierce && no.includes('p'); if (!s && !l && !p) return o.say; const k = (1 + (o.dmg || 0)) * (s ? 1 + 1.1 * o.size : 1) * (l ? 1 + .7 * o.life : 1) * (p ? 1 + .04 * o.pierce : 1); return (o.size && !s ? Math.round(o.size * 100) + '% bigger, ' : '') + Math.floor((k - 1) * 100 + .01) + '% more damage'; }); };
+  const W = (id, name, say, pic, base, levels, charm, evolved, evoTune, style) => {
+    const S = {}; STYLE_IDS.forEach((s, i) => { const [n, t, en, et] = style[i], q = (EVEN[id] || {})[s] || [], tune = q[0] ? { dmg: q[0] } : undefined, etune = q[1] ? { dmg: q[1] } : undefined; const no = (NO[id] || {})[s] || ''; S[s] = { name: n, say: t, no, says: words(levels, no, (MORE[id] || {})[s]), tune, evolved: { name: en, say: et, tune: etune } }; });
+    WEAPONS[id] = { id, name, say, pic, base: { n: 1, size: 1, speed: 10, life: 1, pierce: 0, push: .6, crit: 0, ...base }, levels, evolved: { charm, name: evolved, say: BEST[id], tune: evoTune }, style: S, fire(sim, p, w, g) { WAYS[id][p.style](sim, p, w, g); } };
+  };
+
+  W('kunai', 'Kunai', 'Thrown at the nearest foe', 'a ninja throwing knife with a ring at the end and a red ribbon', { dmg: 12, every: .85, n: 1, size: .3, speed: 14, life: .9, pierce: 0 },
+    [up('One more kunai', { n: 1 }), P(), Q(15), up('One more kunai', { n: 1 }), up('25% bigger, 20% more damage', { size: .25, dmg: .2 }), Q(15), up('One more kunai', { n: 1 })], 'echo', 'Thousand Kunai', { dmg: .5, n: 1 }, [
+      ['Blast Kunai', 'Sticks to a foe, blows up after half a second', 'Chain Blast Kunai', 'Each blast throws out 4 smaller blasts'],
+      ['Riptide Kunai', 'Flies out, then comes back and pulls foes to you', 'Whirlpool Kunai', 'Heals you and splashes foes when it comes back'],
+      ['Storm Kunai', 'Lands, then shoots lightning for 2 seconds', 'Tempest Kunai', 'Rods hit 3 foes at once and last longer'],
+      ['Boulder Kunai', 'Grows as it flies and pushes through every foe', 'Mountain Kunai', 'Ends in stone spikes that make foes dizzy'],
+      ['Seed Kunai', 'Where it lands, a plant shoots thorns for 2 seconds', 'Thornwood Kunai', 'Plants shoot 3 thorns at once and last longer'],
+      ['Ghost Kunai', '3 kunai at once strike a foe from all sides', 'Phantom Kunai', 'Now 5 kunai strike each foe, not 3'],
+    ]);
+  W('shuriken', 'Shuriken', 'Spinning stars that go through a foe', 'a four-pointed steel throwing star', { dmg: 15, every: 1.15, n: 1, size: .34, speed: 11, life: 1.2, pierce: 1 },
+    [up('One more star', { n: 1 }), P(), up('15% bigger, goes through 2 more foes', { pierce: 2, size: .15 }), up('One more star', { n: 1 }), Q(15), P(30), up('One more star', { n: 1 })], 'sandal', 'Star of Heaven', { dmg: .5, size: .25 }, [
+      ['Fire Wheel', 'Spins out and leaves fire', 'Sun Wheel', 'The fire burns nearly twice as long'],
+      ['Skipping Star', 'Jumps from foe to foe, stronger with each jump', 'Great Skipper', 'Splashes foes at every jump, and 2 more jumps'],
+      ['Saw Star', 'Saws into a foe, then jumps to 2 more', 'Thunder Saw', 'Jumps to 4 more foes, not 2'],
+      ['Stone Discs', 'Circle you, wider and wider', 'Comet Discs', 'At the end the discs fly off through foes'],
+      ['Petal Star', 'Hits a foe, then bursts into 3 petals', 'Thousand Petals', 'Each petal bursts into 3 more petals'],
+      ['Gate Star', 'Flies out, then comes back from behind, 2 times', 'Endless Gate', 'Comes back 3 times, not 2'],
+    ]);
+  W('katana', 'Katana', 'A wide cut in front of you', 'a katana with a black and red wrapped handle', { dmg: 20, every: 1.2, n: 1, size: 2.7, push: 1.2 },
+    [P(), up('15% wider', { size: .15 }), Q(), P(30), up('15% wider', { size: .15 }), Q(15), P(35)], 'power', 'Heaven Splitter', { dmg: .5, size: .15 }, [
+      ['Burning Edge', 'Each cut leaves fire in front of you', 'Dragonfire Edge', 'The fire now rolls forwards over foes'],
+      ['Wave Edge', 'Every cut sends out a wave', 'Tidal Edge', 'Every cut sends out 3 waves'],
+      ['Flash Edge', 'Cuts 3 foes in one zigzag', 'Thunderclap Edge', 'Cuts 4 foes and ends with a thunderbolt'],
+      ['Mountain Edge', 'A slow, huge blow that makes foes dizzy', 'Earthsplitter', '3 blows at once: left, right and ahead'],
+      ['Thorn Whip', 'A long whip; a flower bursts at its tip', 'Rose Queen', 'Strikes both ways, and hits heal you'],
+      ['Twin Shadow Edge', 'Your shadow cuts the foe from the other side', 'Four Shadows', '3 shadows cut with you, not 1'],
+    ]);
+  W('sickle', 'Chain Sickle', 'A blade on a long chain', 'a small curved sickle blade on a long iron chain', { dmg: 17, every: 1.5, n: 1, size: 4.6, push: .8 },
+    [P(), up('15% longer chain', { size: .15 }), Q(), up('One more foe, 10% more damage', { n: 1, dmg: .1 }), P(30), up('15% longer chain', { size: .15 }), Q(18)], 'magnet', 'Reaper Chain', { dmg: .5, size: .1 }, [
+      ['Fire Ring', 'Whirls a ring of fire round you', 'Twin Fire Ring', '2 blades, and the fire burns longer'],
+      ['Hook and Splash', 'Pulls a row of foes in, then splashes them away', 'Sea Hook', '3 hooks at once, to all sides'],
+      ['Live Wire', 'Hooks a foe and shocks it for 1 second', 'Double Wire', '2 chains shock 2 foes at once'],
+      ['Iron Ball', 'An iron ball swings in front, then slams down', 'Meteor Ball', 'Bigger slam, foes stay dizzy twice as long'],
+      ['Living Vines', 'Vines hold 3 foes and heal you', 'Thorn Vines', 'When the vines let go, thorns burst out'],
+      ['Reaping Cross', 'Cuts a cross; foes under 25% health are beaten', 'Midnight Cross', '1 more foe; beats foes under 40% health'],
+    ]);
+  W('staff', 'Bo Staff', 'Spins all round you', 'a long red bo staff with gold ends', { dmg: 23, every: 1.55, n: 1, size: 2.1, push: 1.3 },
+    [up('15% longer', { size: .15 }), P(), Q(), up('One more strike', { n: 1 }), up('15% longer', { size: .15 }), P(35), Q(18)], 'guard', 'Pillar of the Sky', { dmg: .5, size: .15 }, [
+      ['Blaze Staff', 'Whirls, then shoots a jet of fire', 'Inferno Staff', 'Two jets, front and back'],
+      ['Whirlpool Staff', 'Pulls foes in, then hurls them out', 'Maelstrom Staff', 'Every whirl also heals you'],
+      ['Lightning Staff', '3 quick stabs, each at another foe', 'Storm Staff', 'Two more stabs'],
+      ['Quake Staff', 'A blow sends out 3 rings that make foes dizzy', 'Worldshaker', 'The rings make foes dizzy twice as long'],
+      ['Bamboo Staff', 'Bamboo shoots up under 3 foes and makes them dizzy', 'Bamboo Forest', 'Shoots up under 2 more foes'],
+      ['Shadow Clock', '4 long shadows sweep round you', 'Midnight Clock', '6 shadows, not 4'],
+    ]);
+  W('nunchaku', 'Nunchaku', 'Fast, short blows; every 8th shoots a dragon', 'nunchaku: two wooden sticks joined by a short chain', { dmg: 11, every: .33, n: 1, size: 1.9, push: .5 },
+    [P(), up('15% longer', { size: .15 }), Q(), P(30), up('15% longer', { size: .15 }), Q(15), P(35)], 'swift', 'Dragon Links', { dmg: .5, size: .15 }, [
+      ['Hot Links', 'Every 7th hit: a big fire blast', 'Volcano Links', 'Every 5th hit is a blast, not every 7th'],
+      ['Splash Links', 'Every swing also flings a water drop ahead', 'Rain Links', 'Every swing flings 3 drops, not 1'],
+      ['Speed Links', 'Hits faster while you run; lightning jumps on', 'Lightspeed Links', 'Up to 6 lightning jumps each blow, not 1'],
+      ['Hammer Links', 'Knock foes into other foes', 'Avalanche Links', '4 foes fly into others, not 2'],
+      ['Pollen Links', 'Every 2nd swing shakes out a stinging cloud', 'Golden Pollen', 'Every swing makes a cloud, and a bigger one'],
+      ['Phantom Links', 'A phantom fights on its own', 'Phantom Trio', '3 phantoms fight for you, not 1'],
+    ]);
+  W('bow', 'Longbow', 'A slow, strong arrow through 3 foes', 'a tall black longbow with one arrow', { dmg: 26, every: 1.75, n: 1, size: .35, speed: 20, life: 1, pierce: 2, push: .8 },
+    [P(30), Q(), up('One more arrow', { n: 1 }), P(30), Q(15), up('One more arrow', { n: 1 }), P(40)], 'feather', 'Bow of Dawn', { dmg: .55, n: 1 }, [
+      ['Rain of Fire', '6 burning arrows fall on a crowd of foes', 'Sky on Fire', 'The ground burns as well'],
+      ['Dragon Arrow', 'A water dragon winds through all foes in its way', 'Sea Dragon Arrow', 'The dragon also splashes foes at its sides'],
+      ['Flash Arrow', 'A flash hits every foe in a long line', 'Three Flashes', 'Three flashes at once'],
+      ['Rock Arrow', 'Carries foes along, then rock spikes hit them', 'Tower Arrow', 'The rock spikes are 70% wider'],
+      ['Flower Arrows', '3 arrows seek foes; a flower bursts on each', 'Garden Arrows', 'The flowers are bigger and heal you'],
+      ['Waiting Arrows', '3 arrows wait, then all hit the strongest foe', 'Black Volley', '3 more arrows, each through 5 foes, not 3'],
+    ]);
+  W('bombs', 'Bombs', 'Thrown where most foes are', 'a round black ninja bomb with a burning fuse', { dmg: 27, every: 2.1, n: 1, size: 1.8, speed: 9, life: 1, push: 1.4 },
+    [up('15% bigger blast', { size: .15 }), P(), up('One more bomb', { n: 1 }), Q(), up('15% bigger blast', { size: .15 }), P(35), up('One more bomb', { n: 1 })], 'powder', 'Festival Bombs', { dmg: .5, size: .15 }, [
+      ['Firecrackers', 'One big bang, then 3 small ones round it', 'Grand Finale', 'Each small bang makes 3 more'],
+      ['Bubble Bomb', 'Traps foes in a bubble that bursts after 1.5 seconds', 'Ocean Bubble', 'Shoots out 6 waves when it bursts'],
+      ['Hopping Bomb', 'Goes off 4 times, hopping from foe to foe', 'Endless Hopper', 'Goes off 6 times, not 4'],
+      ['Rolling Boulder', 'Rolls through foes, then cracks: foes get dizzy', 'Rockslide', 'Cracks into 5 stones that fly on'],
+      ['Spore Bomb', 'Leaves a cloud that stings and slows for 3 seconds', 'Mushroom Bomb', '4 mushrooms grow in the cloud and blow up'],
+      ['Dark Hole', 'Sucks foes in for 1 second, then crushes them', 'Starless Hole', 'Pulls longer, and crushes for 50% more damage'],
+    ]);
+  W('caltrops', 'Caltrops', 'Dropped behind you; hurt foes that step on them', 'iron caltrops: small spiky stars of steel', { dmg: 9, every: .8, n: 1, size: .6, life: 4.5, push: 0 },
+    [up('One more each time', { n: 1 }), P(), up('Last 25% longer', { life: .25 }), up('20% bigger', { size: .2 }), Q(15), up('One more each time', { n: 1 }), P(40)], 'time', 'Field of Needles', { dmg: .5, size: .2 }, [
+      ['Hot Coals', 'A path of fire behind you', 'Flare Coals', 'The coals blow up when they go out'],
+      ['Ice Flowers', 'Slow foes that touch them; 1 in 7 freezes', 'Winter Garden', '2 in 5 foes freeze, not 1 in 7'],
+      ['Spark Fence', 'Poles with an electric fence between them', 'Thunder Fence', 'The fence is nearly twice as wide'],
+      ['Stone Jaws', 'Foes step on them: spikes snap up, foes get dizzy', 'Giant Jaws', 'The jaws are 40% bigger'],
+      ['Thorn Seeds', 'Thorn bushes that grow bigger and hurt more', 'Briar Seeds', 'Each bush shoots 5 thorns when it ends'],
+      ['Crawlers', 'Run after foes and bite once', 'Night Crawlers', 'Each bites 3 foes, not 1'],
+    ]);
+  W('wheel', 'Moon Wheel', 'A big blade that cuts through foes', 'a big round moon wheel: a steel ring blade with a handle inside', { dmg: 21, every: 2.5, n: 1, size: .9, speed: 9, life: 1.9, push: .9 },
+    [P(), up('15% bigger', { size: .15 }), Q(), up('One more wheel', { n: 1 }), P(30), up('Last 20% longer, 10% bigger', { life: .2, size: .1 }), Q(18)], 'reach', 'Full Moon', { dmg: .5, size: .2 }, [
+      ['Little Sun', 'Spins out and burns the ground', 'Noon Sun', 'The ground burns nearly twice as long'],
+      ['Tide Wheels', '2 wheels circle you, moving out and in', 'Spring Tide', 'The wheels reach a third further out'],
+      ['Pinball Wheel', 'Bounces between foes, up to 10 hits', 'Storm Pinball', 'Up to 18 hits, and sparks fly at foes'],
+      ['Millstone', 'Rolls slowly over everything', 'Quake Mill', 'The ground shakes and hurts foes beside it'],
+      ['Rolling Pumpkin', 'Grows as it rolls, then bursts', 'Pumpkin King', 'Bursts into four more pumpkins'],
+      ['Half Moons', '2 moons fly apart and crash together on foes', 'Eclipse', 'Bigger crash, then they fly on'],
+    ]);
+  W('fan', 'War Fan', 'Wind that hits and pushes foes in front', 'a big open war fan with a red sun on it', { dmg: 15, every: 1.8, n: 1, size: 3.9, push: 1.2 },
+    [up('15% wider', { size: .15 }), P(), Q(), P(30), up('One more gust', { n: 1 }), up('15% wider', { size: .15 }), Q(20)], 'belt', 'Fan of Storms', { dmg: .5, size: .15 }, [
+      ['Fire Breath', 'A long breath of fire at the nearest foe', 'Dragon Breath', '50% wider, and 25% more damage'],
+      ['Great Wave', 'A wall of water sweeps foes away', 'Two Seas', 'One in front, one behind'],
+      ['Twister', 'A whirlwind pulls foes in and shoots lightning', 'Twin Twisters', 'One more whirlwind'],
+      ['Sandstorm', 'Slows foes and shields you', 'Desert Wall', 'Twice the shield, and slows foes more'],
+      ['Petal Storm', 'Blows 9 cutting petals at foes', 'Spring Storm', 'Petals hit 1 more foe, and hits heal you'],
+      ['Crow Flock', '4 shadow crows fly at foes', 'Black Sky', 'Two more crows'],
+    ]);
+  W('talisman', 'Talismans', 'Paper charms that stick to foes', 'a white paper talisman with a red brushed symbol', { dmg: 17, every: 1.6, n: 2, size: 1.45, push: .5 },
+    [P(), up('One more paper', { n: 1 }), Q(), up('20% bigger', { size: .2 }), P(30), up('One more paper', { n: 1 }), Q(18)], 'eye', 'Grand Seal', { dmg: .5, size: .15 }, [
+      ['Blast Papers', 'Stick to foes, then all blow up together', 'Burning Seal', 'The ground burns for 2 seconds after'],
+      ['Ward Papers', 'Pull foes in, cut them, shield you', 'Holy Spring', 'Shield and heal twice as much'],
+      ['Thunder Papers', 'Lightning from the sky hits 3 foes', 'Thunder Court', 'Two more bolts'],
+      ['Stone Cage', 'Locks foes in a cage, then crushes them', 'Stone Tomb', 'The crush also hits foes round the cage'],
+      ['Seed Papers', 'Eat at a foe, then jump to 2 more', 'Wild Garden', 'Jump 3 times, not 2'],
+      ['Spirit Papers', 'Ghosts of beaten foes fight for you, up to 5', 'Ghost Parade', 'Up to 9 ghosts, and they stay longer'],
+    ]);
+  W('drum', 'Thunder Drum', 'Beats roll out from you; every 4th makes foes dizzy', 'a small taiko drum with red sides', { dmg: 22, every: 1.25, n: 1, size: 2.9, push: 1 },
+    [up('15% wider', { size: .15 }), P(), Q(), up('One more burst, 10% more damage', { n: 1, dmg: .1 }), P(30), up('15% wider', { size: .15 }), Q(18)], 'spirit', 'Heart of Thunder', { dmg: .5, size: .15 }, [
+      ['War Drum', 'Every 3rd beat: fire bursts out under 3 foes', 'Volcano Drum', 'Fire bursts out under 6 foes, not 3'],
+      ['Sea Drum', 'Every beat pushes foes and heals your team nearby', 'Ocean Drum', 'A 2nd wave each beat, and heals twice as much'],
+      ['Storm Roll', 'Faster with every beat; lightning hits 3 foes', 'Hurricane Roll', '1 more bolt, and beats get twice as fast'],
+      ['Quake Drum', '4 cracks in the ground make foes dizzy', 'Canyon Drum', '7 cracks, not 4'],
+      ['Singing Flowers', 'Flowers burst with every beat', 'Flower Choir', '3 more flowers, and all of them heal you'],
+      ['Echo Drum', '2 echoes beat where you stood before', 'Endless Echo', '4 echoes, not 2'],
+    ]);
+  W('lantern', 'Spirit Lantern', 'Floats beside you and attacks foes', 'a small glowing red paper lantern', { dmg: 13, every: 1.3, n: 1, size: 1.4, push: .4 },
+    [P(), Q(), up('One more lantern', { n: 1 }), P(30), up('20% bigger', { size: .2 }), Q(15), up('One more lantern', { n: 1 })], 'luck', 'Lantern of Souls', { dmg: .5, size: .15 }, [
+      ['Fire Lantern', 'Shoots fireballs at foes', 'Dragon Lantern', 'Two fireballs each time'],
+      ['Jelly Lantern', 'Stings and slows foes, and heals you', 'Deep Sea Lantern', 'Slows foes more, heals twice as much'],
+      ['Firefly Line', 'The line between you and it burns foes', 'Star Line', 'A longer line, and twice the damage'],
+      ['Stone Lantern', 'Stay near: it shields you', 'Temple Lantern', 'Also makes foes dizzy, and twice the shield'],
+      ['Sunflower', 'Its ray sweeps round and grows longer over time', 'Sun Garden', '2 rays, and they grow 25% longer'],
+      ['Wisps', '2 wisps dive right through foes', 'Wild Wisps', 'Dive 3 times in a row, not 2'],
+    ]);
+  W('scroll', 'Beast Scroll', 'Calls a spirit beast that fights for 5 seconds', 'a rolled up summoning scroll with gold ends and a paw print', { dmg: 26, every: 6.5, n: 1, size: 1, life: 4.6, push: 1 },
+    [P(30), up('Stays 20% longer', { life: .2 }), up('20% bigger beast, 10% more damage', { size: .2, dmg: .1 }), Q(15), P(35), up('Stays 20% longer', { life: .2 }), up('One more beast', { n: 1 })], 'heart', 'Scroll of Kings', { dmg: .5 }, [
+      ['Fire Lion', 'Leaps at foes and leaves flames', 'Lion King', 'Also roars out a wide jet of fire'],
+      ['River Dragon', 'Winds through the crowd', 'Dragon King', 'Splashes all the way'],
+      ['Storm Hawk', 'Circles you; lightning hits 2 foes a second', 'Hawk King', '3 bolts a second, not 2'],
+      ['Mountain Tortoise', 'Its stamps make foes dizzy and shield you', 'Tortoise King', 'Twice as long dizzy, twice the shield'],
+      ['Forest Deer', 'Flowers grow behind it; stand in them to heal', 'Deer King', 'The flowers are 40% bigger'],
+      ['Night Cat', 'Strikes from behind; 1 hit in 3 is lucky', 'Cat King', 'Strikes 40% faster'],
+    ]);
+
+  // --- charms: small helps that also hold the key to one weapon's awakening. pic: what to paint.
+  const lv = (p, id) => { const c = p.charms.find(q => q.id === id); return c ? c.lv : 0; };
+  const C = (id, name, say, pic, bonus, hooks) => { CHARMS[id] = { id, name, say, pic, bonus, hooks }; };
+  C('power', 'Dragon Bead', '15% more damage', 'a red glass bead with a tiny dragon inside, on a cord', { dmg: .15 });
+  C('swift', 'Wind Bell', 'Attack 13% faster', 'a small glass wind bell with a paper strip', { haste: .13 });
+  C('reach', 'Moon Mirror', 'Attacks 15% bigger', 'a round silver hand mirror showing a moon', { area: .15 });
+  C('heart', 'Rice Ball', '18% more health. Heals you slowly all the time', 'a rice ball wrapped in seaweed', { hp: .18, regen: .45 });
+  C('magnet', 'Lodestone', 'Gems come from 50% further, worth 7% more', 'a dark magnet stone with gems sticking to it', { magnet: .5, xp: .07 });
+  C('guard', 'Turtle Shell', 'Hits hurt 2 less. Get hit: a blast hits back', 'a small green turtle shell with a strap', { armor: 2 }, { hurt(sim, p, n) { if (n > 0) sim.blast(p.x, p.y, 2.6, 20 * lv(p, 'guard') * sim.stat(p, 'dmg'), { by: p.k, push: 2, proc: 0, kind: 'guard' }); } });
+  C('luck', 'Lucky Cat', '22% more luck: more coins, hearts and fourth cards', 'a white lucky cat figure with a raised paw', { luck: .22, greed: .22 });
+  C('echo', 'Twin Masks', '60% chance to throw one more each time', 'two small fox masks tied together', { count: .6 });
+  C('feather', 'Hawk Feather', 'What you throw flies 16% faster, hits one more foe', 'a long golden brown hawk feather', { speed: .16, pierce: 1, dmg: .05 });
+  C('time', 'Hourglass', 'Your attacks last 20% longer', 'a small wooden hourglass with blue sand', { dur: .2 });
+  C('sandal', 'Straw Sandals', 'Run 12% faster', 'a pair of woven straw sandals', { move: .12 });
+  C('eye', 'Hawk Eye', '9% more lucky hits. They hit 7% harder', 'an amber gem that looks like an eye of a hawk', { crit: .09, critx: .14 });
+  C('spirit', 'Spirit Gem', 'Your ART fills 20% faster. Use it: heals 6', 'a glowing blue spirit gem, swirl inside', { ki: .2 }, { tech(sim, p) { sim.heal(p, 6 * lv(p, 'spirit')); } });
+  C('belt', 'Champion Belt', 'Foes you hit can crash into others. 10% more damage', 'a thick wrestling belt of white rope', { push: .25, dmg: .1 }, { hit(sim, p, e, c) { if (c.kind !== 'belt' && !e.boss && sim.S.tick >= (p.mem.belt || 0) && sim.rand() < .3) { p.mem.belt = sim.S.tick + 18 - 3 * lv(p, 'belt'); const h = D.atan2(e.y - p.y, e.x - p.x); e.px += D.cos(h) * 6 / e.mass; e.py += D.sin(h) * 6 / e.mass; sim.blast(e.x + D.cos(h) * 1.2, e.y + D.sin(h) * 1.2, 1.9, (9 + 5 * lv(p, 'belt')) * sim.stat(p, 'dmg') * (1 + sim.S.time / 9000), { by: p.k, push: 2.4, proc: 0, kind: 'belt' }); } } });
+  C('powder', 'Black Powder', '6% of beaten foes blow up. Attacks 4% bigger', 'a small paper box of black powder with a fuse', { area: .04 }, { kill(sim, p, e, o) { if (o.kind !== 'powder' && sim.rand() < .06 * lv(p, 'powder')) { sim.zone({ by: p.k, look: 'boom', x: e.x, y: e.y, r: 1.7, dmg: 14 * sim.stat(p, 'dmg') * (1 + sim.S.time / 9000), delay: 2, life: 11, every: 0, proc: 0, push: 1 }); } } });
+})();

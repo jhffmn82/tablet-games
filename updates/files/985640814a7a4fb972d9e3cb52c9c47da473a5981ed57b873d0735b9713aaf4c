@@ -8,10 +8,10 @@ const SLOTS = { weapons: 5, charms: 5 }, WEAPON_MAX = 8, CHARM_MAX = 3;
 
 // What a ninja can have more of. base: the starting value. pct: bonuses add up as a share of it (+.1 is 10% more); otherwise they are added as they are.
 const STATS = {
-  dmg: { base: 1, pct: 1, name: 'Power' }, haste: { base: 1, pct: 1, name: 'Speed of attacks' }, area: { base: 1, pct: 1, name: 'Size' }, speed: { base: 1, pct: 1, name: 'Throw speed' }, dur: { base: 1, pct: 1, name: 'Lasts longer' },
-  count: { base: 0, name: 'Extra shots' }, pierce: { base: 0, name: 'Goes through' }, crit: { base: .05, name: 'Lucky hits' }, critx: { base: 2, name: 'Lucky hit power' }, push: { base: 1, pct: 1, name: 'Push' },
-  move: { base: 5.9, pct: 1, name: 'Run speed' }, hp: { base: 100, pct: 1, name: 'Health' }, regen: { base: 0, name: 'Healing' }, armor: { base: 0, name: 'Armor' }, dodge: { base: 0, name: 'Dodge' },
-  magnet: { base: 2.6, pct: 1, name: 'Magnet' }, luck: { base: 1, pct: 1, name: 'Luck' }, greed: { base: 1, pct: 1, name: 'Coins' }, xp: { base: 1, pct: 1, name: 'Learning' }, ki: { base: 1, pct: 1, name: 'Spirit' },
+  dmg: { base: 1, pct: 1, name: 'Damage' }, haste: { base: 1, pct: 1, name: 'Attack speed' }, area: { base: 1, pct: 1, name: 'Size' }, speed: { base: 1, pct: 1, name: 'Throw speed' }, dur: { base: 1, pct: 1, name: 'Lasts longer' },
+  count: { base: 0, name: 'Extra shots' }, pierce: { base: 0, name: 'Goes through' }, crit: { base: .05, name: 'Lucky hits' }, critx: { base: 2, name: 'Lucky hit damage' }, push: { base: 1, pct: 1, name: 'Push' },
+  move: { base: 5.9, pct: 1, name: 'Run speed' }, hp: { base: 100, pct: 1, name: 'Health' }, regen: { base: 0, name: 'Healing' }, armor: { base: 0, name: 'Armour' }, dodge: { base: 0, name: 'Dodge' },
+  magnet: { base: 2.6, pct: 1, name: 'Magnet' }, luck: { base: 1, pct: 1, name: 'Luck' }, greed: { base: 1, pct: 1, name: 'Coins' }, xp: { base: 1, pct: 1, name: 'Gem worth' }, ki: { base: 1, pct: 1, name: 'ART filling' },
   dashes: { base: 1, name: 'Dashes' }, dashcd: { base: 1, pct: 1, name: 'Dash refill' }, lives: { base: 0, name: 'Second chances' }, rerolls: { base: 1, name: 'Rerolls' },
   powers: { base: 1, pct: 1, name: 'Power-ups' }, powt: { base: 1, pct: 1, name: 'Power-ups last' }, crowd: { base: 1, pct: 1, name: 'More foes' }, choice: { base: 0, name: 'Fourth card' }, jumps: { base: 1, name: 'Jumps' }, jumpcd: { base: 1, pct: 1, name: 'Jump refill' },
 };

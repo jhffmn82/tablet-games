@@ -85,7 +85,7 @@ const STY = {}; // the building blocks, for paths.js
   const light = (sim, p, e, n, k = 1, secs = 3) => { const o = F(sim, p); sim.afflict(e, 'burn', n * .1 * k * (1 + o.burn), secs, p.k); if (e.fx && e.fx.burn) { const f = e.fx.burn; f.g = 1 + o.melt * .1; f.big = 1 + o.hunter; } };
   const heat = (sim, p, n) => { const m = M(p), top = 4 + F(sim, p).fever; m.heat = min(top * 20 + 15, (m.heat || 0) + n); m.warm = sim.S.time + 24; };
   STYLES.ember = {
-    id: 'ember', name: 'Ember', element: 'Fire', color: '#ff6a2a', dark: '#8c1f1a', light: '#ffd45e', say: 'Set them on fire. Then: POP', how: ['Set foes on fire: they hit you softer', 'Burning foes go POP and light others', 'Keep hitting: you get hot and fast'], bonus: { dmg: .36, hp: .3 }, unit, branches: ['Wildfire', 'Big Booms', 'Hot Blood'],
+    id: 'ember', name: 'Ember', element: 'Fire', color: '#ff6a2a', dark: '#8c1f1a', light: '#ffd45e', say: 'Your hits set foes on fire. When they fall: POP!', how: ['Hits burn foes: their touch hurts less', 'A burning foe falls: POP! Others burn', 'Keep hitting: get hot, fast and strong'], bonus: { dmg: .36, hp: .3 }, unit, branches: ['Wildfire', 'Big Booms', 'Hot Blood'],
     hooks: {
       hit(sim, p, e, h) { const o = F(sim, p), m = M(p); heat(sim, p, .8 * h.proc); if (sim.rand() < h.proc) { if (o.rage && !(e.fx && e.fx.burn)) { m.lit = (m.lit || 0) + 1; if (m.lit >= 30) { m.lit = 0; sim.buff(p, 'ember.rage', 4, { haste: .4 }); say(sim, 'rage', p.x, p.y, { p: p.k }); } } light(sim, p, e, h.n, o.white && m.hot >= 4 && sim.rand() < .3 ? 2.2 : 1); } },
       kill(sim, p, e) {
@@ -108,7 +108,7 @@ const STY = {}; // the building blocks, for paths.js
         if (o.share && S.time % 30 === 0) { const q = friend(sim, p, 8); for (const a of [p, q]) if (a) { if (q) sim.buff(a, 'ember.share', 1.2, { dmg: .15 }); each(sim, a.x, a.y, 2.6, e => light(sim, p, e, u)); say(sim, 'share', a.x, a.y, { p: a.k }); } }
       },
     },
-    technique: { name: 'Bonfire Crown', say: 'Rings of giant flames roll out from you', secs: 2.4, signs: ['flint', 'bellows', 'torch'],
+    technique: { name: 'Bonfire Crown', say: 'Three rings of fire burn all foes near you, then a big blast throws them back', secs: 2.4, signs: ['flint', 'bellows', 'torch'],
       fire(sim, p) {
         const o = F(sim, p), u = unit(sim, p), k = min(1.5, st(sim, p, 'area')), a = { art: p.k + 1, by: p.k, x: p.x, y: p.y, kind: 'art', st: 'burn', pw: u * .3, secs: 4, push: 1.4 }; stage(sim, 'ember.crown', p.x, p.y, o.crown ? 3.1 : 2.5, { by: p.k, art: p.k + 1, a: k, b: o.crown }); heat(sim, p, 200);
         [3.6, 6.6, 9.6].forEach((r, i) => later(sim, 10 + i * 14, 'sty.hit', { ...a, r: r * k, n: u * 3.4 })); later(sim, 58, 'sty.hit', { ...a, r: 9.8 * k, n: u * 6, push: 3 }); if (o.crown) later(sim, 74, 'sty.hit', { ...a, r: 13.5 * k, n: u * 6 });
@@ -147,7 +147,7 @@ const STY = {}; // the building blocks, for paths.js
   const wall = (sim, p, h) => { const k = min(1.5, st(sim, p, 'area')), W = 7 * k, w = h + Math.PI / 2, u = unit(sim, p); sim.zone({ by: p.k, art: p.k + 1, look: 'tide.wall', shape: 'line', x: p.x - D.cos(h) * 3.5 - D.cos(w) * W, y: p.y - D.sin(h) * 3.5 - D.sin(w) * W, h: w, len: W * 2, r: 1.5, vx: D.cos(h) * 10, vy: D.sin(h) * 10, life: 48, every: 3, dmg: u * 1.15, on: 'tide.carry', end: 'tide.crash', kind: 'art', proc: 0, a: h, b: u * 5, keep: 1 }); };
   ON['tide.wall'] = (sim, q) => wall(sim, sim.S.P[q.by], q.h);
   STYLES.tide = {
-    id: 'tide', name: 'Tide', element: 'Water', color: '#2fb4ff', dark: '#123f8f', light: '#b8f3ff', say: 'Waves push foes away and heal your team', how: ['Waves roll out from you by themselves', 'Wet foes splash when they bump', 'Dew drops heal you AND your friend'], bonus: { hp: .1, push: .1 }, unit, branches: ['Waves', 'Kind Water', 'Ice'],
+    id: 'tide', name: 'Tide', element: 'Water', color: '#2fb4ff', dark: '#123f8f', light: '#b8f3ff', say: 'Waves push foes away. Healing dew helps your team', how: ['Every 4 seconds a wave rolls out', 'When wet foes bump, a splash hurts them', 'Wet foes drop dew: it heals your team'], bonus: { hp: .1, push: .1 }, unit, branches: ['Waves', 'Kind Water', 'Ice'],
     hooks: {
       start(sim, p) { M(p).waveT = 0; },
       hit(sim, p, e, h) { const o = F(sim, p), wet = e.fx && e.fx.soak; if (wet && o.frost && sim.rand() < o.frost * h.proc && !(e.fx && e.fx.frost)) freeze(sim, p, e, 1.2); if (o.trap && !e.boss && sim.rand() < o.trap * h.proc) sim.afflict(e, 'bubble', 1, 1.6, p.k); if (wet && h.proc > 0) splash(sim, p, e, 2); if (sim.rand() < h.proc) sim.afflict(e, 'soak', 1, 3, p.k); },
@@ -168,7 +168,7 @@ const STY = {}; // the building blocks, for paths.js
         if (o.shell && every(p, 'shellT', 300)) for (const q of mates(sim)) { sim.guard(q, 14, 40); say(sim, 'shell', q.x, q.y, { p: q.k }); } if (o.moon && S.time % 15 === 0) lasting(sim, p, 'tide.moon', p.hp > p.max * .85 ? { dmg: .2 } : null);
       },
     },
-    technique: { name: 'Koi King Wave', say: 'A wall of water sweeps everyone away', secs: 1.9, signs: ['cup', 'ripple', 'moon'], fire(sim, p) { const h = aim(sim, p, 11); wall(sim, p, h); if (F(sim, p).back) later(sim, 16, 'tide.wall', { by: p.k, h: h + Math.PI, art: p.k + 1 }); } },
+    technique: { name: 'Koi King Wave', say: 'A giant wave carries foes away and crashes down. It heals your team a little', secs: 1.9, signs: ['cup', 'ripple', 'moon'], fire(sim, p) { const h = aim(sim, p, 11); wall(sim, p, h); if (F(sim, p).back) later(sim, 16, 'tide.wall', { by: p.k, h: h + Math.PI, art: p.k + 1 }); } },
   };
 
   // ------------------------------------------------------------------ VOLT: run to load up, the next hit calls lightning; sparks leap from foe to foe
@@ -184,7 +184,7 @@ const STY = {}; // the building blocks, for paths.js
   const slash = (sim, p, x, y, h, n) => { along(sim, x, y, h, 3.9, 1, e => { zapped(sim, p, e, n, .6); if (!e.dead && F(sim, p).passdaze) sim.afflict(e, 'daze', 1, .9, p.k); }); say(sim, 'dashzap', x, y, { h, len: 3.9 }); };
   ON['volt.end'] = (sim, q) => { const p = sim.S.P[q.by]; bolt(sim, p, p.x, p.y, unit(sim, p) * 3); };
   STYLES.volt = {
-    id: 'volt', name: 'Volt', element: 'Lightning', color: '#ffe14a', dark: '#5b2fd0', light: '#ffffff', say: 'Running makes lightning', how: ['Run to load up with lightning', 'Your next hit calls a stunning bolt', 'Sparks leap from foe to foe'], bonus: { move: .1, dmg: .3, hp: .18 }, unit, branches: ['Chains', 'Runner', 'Storm'],
+    id: 'volt', name: 'Volt', element: 'Lightning', color: '#ffe14a', dark: '#5b2fd0', light: '#ffffff', say: 'Running makes lightning', how: ['Run to load up with lightning', 'Your next hit: a bolt makes foes dizzy', '1 hit in 5: sparks leap to 2 more foes'], bonus: { move: .1, dmg: .3, hp: .18 }, unit, branches: ['Chains', 'Runner', 'Storm'],
     hooks: {
       hit(sim, p, e, h) {
         const o = F(sim, p), m = M(p), u = unit(sim, p); if (sim.rand() < (.2 + o.chain) * h.proc) chain(sim, p, e, h.n * .5, 2 + o.jumps);
@@ -209,7 +209,7 @@ const STY = {}; // the building blocks, for paths.js
         if (o.wire) { const q = friend(sim, p, 13); let x = null, y = 0; if (q) { x = q.x; y = q.y; } else { let a = live(sim, p, 'volt.post')[0]; if (!a || (a.x - p.x) * (a.x - p.x) + (a.y - p.y) * (a.y - p.y) > 121) { if (a) a.life = 1; a = sim.ally({ by: p.k, look: 'volt.post', think: 'volt.post', x: p.x, y: p.y, life: 300 }); } if (a) { x = a.x; y = a.y; } } m.wire = x === null ? 0 : [x, y]; if (x !== null && S.time % 7 === 0) { const l = D.len(x - p.x, y - p.y); if (l > 1) along(sim, p.x, p.y, D.atan2(y - p.y, x - p.x), l, .35, e => zapped(sim, p, e, u * .5)); } }
       },
     },
-    technique: { name: 'Sky Drums', say: 'Six drums beat down a thunderstorm', secs: 2.5, signs: ['spark', 'sticks', 'spear'],
+    technique: { name: 'Sky Drums', say: 'Lightning strikes foes all round you, seven times. You run and hit faster', secs: 2.5, signs: ['spark', 'sticks', 'spear'],
       fire(sim, p) {
         const o = F(sim, p), u = unit(sim, p), k = min(1.5, st(sim, p, 'area')), n = 7 + o.drums * 4, gap = 8, secs = (10 + n * gap + 14) / TICKS; stage(sim, 'volt.drums', p.x, p.y, secs, { by: p.k, art: p.k + 1, a: n, b: gap, r: 9 * k, follow: p.k }); sim.buff(p, 'volt.art', secs + 1, { move: .2, haste: .2 });
         for (let i = 0; i < n; i++) for (let j = 0; j < 5; j++) later(sim, 10 + i * gap + j, 'volt.sky', { by: p.k, art: p.k + 1, r: 9.5 * k, n: u * 3.6 }); later(sim, 12 + n * gap, 'volt.last', { by: p.k, art: p.k + 1, r: 9.5 * k, n: u * 6 });
@@ -235,7 +235,7 @@ const STY = {}; // the building blocks, for paths.js
     if (l > (e ? 1.1 + e.r : .6)) { a.mv = 1; a.h = D.turn(a.h, D.atan2(dy, dx), .3); const v = (e ? 4.4 : 5.4) / TICKS; a.x += D.cos(a.h) * v; a.y += D.sin(a.h) * v; } else if (e && a.cd <= 0) { a.cd = 34; a.h = D.atan2(dy, dx); a.act = 'punch'; a.actAt = sim.S.tick; later(sim, 8, 'sty.hit', { x: e.x, y: e.y, r: 2, n: unit(sim, p) * 4, by: p.k, push: 1.4, kind: 'helper', hit: 'rockhit', st: 'crack', secs: 5 }); }
   };
   STYLES.stone = {
-    id: 'stone', name: 'Stone', element: 'Earth', color: '#c98a4b', dark: '#5a3a28', light: '#ffe0a8', say: 'Slow, heavy and very hard to stop', how: ['Keep hitting: then a BIG quake', 'Walk, and your stone shield grows back', 'Get hit, and you kick them back'], bonus: { dmg: 0, haste: -.14, move: -.06, push: 0 }, unit, branches: ['Quakes', 'Mountain', 'Pillars'],
+    id: 'stone', name: 'Stone', element: 'Earth', color: '#c98a4b', dark: '#5a3a28', light: '#ffe0a8', say: 'Slow, but with a stone shield and big quakes', how: ['Keep hitting: a quake makes foes dizzy', 'Walk, and your stone shield grows back', 'Get hit: foes near you are kicked away'], bonus: { dmg: 0, haste: -.14, move: -.06, push: 0 }, unit, branches: ['Quakes', 'Mountain', 'Pillars'],
     hooks: {
       hit(sim, p, e, h) { const o = F(sim, p), m = M(p), u = unit(sim, p); if (sim.rand() < h.proc * .35) sim.afflict(e, 'crack', 1, 6, p.k); m.q = (m.q || 0) + h.proc; if (m.q >= 33 - o.often && ready(sim, p, 'quakeAt', .8)) { m.q = 0; quake(sim, p, e.x, e.y, 1.6); if (o.after) later(sim, 13, 'stone.quake', { by: p.k, x: e.x, y: e.y, k: .7 }); } if (o.gravel && sim.rand() < min(.42, o.gravel) * h.proc) for (let i = 0; i < 4; i++) sim.shot({ by: p.k, look: 'stone.gravel', x: e.x, y: e.y, h: i / 4 * TAU + sim.rand(), v: 9, r: .28, life: 18, dmg: u * 1.6, pierce: 1, proc: 0, hits: [e.id, OFF] }); },
       kill(sim, p) { const o = F(sim, p), m = M(p); if (o.collect) { m.kills = (m.kills || 0) + 1; if (m.kills % 45 === 0 && m.kills <= 45 * 12) lasting(sim, p, 'stone.collect', { armor: m.kills / 45 * .5, dmg: m.kills / 45 * .015 }); } },
@@ -250,6 +250,7 @@ const STY = {}; // the building blocks, for paths.js
         if (o.steady && S.time % 8 === 0) lasting(sim, p, 'stone.steady', p.shield > 0 ? { dmg: .15 } : null); if (o.rooted) { m.still = p.mv ? 0 : min(99, (m.still || 0) + 1); lasting(sim, p, 'stone.rooted', m.still >= 24 ? { armor: 4, regen: 4 } : null); }
         if (o.burstshield && p.shield > 0 && sim.nearest(p.x, p.y, 3) && ready(sim, p, 'shockAt', 1.4)) quake(sim, p, p.x, p.y, 1.2);
         if (o.shelter && every(p, 'shelterT', 330)) for (const q of mates(sim)) { sim.guard(q, 16, 45); say(sim, 'shelter', q.x, q.y, { p: q.k }); }
+        if (o.pillar && every(p, 'pillarT', 120)) { const e = sim.nearest(p.x, p.y, 7); if (e) for (let i = 0; i < o.pillar; i++) pillar(sim, p, e.x + (o.pillar > 1 ? D.cos(i / o.pillar * TAU) * 1.5 : 0), e.y + (o.pillar > 1 ? D.sin(i / o.pillar * TAU) * 1.5 : 0)); } // by itself: nobody has to dash for it
         if (o.circle && every(p, 'circleT', 285)) for (let i = 0; i < 4; i++) pillar(sim, p, p.x + D.cos(i / 4 * TAU + .8) * 3.1, p.y + D.sin(i / 4 * TAU + .8) * 3.1);
         if (o.boulder && every(p, 'boulT', pace([105, 80, 64, 54], o.boulder))) { const h = aim(sim, p, 10); for (let i = 0; i < o.boulder; i++) sim.shot({ by: p.k, look: 'stone.boulder', x: p.x, y: p.y, h: h + (i - (o.boulder - 1) / 2) * .4, v: 10, r: 1, life: 45, dmg: u * 4.5, pierce: 99, push: 2, proc: .2 }); }
         if (o.ram && every(p, 'ramT', 66)) later(sim, 1, 'stone.stomp', { by: p.k, k: 2.4, r: 1.3 });
@@ -258,7 +259,7 @@ const STY = {}; // the building blocks, for paths.js
         if (o.golem && S.time % 25 === 0) for (let i = live(sim, p, 'stone.golem').length; i < o.golem; i++) sim.ally({ by: p.k, look: 'stone.golem', think: 'stone.golem', x: p.x + .8, y: p.y, life: 99, c: i });
       },
     },
-    technique: { name: "Giant's Footsteps", say: 'A giant walks over your foes. STOMP!', secs: 2.6, signs: ['block', 'anvil', 'gate'],
+    technique: { name: "Giant's Footsteps", say: 'A giant stomps four times through the crowd. Foes get dizzy and easier to hurt', secs: 2.6, signs: ['block', 'anvil', 'gate'],
       fire(sim, p) {
         const o = F(sim, p), u = unit(sim, p), k = min(1.5, st(sim, p, 'area')), h = aim(sim, p, 11), n = 4 + o.steps; sim.guard(p, 6, 26);
         for (let i = 0; i < n; i++) { const d = 2.6 + i * 3.1, s = (i % 2 ? -1 : 1) * 1.7; strike(sim, 18 + i * 14, 14, { art: p.k + 1, look: 'foot', hit: 'footfall', i, h, x: p.x + D.cos(h) * d - D.sin(h) * s, y: p.y + D.sin(h) * d + D.cos(h) * s, r: 3.9 * k, n: u * 7, by: p.k, push: 2.4, kind: 'art', st: 'daze', secs: 1.8, st2: 'crack', secs2: 8 }); later(sim, 20 + i * 14, 'sty.hit', { art: p.k + 1, x: p.x + D.cos(h) * d, y: p.y + D.sin(h) * d, r: 7.6 * k, n: u * 1.6, by: p.k, push: 1, kind: 'art', st: 'daze', secs: .7 }); }
@@ -297,7 +298,7 @@ const STY = {}; // the building blocks, for paths.js
   const thorns = (sim, p, x, y, r, t) => sim.zone({ by: p.k, look: 'bloom.thorns', x, y, r: r * st(sim, p, 'area') * (1 + F(sim, p).patch), life: t, every: 14, dmg: unit(sim, p) * .4, on: 'bloom.snag', kind: 'poison', proc: 0 });
   const prickle = (sim, p, x, y, r, k, secs) => { say(sim, 'spikes', x, y, { r }); each(sim, x, y, r, e => { sim.hurt(e, unit(sim, p) * k, { by: p.k, x, y, push: .8, proc: 0, kind: 'poison' }); if (!e.dead) { venom(sim, p, e, unit(sim, p), 2); if (secs) hold(sim, p, e, secs); } }); };
   STYLES.bloom = {
-    id: 'bloom', name: 'Bloom', element: 'Plants', color: '#ff7fb6', dark: '#1f7a4a', light: '#ffe3f1', say: 'Poison them, and grow a garden that fights', how: ['Every hit adds more poison', 'Fallen foes feed fighting flowers', 'Poison jumps on when a foe falls'], bonus: { regen: .3, dur: .1, hp: .15, dmg: .145 }, unit, branches: ['Poison', 'Garden', 'Thorns'],
+    id: 'bloom', name: 'Bloom', element: 'Plants', color: '#ff7fb6', dark: '#1f7a4a', light: '#ffe3f1', say: 'Poison foes and grow flowers that fight for you', how: ['Every hit adds more poison', '12 fallen foes grow a flower that fights', 'A poisoned foe falls: others get poison'], bonus: { regen: .3, dur: .1, hp: .15, dmg: .145 }, unit, branches: ['Poison', 'Garden', 'Thorns'],
     hooks: {
       start(sim, p) { grow(sim, p, p.x + .9, p.y + .6); },
       hit(sim, p, e, h) { if (sim.rand() < h.proc) venom(sim, p, e, h.n); },
@@ -313,7 +314,7 @@ const STY = {}; // the building blocks, for paths.js
         if (o.over && S.time % 30 === 0) { let n = 0; for (const a of live(sim, p, 'bloom.flower')) n += a.a; lasting(sim, p, 'bloom.over', n ? { dmg: .015 * n } : null); }
       },
     },
-    technique: { name: 'Queen Blossom', say: 'A giant flower holds and stings them all', secs: 2.6, signs: ['seed', 'stem', 'open'],
+    technique: { name: 'Queen Blossom', say: 'A giant flower holds foes and poisons them, then bursts and heals your team', secs: 2.6, signs: ['seed', 'stem', 'open'],
       fire(sim, p) {
         const o = F(sim, p), u = unit(sim, p), k = min(1.5, st(sim, p, 'area')) * (1 + o.hug * .2), r = 8.2 * k, a = { art: p.k + 1, by: p.k, x: p.x, y: p.y, kind: 'art', r }; stage(sim, 'bloom.queen', p.x, p.y, 2.8, { by: p.k, art: p.k + 1, r });
         later(sim, 10, 'sty.hit', { ...a, n: u * 1.5, st: 'root', secs: 2.6 + o.hug, st2: 'poison', pw2: u * .1, secs2: 6 }); for (let i = 0; i < 7; i++) later(sim, 18 + i * 7, 'sty.hit', { ...a, n: u * .85, st: 'poison', pw: u * .1, secs: 6 }); later(sim, 72, 'bloom.last', { ...a, n: u * 5, heal: 15 + o.hug * 15 });
@@ -334,7 +335,7 @@ const STY = {}; // the building blocks, for paths.js
   ON['shade.bite'] = (sim, a, e, p) => { each(sim, e.x, e.y, 1.6, q => q !== e && sim.hurt(q, unit(sim, p) * 1.4, { by: p.k, crit: .2, proc: 0, kind: 'helper' })); sim.hurt(e, unit(sim, p) * 4, { by: p.k, crit: st(sim, p, 'crit') + .1, proc: .3, kind: 'helper' }); };
   ON['shade.gripped'] = (sim, z, e) => { sim.afflict(e, 'daze', 1, .5, z.by); };
   STYLES.shade = {
-    id: 'shade', name: 'Shade', element: 'Shadow', color: '#9a6bff', dark: '#24124d', light: '#e6d8ff', say: 'Lucky cuts, and copies of yourself', how: ['Lucky hits cut two times', 'Marked foes take a big extra cut', 'Lucky hits make a copy: it takes a hit'], bonus: { crit: .12, critx: .2, dodge: .05, move: .04, dmg: .08 }, unit, branches: ['Lucky', 'Copies', 'Sneaky'],
+    id: 'shade', name: 'Shade', element: 'Shadow', color: '#9a6bff', dark: '#24124d', light: '#e6d8ff', say: 'Lucky cuts, and copies of yourself', how: ['Lucky hits cut two times', '1 hit in 7 marks foes for extra cuts', '10 lucky hits: a copy fights beside you'], bonus: { crit: .12, critx: .2, dodge: .05, move: .04, dmg: .08 }, unit, branches: ['Lucky', 'Copies', 'Sneaky'],
     hooks: {
       hit(sim, p, e, h) {
         const o = F(sim, p), m = M(p), u = unit(sim, p); if (h.proc <= 0) return; let lucky = h.crit; if (!lucky && m.sly > 0 && h.w) { m.sly--; lucky = true; cut(sim, p, e, h.n * (st(sim, p, 'critx') - 1)); } if (o.first && h.w && e.hp + h.n >= e.max - .5) cut(sim, p, e, h.n);
@@ -358,7 +359,7 @@ const STY = {}; // the building blocks, for paths.js
         if (o.mirror) { let n = 0; for (const q of S.P) n += q.techN; if (n > (m.seen || 0)) for (let i = 0; i < 3; i++) copy(sim, p, p.x + D.cos(i * 2.1), p.y + D.sin(i * 2.1), 7); m.seen = n; }
       },
     },
-    technique: { name: 'Silent Moon Cut', say: 'All goes dark... then everything is cut', secs: 2, signs: ['veil', 'hook', 'hush'],
+    technique: { name: 'Silent Moon Cut', say: 'Nothing can hurt you while it is dark. Then one huge cut hits all foes near you', secs: 2, signs: ['veil', 'hook', 'hush'],
       fire(sim, p) {
         const o = F(sim, p), u = unit(sim, p), k = min(1.5, st(sim, p, 'area')), r = 10 * k, a = { art: p.k + 1, by: p.k, x: p.x, y: p.y, r }; p.inv = max(p.inv, 55); stage(sim, 'shade.night', p.x, p.y, o.snap ? 2.7 : 2, { by: p.k, art: p.k + 1, r, a: 46, b: o.snap ? 64 : 0 });
         for (let i = 0; i < 9; i++) later(sim, 5 + i * 4, 'shade.flit', { ...a, n: u * .5, i }); later(sim, 46, 'shade.snap', { ...a, n: u * 9 }); if (o.snap) later(sim, 64, 'shade.snap', { ...a, n: u * 6 });
@@ -373,172 +374,172 @@ const STY = {}; // the building blocks, for paths.js
   const T = {
     ember: { talents: [
       ['hands', 'Hot Hands', 'You hit harder', { b: { dmg: .12 } }, 3, 'two fists wrapped in flames'],
-      ['comet', 'Little Comets', 'Comets fall on your foes', { comet: 1 }, 3, 'a small smiling comet with a fire tail'],
-      ['wisps', 'Fire Wisps', 'Two little flames circle round you', { wisps: 2 }, 2, 'two small flame spirits chasing each other in a ring'],
-      ['coal', 'Hot Coals', 'Fallen foes leave coals that blow up', { coal: 1 }, 2, 'a glowing cracked lump of coal'],
-      ['breath', 'Fire Breath', 'You breathe fire at close foes', { breath: 1 }, 2, 'a big puff of fire like from a dragon mouth'],
-      ['crown', 'Second Crown', 'Your ART gets a huge extra ring', { crown: 1 }, 1, 'a golden crown made of flames, two rings high'],
+      ['comet', 'Little Comets', 'Every 5 seconds: a comet falls on your foes', { comet: 1 }, 3, 'a small smiling comet with a fire tail'],
+      ['wisps', 'Fire Wisps', 'Two flames circle round you and burn foes', { wisps: 2 }, 2, 'two small flame spirits chasing each other in a ring'],
+      ['coal', 'Hot Coals', '1 fallen foe in 10 leaves a coal that explodes', { coal: 1 }, 2, 'a glowing cracked lump of coal'],
+      ['breath', 'Fire Breath', 'Every 3 seconds: you breathe fire at close foes', { breath: 1 }, 2, 'a big puff of fire like from a dragon mouth'],
+      ['crown', 'Second Crown', 'Your ART gets one more blast, the biggest', { crown: 1 }, 1, 'a golden crown made of flames, two rings high'],
       ['ashes', 'Rise from Ashes', 'When you fall, you get up again once', { ash: 1 }, 1, 'a small bird of fire rising out of grey ash'],
-      ['share', 'Campfire', 'Foes near you burn', { share: 1 }, 1, 'a cosy campfire with two logs to sit on'],
-      ['hunter', 'Big Game', 'Your fire hurts bosses much more', { hunter: .25 }, 2, 'a flaming arrow in a big round target'],
-      ['rocket', 'Rocket Boots', 'Blasts go off under your feet', { rocket: 1 }, 1, 'a ninja sandal with rocket fire under it'],
-      ['rage', 'Fire Party', 'Light 30 foes: go wild!', { rage: 1 }, 1, 'thirty candles burning on a big cake'],
+      ['share', 'Campfire', 'Foes near you burn. Near a friend: both hit harder', { share: 1 }, 1, 'a cosy campfire with two logs to sit on'],
+      ['hunter', 'Big Game', 'Burning bosses take a quarter more damage', { hunter: .25 }, 2, 'a flaming arrow in a big round target'],
+      ['rocket', 'Rocket Boots', 'About every 2 seconds: a fire blast round you', { rocket: 1 }, 1, 'a ninja sandal with rocket fire under it'],
+      ['rage', 'Fire Party', 'Every 30 foes you light: attack faster for 4 seconds', { rage: 1 }, 1, 'thirty candles burning on a big cake'],
     ], tree: [[
       ['hotter', 'Hotter Fire', 'Your fire hurts more', { burn: .12 }, 4, 'a flame on a thermometer that is full to the top'],
       ['jump', 'Jumping Sparks', 'Fire leaps to other foes twice as often', { spread: .14 }, 1, 'a spark jumping between two candles'],
       ['far', 'Long Leap', 'Fire leaps twice as far', { reach: 1.8 }, 1, 'a flame making a long jump'],
-      ['steps', 'Fire Road', 'A road of fire shoots at your foes', { trail: 1 }, 1, 'burning footprints on the ground'],
-      ['deep', 'Deep Burn', 'Fire piles up to 8 instead of 5', { layers: 3 }, 1, 'a tower of flames, one on top of the other'],
-      ['melt', 'Melt', 'Burning foes get slow and soft', { melt: 1 }, 1, 'a melting candle with a sleepy face'],
-      ['wild', 'Wildfire', 'Fire storms break out in crowds', { wild: 1 }, 1, 'a whirlwind made of fire'],
+      ['steps', 'Fire Road', 'Every 3 seconds: a road of fire towards your foes', { trail: 1 }, 1, 'burning footprints on the ground'],
+      ['deep', 'Deep Burn', 'Fire piles up 8 times, not 5: more damage', { layers: 3 }, 1, 'a tower of flames, one on top of the other'],
+      ['melt', 'Melt', 'Burning foes are slower and take more damage', { melt: 1 }, 1, 'a melting candle with a sleepy face'],
+      ['wild', 'Wildfire', 'Every 7 seconds: a fire storm on a burning foe', { wild: 1 }, 1, 'a whirlwind made of fire'],
     ], [
-      ['pop', 'Bigger Pops', 'Pops are bigger and stronger', { pop: .12 }, 4, 'a big round orange explosion with a white middle'],
-      ['shower', 'Spark Shower', 'Blasts shoot sparks at foes', { popShots: 3 }, 1, 'a fountain of flying sparks'],
-      ['fuse', 'Short Fuse', 'Weak burning foes pop at once', { fuse: .18 }, 1, 'a very short burning fuse'],
+      ['pop', 'Bigger Pops', 'Pops are bigger and do more damage', { pop: .12 }, 4, 'a big round orange explosion with a white middle'],
+      ['shower', 'Spark Shower', '6 pops in 10 shoot three sparks at foes', { popShots: 3 }, 1, 'a fountain of flying sparks'],
+      ['fuse', 'Short Fuse', 'Burning foes with little health left pop at once', { fuse: .18 }, 1, 'a very short burning fuse'],
       ['boom', 'Dizzy Boom', 'Pops push foes and make them dizzy', { popDaze: .5 }, 1, 'an explosion with stars and swirls round it'],
-      ['powder', 'Powder Trail', 'A line of fire runs off. BOOM!', { trailPop: 1 }, 1, 'a line of black powder with fire running along it'],
+      ['powder', 'Powder Trail', 'Every 3 seconds: a line of fire, then three blasts', { trailPop: 1 }, 1, 'a line of black powder with fire running along it'],
       ['glow', 'Warm Glow', 'Every 12 pops heal you a little', { glow: 1 }, 1, 'a warm red heart made of embers'],
-      ['again', 'Boom Boom', 'Some blasts go off twice', { again: .4 }, 1, 'two explosions side by side'],
+      ['again', 'Boom Boom', '4 pops in 10 go off twice', { again: .4 }, 1, 'two explosions side by side'],
     ], [
-      ['strong', 'Strong Arm', 'You hit a bit harder', { b: { dmg: .05 } }, 4, 'a strong arm with a flame on it'],
+      ['strong', 'Strong Arm', 'You hit harder', { b: { dmg: .05 } }, 4, 'a strong arm with a flame on it'],
       ['stay', 'Stay Hot', 'You cool down half as fast', { cool: .5 }, 1, 'a teapot on a small fire'],
-      ['touch', 'Too Hot to Touch', 'Whoever hurts you gets a blast of fire', { touch: 1 }, 1, 'a hand pulling back from a hot stove'],
-      ['fever', 'Fever', 'You can get MUCH hotter', { fever: 2 }, 1, 'a red-hot face with steam from the ears'],
-      ['feet', 'Hot Feet', 'When hot, you leave a path of fire', { hotfeet: 1 }, 1, 'two running feet on fire'],
+      ['touch', 'Too Hot to Touch', 'Get hit: a blast of fire burns foes near you', { touch: 1 }, 1, 'a hand pulling back from a hot stove'],
+      ['fever', 'Fever', 'Heat can reach 6, not 4: faster and harder hits', { fever: 2 }, 1, 'a red-hot face with steam from the ears'],
+      ['feet', 'Hot Feet', 'When you are very hot, running leaves fire behind', { hotfeet: 1 }, 1, 'two running feet on fire'],
       ['kindle', 'Kindle', 'Burning foes that fall fill your ART faster', { kindle: 1 }, 1, 'a match lighting a round lantern'],
-      ['white', 'White Fire', 'White-hot: your fire burns twice as hard', { white: 1 }, 1, 'a pure white flame with a blue edge'],
+      ['white', 'White Fire', 'White-hot: 3 hits in 10 burn twice as hard', { white: 1 }, 1, 'a pure white flame with a blue edge'],
     ]] },
     tide: { talents: [
       ['deepw', 'Deep Water', 'You hit harder and have more health', { b: { dmg: .1, hp: .05 } }, 3, 'a deep blue sea with one big wave'],
-      ['whip', 'Water Whip', 'A whip of water hits the closest foe', { whip: 1 }, 2, 'a curling whip made of water'],
+      ['whip', 'Water Whip', 'About every 2 seconds: a whip hits the closest foe', { whip: 1 }, 2, 'a curling whip made of water'],
       ['koi', 'Little Koi', 'A koi fish swims round you and bites', { koi: 1 }, 3, 'a cheerful orange and white koi fish'],
       ['cloud', 'Rain Cloud', 'A small cloud rains on your foes', { cloud: 1 }, 2, 'a grumpy little rain cloud'],
-      ['pool', 'Whirlpool', 'Whirlpools suck your foes in', { pool: 1 }, 2, 'a spinning whirlpool seen from above'],
-      ['trap', 'Bubble Trap', 'Some hits lock a foe in a bubble', { trap: .05 }, 2, 'a surprised little spirit inside a soap bubble'],
+      ['pool', 'Whirlpool', 'Every 8 seconds: a whirlpool sucks foes in', { pool: 1 }, 2, 'a spinning whirlpool seen from above'],
+      ['trap', 'Bubble Trap', '1 hit in 20 locks a foe in a bubble', { trap: .05 }, 2, 'a surprised little spirit inside a soap bubble'],
       ['back', 'Tide Comes Back', 'Your ART sends a second wave behind you', { back: 1 }, 1, 'two big waves rolling away from each other'],
-      ['shell', 'Shared Shell', 'A shield for you both every 10 seconds', { shell: 1 }, 1, 'a turtle shell shining like a shield'],
-      ['slip', 'Slippery', 'Foes often miss you', { b: { dodge: .1 } }, 1, 'a wet, slippery eel'],
-      ['moon', 'Full Moon', 'Healthy? You hit much harder', { moon: 1 }, 1, 'a full moon over a calm sea'],
-      ['salt', 'Salt Water', 'Wet foes get hurt more', { salt: .12 }, 2, 'a jar of sea salt with a wave on it'],
+      ['shell', 'Shared Shell', 'Every 10 seconds: a shield for your team', { shell: 1 }, 1, 'a turtle shell shining like a shield'],
+      ['slip', 'Slippery', 'Foes miss you 1 time in 10', { b: { dodge: .1 } }, 1, 'a wet, slippery eel'],
+      ['moon', 'Full Moon', 'With nearly full health, you hit harder', { moon: 1 }, 1, 'a full moon over a calm sea'],
+      ['salt', 'Salt Water', 'Wet foes take more damage', { salt: .12 }, 2, 'a jar of sea salt with a wave on it'],
     ], tree: [[
       ['wave', 'Strong Waves', 'Waves hit harder', { wave: .12 }, 4, 'a strong blue wave with white foam'],
-      ['quick', 'Quick Tide', 'Waves come more often', { tide: .35 }, 1, 'three small waves in a row, going fast'],
-      ['wide', 'Wide Water', 'Waves reach much further', { wide: 1 }, 1, 'a ring of water spreading far out'],
-      ['surf', 'Surf', 'Waves make you run faster', { surf: 1 }, 1, 'a surfboard on a wave'],
+      ['quick', 'Quick Tide', 'A wave every 3 seconds instead of 4', { tide: .35 }, 1, 'three small waves in a row, going fast'],
+      ['wide', 'Wide Water', 'Waves reach a third further', { wide: 1 }, 1, 'a ring of water spreading far out'],
+      ['surf', 'Surf', 'After each wave, you run faster for 2 seconds', { surf: 1 }, 1, 'a surfboard on a wave'],
       ['under', 'Undertow', 'Before a wave, water pulls foes to you', { pull: 1 }, 1, 'water pulling back from a beach with shells'],
-      ['rip', 'Rip Tide', 'Each wave makes wet foes burst', { rip: 1 }, 1, 'two crossing waves with sharp edges'],
-      ['echo', 'Echo Wave', 'Every wave is followed by another one', { echo: 1 }, 1, 'a wave and its smaller twin behind it'],
+      ['rip', 'Rip Tide', 'Each wave: up to 12 wet foes take extra damage', { rip: 1 }, 1, 'two crossing waves with sharp edges'],
+      ['echo', 'Echo Wave', 'Every wave is followed by a second, weaker one', { echo: 1 }, 1, 'a wave and its smaller twin behind it'],
     ], [
       ['well', 'Well Fed', 'You have more health', { b: { hp: .06 } }, 4, 'a bowl of rice and fish'],
       ['dew', 'More Dew', 'Healing dew drops twice as often', { dew: .055 }, 1, 'three shiny dew drops on a leaf'],
-      ['bubble', 'Bubble Shield', 'A bubble shield, again and again', { bubble: 1 }, 1, 'a clear bubble round a red heart'],
+      ['bubble', 'Bubble Shield', 'Every 4 seconds you get a small shield', { bubble: 1 }, 1, 'a clear bubble round a red heart'],
       ['spirit', 'Spirit Spring', 'Dew also fills your ART', { dewki: 5 }, 1, 'a glowing blue drop with a star inside'],
-      ['brave', 'High Water', 'Low health: more waves, and they heal', { brave: 1 }, 1, 'a red heart held up by a wave'],
-      ['spring', 'Healing Pool', 'A pool appears: stand in it to heal', { spring: 1 }, 1, 'a small hot spring with stones and steam'],
-      ['last', 'Last Wave', 'A wave saves you when you fall', { last: 1 }, 1, 'a hand of water catching a falling ninja hat'],
+      ['brave', 'High Water', 'Low health: waves come twice as often and heal you', { brave: 1 }, 1, 'a red heart held up by a wave'],
+      ['spring', 'Healing Pool', 'Every 14 seconds: a pool. Stand in it to heal', { spring: 1 }, 1, 'a small hot spring with stones and steam'],
+      ['last', 'Last Wave', 'You fall: a wave saves you, once in 90 seconds', { last: 1 }, 1, 'a hand of water catching a falling ninja hat'],
     ], [
       ['cold', 'Cold Water', 'Wet foes are slower', { cold: .05 }, 4, 'a glass of ice water'],
-      ['frost', 'First Frost', 'Hits can freeze wet foes', { frost: .07 }, 1, 'a frozen leaf covered in frost'],
-      ['icedash', 'Ice Skates', 'Ice bursts out all around you', { icedash: 1 }, 1, 'an ice skate with a shiny blade'],
-      ['brittle', 'Brittle', 'Frozen foes take much more harm', { brittle: .3 }, 1, 'an ice cube with a big crack'],
-      ['winter', 'Long Winter', 'Ice lasts much longer', { winter: .7 }, 1, 'a snowman with a scarf'],
-      ['shards', 'Ice Splinters', 'Frozen foes burst into flying ice', { splinter: 1 }, 1, 'sharp blue ice pieces flying out'],
+      ['frost', 'First Frost', '1 hit in 14 freezes a wet foe', { frost: .07 }, 1, 'a frozen leaf covered in frost'],
+      ['icedash', 'Ice Skates', 'Every 4 seconds: ice freezes all foes near you', { icedash: 1 }, 1, 'an ice skate with a shiny blade'],
+      ['brittle', 'Brittle', 'Frozen foes take 1.5 times the damage', { brittle: .3 }, 1, 'an ice cube with a big crack'],
+      ['winter', 'Long Winter', 'Foes stay frozen nearly twice as long', { winter: .7 }, 1, 'a snowman with a scarf'],
+      ['shards', 'Ice Splinters', 'A frozen foe that falls bursts and hurts others', { splinter: 1 }, 1, 'sharp blue ice pieces flying out'],
       ['icewave', 'Ice Ring', 'Every 3rd wave freezes foes all around', { icewave: 1 }, 1, 'a ring of ice spikes seen from above'],
     ]] },
     volt: { talents: [
-      ['high', 'High Voltage', 'Lightning hits much harder', { bolt: .2 }, 3, 'a yellow warning sign with a lightning bolt'],
-      ['orb', 'Ball Lightning', 'A big ball of lightning rolls out', { orb: 1 }, 2, 'a round ball of purple and yellow lightning'],
-      ['steps', 'Thunder Steps', 'Lightning strikes in your footsteps', { steps: 1 }, 2, 'a footprint with a small bolt in it'],
+      ['high', 'High Voltage', 'Lightning does a fifth more damage', { bolt: .2 }, 3, 'a yellow warning sign with a lightning bolt'],
+      ['orb', 'Ball Lightning', 'Every 6 seconds: a ball of lightning zaps foes', { orb: 1 }, 2, 'a round ball of purple and yellow lightning'],
+      ['steps', 'Thunder Steps', 'Run: every 7 metres lightning strikes behind you', { steps: 1 }, 2, 'a footprint with a small bolt in it'],
       ['birds', 'Storm Birds', 'A spark bird flies with you and zaps', { birds: 1 }, 3, 'a small yellow bird with zigzag wings'],
-      ['pulse', 'Magnet Pulse', 'All gems fly to you', { pulse: 1 }, 1, 'a red horseshoe magnet pulling green gems'],
-      ['drums', 'More Drums', 'Your ART beats four times more', { drums: 1 }, 1, 'a big round drum with two sticks and sparks'],
-      ['wire', 'Live Wire', 'Lightning ties you to your friend', { wire: 1 }, 1, 'two ninjas holding one lightning rope'],
-      ['quick', 'After Storm', 'After your ART you are super fast', { quick: 1 }, 1, 'a running shoe with little lightning wings'],
-      ['lucky', 'Lucky Strike', 'Lightning can be a lucky hit', { boltcrit: 1 }, 1, 'a four-leaf clover hit by lightning'],
-      ['battery', 'Battery', 'You can hold two loads of lightning', { battery: 1 }, 1, 'a full green battery with sparks'],
+      ['pulse', 'Magnet Pulse', 'Every 10 seconds: gems and coins fly to you', { pulse: 1 }, 1, 'a red horseshoe magnet pulling green gems'],
+      ['drums', 'More Drums', 'Your ART strikes 4 more times', { drums: 1 }, 1, 'a big round drum with two sticks and sparks'],
+      ['wire', 'Live Wire', 'A lightning rope to your friend zaps foes', { wire: 1 }, 1, 'two ninjas holding one lightning rope'],
+      ['quick', 'After Storm', 'After your ART: run and attack faster for 6 seconds', { quick: 1 }, 1, 'a running shoe with little lightning wings'],
+      ['lucky', 'Lucky Strike', '1 lightning hit in 4 is lucky: double damage', { boltcrit: 1 }, 1, 'a four-leaf clover hit by lightning'],
+      ['battery', 'Battery', 'Load up twice: your next two hits call bolts', { battery: 1 }, 1, 'a full green battery with sparks'],
       ['tail', 'Tail Wind', 'You attack faster', { b: { haste: .1 } }, 1, 'a white swoosh of wind behind a flag'],
     ], tree: [[
       ['sparks', 'Strong Sparks', 'Lightning hits harder', { bolt: .12 }, 4, 'a thick yellow lightning bolt'],
       ['jump', 'One More Jump', 'Sparks leap to one more foe', { jumps: 1 }, 1, 'a spark hopping over three stones'],
-      ['long', 'Long Sparks', 'Sparks leap much further', { arc: 1.7 }, 1, 'a very long thin lightning bolt'],
-      ['easy', 'Easy Spark', 'Sparks fly more often', { chain: .14 }, 1, 'a finger with a spark at its tip'],
-      ['fork', 'Fork', 'Each spark splits in two', { fork: 1 }, 1, 'a lightning bolt that splits like a fork'],
-      ['over', 'Overload', 'Foes full of sparks burst', { overload: 1 }, 1, 'a round light bulb about to burst'],
+      ['long', 'Long Sparks', 'Sparks reach 5 metres instead of 3', { arc: 1.7 }, 1, 'a very long thin lightning bolt'],
+      ['easy', 'Easy Spark', '1 hit in 3 makes sparks, not 1 in 5', { chain: .14 }, 1, 'a finger with a spark at its tip'],
+      ['fork', 'Fork', 'Each spark splits and hits a second foe', { fork: 1 }, 1, 'a lightning bolt that splits like a fork'],
+      ['over', 'Overload', 'Every 4th lightning hit on a foe: a blast', { overload: 1 }, 1, 'a round light bulb about to burst'],
       ['endless', 'Never Ending', 'A spark that beats a foe leaps again', { endless: 1 }, 1, 'a lightning bolt in the shape of a loop'],
     ], [
       ['legs', 'Quick Legs', 'You run faster', { b: { move: .03 } }, 4, 'two fast legs with speed lines'],
-      ['load', 'Fast Load', 'Running loads lightning much faster', { charge: .45 }, 1, 'a spinning wheel making sparks'],
-      ['pass', 'Quick Cut', 'A lightning cut makes foes dizzy', { passdaze: 1 }, 1, 'a zigzag line through three dizzy blobs'],
-      ['refill', 'Quick Breath', 'Beaten foes load you with lightning', { refill: .07 }, 1, 'a puff of breath with a star'],
-      ['third', 'Star Cut', 'Six lightning cuts fly out like a star', { star: 1 }, 1, 'three swoosh marks in a row'],
-      ['ends', 'Both Ends', 'Lightning strikes in front and behind you', { ends: 1 }, 1, 'two lightning bolts with a dotted line between'],
-      ['rush', 'Speed is Power', 'Keep running: you hit much harder', { rush: 1 }, 1, 'a glowing fist in front of speed lines'],
+      ['load', 'Fast Load', 'Load up with 9 metres of running, not 13', { charge: .45 }, 1, 'a spinning wheel making sparks'],
+      ['pass', 'Quick Cut', 'Every 2 seconds: a lightning cut makes foes dizzy', { passdaze: 1 }, 1, 'a zigzag line through three dizzy blobs'],
+      ['refill', 'Quick Breath', '8 fallen foes load you up with lightning', { refill: .07 }, 1, 'a puff of breath with a star'],
+      ['third', 'Star Cut', 'Every 4 seconds: six lightning cuts round you', { star: 1 }, 1, 'three swoosh marks in a row'],
+      ['ends', 'Both Ends', 'Every 3 seconds: lightning in front and behind you', { ends: 1 }, 1, 'two lightning bolts with a dotted line between'],
+      ['rush', 'Speed is Power', 'Run for 2 seconds: you hit harder until you stop', { rush: 1 }, 1, 'a glowing fist in front of speed lines'],
     ], [
       ['quickh', 'Quick Hands', 'You attack faster', { b: { haste: .03 } }, 4, 'two blurry fast hands'],
       ['big', 'Big Bolts', 'Bolts from the sky hit a wider spot', { big: .4 }, 1, 'a huge bolt hitting the ground'],
       ['current', 'Current', 'Bolts fill your ART', { current: .8 }, 1, 'a glowing wire going into a drum'],
-      ['field', 'Static', 'Foes close to you get zapped', { field: 1 }, 1, 'hair standing up with little sparks'],
-      ['rod', 'Lightning Rod', 'Whoever hurts you is struck by lightning', { rod: 1 }, 1, 'a metal rod on a roof with a bolt'],
+      ['field', 'Static', 'Every second: lightning zaps up to 4 foes near you', { field: 1 }, 1, 'hair standing up with little sparks'],
+      ['rod', 'Lightning Rod', 'Get hit: lightning strikes back at foes near you', { rod: 1 }, 1, 'a metal rod on a roof with a bolt'],
       ['double', 'Double Bolt', 'Your loaded hit calls two bolts', { double: 1 }, 1, 'two bolts side by side'],
-      ['eye', 'Storm Eye', 'Storms break out all around you', { eye: 1 }, 1, 'a dark swirling cloud with a yellow eye in the middle'],
+      ['eye', 'Storm Eye', 'Every 9 seconds: nine bolts strike all around you', { eye: 1 }, 1, 'a dark swirling cloud with a yellow eye in the middle'],
     ]] },
     stone: { talents: [
       ['fist', 'Rock Fist', 'You hit harder', { b: { dmg: .12 } }, 3, 'a big fist made of stone'],
-      ['orbit', 'Little Moons', 'Two rocks circle round you', { orbit: 1 }, 2, 'two round rocks flying in a circle'],
-      ['fissure', 'Ground Crack', 'You crack the ground open towards foes', { fissure: 1 }, 2, 'a long zigzag crack in the ground'],
+      ['orbit', 'Little Moons', 'Two rocks circle round you and hit foes', { orbit: 1 }, 2, 'two round rocks flying in a circle'],
+      ['fissure', 'Ground Crack', 'Every 5 seconds: the ground cracks open under foes', { fissure: 1 }, 2, 'a long zigzag crack in the ground'],
       ['golem', 'Pebble Pal', 'A small stone friend fights for you', { golem: 1 }, 2, 'a small round stone golem with kind eyes'],
-      ['steps', 'Long Walk', 'Your ART giant walks further', { steps: 2 }, 1, 'two giant stone footprints'],
-      ['gems', 'Gem Skin', 'Gems make your shield thicker', { gems: 1 }, 1, 'a shield covered in green gems'],
-      ['ram', 'Hard Head', 'You stomp, and foes fly away', { ram: 1 }, 1, 'a ram with big curled stone horns'],
-      ['collect', 'Rock Collector', 'Beat 45 foes: tougher. Again and again', { collect: 1 }, 1, 'a wooden box full of pretty stones'],
-      ['shock', 'Shock Shield', 'With a shield, the ground shakes near foes', { burstshield: 1 }, 1, 'a stone shield bursting into pieces'],
-      ['gravel', 'Gravel', 'Hits can throw little stones all round', { gravel: .14 }, 2, 'a handful of flying pebbles'],
-      ['giant', 'Giant Breaker', 'You hurt bosses much more', { giant: .2 }, 2, 'a small hammer cracking a huge boulder'],
+      ['steps', 'Long Walk', 'Your ART giant stomps 2 more times', { steps: 2 }, 1, 'two giant stone footprints'],
+      ['gems', 'Gem Skin', 'Every gem you pick up adds to your shield', { gems: 1 }, 1, 'a shield covered in green gems'],
+      ['ram', 'Hard Head', 'Every 2 seconds: a stomp pushes foes away', { ram: 1 }, 1, 'a ram with big curled stone horns'],
+      ['collect', 'Rock Collector', 'Every 45 fallen foes: you get tougher and hit harder', { collect: 1 }, 1, 'a wooden box full of pretty stones'],
+      ['shock', 'Shock Shield', 'While you have a shield, quakes hit foes near you', { burstshield: 1 }, 1, 'a stone shield bursting into pieces'],
+      ['gravel', 'Gravel', '1 hit in 7 throws four stones all round', { gravel: .14 }, 2, 'a handful of flying pebbles'],
+      ['giant', 'Giant Breaker', 'Cracked bosses take a fifth more damage', { giant: .2 }, 2, 'a small hammer cracking a huge boulder'],
     ], tree: [[
-      ['heavy', 'Heavy Hands', 'You hit a bit harder', { b: { dmg: .05 } }, 4, 'a heavy stone glove'],
-      ['often', 'More Quakes', 'Big quakes come far more often', { often: 11 }, 1, 'a shaking house with wiggly lines'],
-      ['wide', 'Wide Quakes', 'Quakes reach further', { wide: 1 }, 1, 'big rings in the ground'],
-      ['dizzy', 'Very Dizzy', 'Dizzy foes stay dizzy longer', { daze: .6 }, 1, 'a dizzy face with stars flying round'],
-      ['cracks', 'More Cracks', 'Foes crack up to 8 times, not 5', { cracks: 3 }, 1, 'a clay pot full of cracks'],
-      ['breaker', 'Easy Target', 'Dizzy foes get hurt much more', { breaker: .3 }, 1, 'a round target with a dizzy face'],
-      ['after', 'Aftershock', 'Every quake shakes a second time', { after: 1 }, 1, 'two quake rings, one inside the other'],
+      ['heavy', 'Heavy Hands', 'You hit harder', { b: { dmg: .05 } }, 4, 'a heavy stone glove'],
+      ['often', 'More Quakes', 'Big quakes need a third fewer hits', { often: 11 }, 1, 'a shaking house with wiggly lines'],
+      ['wide', 'Wide Quakes', 'Quakes reach a third further', { wide: 1 }, 1, 'big rings in the ground'],
+      ['dizzy', 'Very Dizzy', 'Your quakes keep foes dizzy longer', { daze: .6 }, 1, 'a dizzy face with stars flying round'],
+      ['cracks', 'More Cracks', 'Foes crack up to 8 times, not 5: more damage', { cracks: 3 }, 1, 'a clay pot full of cracks'],
+      ['breaker', 'Easy Target', 'Dizzy foes take a third more damage', { breaker: .3 }, 1, 'a round target with a dizzy face'],
+      ['after', 'Aftershock', 'Every big quake is followed by a smaller one', { after: 1 }, 1, 'two quake rings, one inside the other'],
     ], [
-      ['skin', 'Thick Skin', 'Hits hurt you a bit less', { b: { armor: .5 } }, 4, 'grey skin like an elephant'],
-      ['plates', 'Stone Plates', 'Your stone shield is twice as thick', { skin: 18 }, 1, 'three stone plates like a coat'],
-      ['kick', 'Kick Back', 'Whoever hurts you gets pushed and dizzy', { kick: 1 }, 1, 'the ground kicking up with rocks'],
+      ['skin', 'Thick Skin', 'Hits hurt you less', { b: { armor: .5 } }, 4, 'grey skin like an elephant'],
+      ['plates', 'Stone Plates', 'Your stone shield gets almost three times as thick', { skin: 18 }, 1, 'three stone plates like a coat'],
+      ['kick', 'Kick Back', 'Get hit: foes near you fly back and get dizzy', { kick: 1 }, 1, 'the ground kicking up with rocks'],
       ['steady', 'Steady', 'With a shield you hit harder', { steady: 1 }, 1, 'a tower of balanced stones'],
-      ['rooted', 'Stand Firm', 'Stand still to heal and be tough', { rooted: 1 }, 1, 'two stone feet standing firm'],
-      ['shelter', 'Shelter', 'A shield for you both every 11 seconds', { shelter: 1 }, 1, 'a small cave with warm light inside'],
-      ['statue', 'Statue', 'Nearly beaten? You turn to stone', { statue: 1 }, 1, 'a stone statue of a ninja'],
+      ['rooted', 'Stand Firm', 'Stand still: you heal and hits hurt you less', { rooted: 1 }, 1, 'two stone feet standing firm'],
+      ['shelter', 'Shelter', 'Every 11 seconds: a shield for your team', { shelter: 1 }, 1, 'a small cave with warm light inside'],
+      ['statue', 'Statue', 'Low health: you turn to stone, safe, and heal', { statue: 1 }, 1, 'a stone statue of a ninja'],
     ], [
-      ['arms', 'Long Arms', 'Everything you do is bigger', { b: { area: .04 } }, 4, 'two very long stone arms'],
-      ['pillar', 'Pillar Stomp', 'Your stomp leaves a pillar that hits foes', { pillar: 1 }, 1, 'a square stone pillar coming out of the ground'],
-      ['boulder', 'Rolling Stone', 'A big boulder rolls at your foes', { boulder: 1 }, 1, 'a big round boulder rolling downhill'],
-      ['rain', 'Rock Rain', 'Quakes make rocks fall from the sky', { rain: 3 }, 1, 'three rocks falling from a cloud'],
-      ['circle', 'Stone Circle', 'Four pillars rise round you by themselves', { circle: 1 }, 1, 'four standing stones in a ring'],
+      ['arms', 'Long Arms', 'All your attacks are bigger', { b: { area: .04 } }, 4, 'two very long stone arms'],
+      ['pillar', 'Pillar Stomp', 'Every 4 seconds: a stone pillar rises under foes', { pillar: 1 }, 1, 'a square stone pillar coming out of the ground'],
+      ['boulder', 'Rolling Stone', 'About every 4 seconds: a boulder rolls at your foes', { boulder: 1 }, 1, 'a big round boulder rolling downhill'],
+      ['rain', 'Rock Rain', 'Every big quake drops three rocks from the sky', { rain: 3 }, 1, 'three rocks falling from a cloud'],
+      ['circle', 'Stone Circle', 'Every 10 seconds: four pillars rise round you', { circle: 1 }, 1, 'four standing stones in a ring'],
       ['shadow', 'Heavy Shadow', 'Foes near your pillars are slow', { heavy: 1 }, 1, 'a pillar with a long dark shadow'],
       ['burst', 'Pillar Burst', 'Pillars blow up when they are done', { pillarpop: 1 }, 1, 'a stone pillar bursting into rocks'],
     ]] },
     bloom: { talents: [
-      ['green', 'Green Power', 'Poison hurts much more', { venom: .2 }, 3, 'a green bottle with a flower on it'],
-      ['bombs', 'Seed Bombs', 'You throw seeds that grow thorns', { bombs: 1 }, 2, 'a round seed with a burning green sprout'],
+      ['green', 'Green Power', 'Poison does a fifth more damage', { venom: .2 }, 3, 'a green bottle with a flower on it'],
+      ['bombs', 'Seed Bombs', 'About every 4 seconds: a seed bomb grows thorns', { bombs: 1 }, 2, 'a round seed with a burning green sprout'],
       ['bees', 'Busy Bees', 'A bee flies with you and stings', { bees: 1 }, 3, 'a round happy bee'],
-      ['fruit', 'Fruit Garden', 'Your flowers drop fruit that heals', { fruit: 1 }, 1, 'a pink peach with a leaf'],
-      ['petals', 'Petal Dance', 'Petals whirl round you and cut', { petals: 1 }, 2, 'pink petals flying in a circle'],
-      ['shroom', 'Mushrooms', 'Fallen foes leave poison mushrooms', { shroom: 1 }, 2, 'a purple mushroom with white dots'],
-      ['hug', 'Big Hug', 'Your ART holds longer and heals much more', { hug: 1 }, 1, 'two vines hugging a heart'],
-      ['butter', 'Butterfly Step', 'Butterflies heal you and make you fast', { butter: 1 }, 1, 'a pink butterfly on a sandal'],
-      ['over', 'Overgrown', 'The bigger your garden, the stronger you are', { over: 1 }, 1, 'a watering can covered in flowers'],
+      ['fruit', 'Fruit Garden', 'Every 7 seconds, each flower drops fruit that heals', { fruit: 1 }, 1, 'a pink peach with a leaf'],
+      ['petals', 'Petal Dance', 'Three petals whirl round you and cut foes', { petals: 1 }, 2, 'pink petals flying in a circle'],
+      ['shroom', 'Mushrooms', '1 fallen foe in 18 leaves a poison mushroom', { shroom: 1 }, 2, 'a purple mushroom with white dots'],
+      ['hug', 'Big Hug', 'Your ART holds foes longer and heals double', { hug: 1 }, 1, 'two vines hugging a heart'],
+      ['butter', 'Butterfly Step', 'Every 4 seconds: heal, and run faster for 2 seconds', { butter: 1 }, 1, 'a pink butterfly on a sandal'],
+      ['over', 'Overgrown', 'The more and bigger your flowers, the harder you hit', { over: 1 }, 1, 'a watering can covered in flowers'],
       ['sun', 'Sunflowers', 'Your flowers fill your ART', { sun: 1 }, 1, 'a smiling sunflower'],
-      ['sting', 'Nettles', 'Poison can hurt three times as much', { venomcrit: 1 }, 1, 'a stinging nettle leaf with tiny spikes'],
+      ['sting', 'Nettles', '1 time in 7, poison hurts three times as much', { venomcrit: 1 }, 1, 'a stinging nettle leaf with tiny spikes'],
     ], tree: [[
       ['venom', 'Strong Poison', 'Poison hurts more', { venom: .12 }, 4, 'a dripping green thorn'],
-      ['long', 'Sticky Poison', 'Poison lasts much longer', { long: .5 }, 1, 'sticky green slime on a leaf'],
-      ['spores', 'Spore Cloud', 'Poison leaps further and to more foes', { spores: 1 }, 1, 'a puffball mushroom blowing green dust'],
-      ['sleepy', 'Sleepy Poison', 'Well poisoned foes get slow', { sleepy: 1 }, 1, 'a yawning purple flower'],
+      ['long', 'Sticky Poison', 'Poison lasts 6 seconds instead of 4', { long: .5 }, 1, 'sticky green slime on a leaf'],
+      ['spores', 'Spore Cloud', 'A poisoned foe falls: 6 foes get poison, not 3', { spores: 1 }, 1, 'a puffball mushroom blowing green dust'],
+      ['sleepy', 'Sleepy Poison', 'Poison piled up 5 times makes foes slow', { sleepy: 1 }, 1, 'a yawning purple flower'],
       ['weak', 'Weak Knees', 'Poisoned foes hurt you less', { weak: .3 }, 1, 'a wilted flower with wobbly legs'],
-      ['more', 'Deep Poison', 'Poison piles up to 12 instead of 8', { layers: 4 }, 1, 'twelve green drops in a pile'],
-      ['burst', 'Full Bloom', 'Foes full of poison burst into flowers', { burst: 1 }, 1, 'an explosion of pink flowers'],
+      ['more', 'Deep Poison', 'Poison piles up 12 times, not 8: more damage', { layers: 4 }, 1, 'twelve green drops in a pile'],
+      ['burst', 'Full Bloom', 'Poison piled up 8 times bursts and hurts foes nearby', { burst: 1 }, 1, 'an explosion of pink flowers'],
     ], [
       ['last', 'Green Thumb', 'Flowers hit harder', { flower: .12 }, 4, 'a green thumb up'],
       ['fast', 'Fast Growing', 'Flowers grow faster and come more often', { fast: 1 }, 1, 'a sprout shooting up with speed lines'],
@@ -548,50 +549,50 @@ const STY = {}; // the building blocks, for paths.js
       ['walk', 'Walking Flowers', 'Your flowers walk along with you', { walk: 1 }, 1, 'a flower walking on root feet'],
       ['queen', 'Hungry Flower', 'Flowers grow huge and bite', { giant: 1 }, 1, 'a giant flower with a big toothy mouth'],
     ], [
-      ['sap', 'Healing Sap', 'You heal a little all the time', { b: { regen: .2 } }, 4, 'golden sap dripping from a tree'],
-      ['patch', 'Wide Thorns', 'Your thorn patches are much bigger', { patch: .4 }, 1, 'a round patch of thorny vines'],
-      ['roots', 'Long Roots', 'Vines hold foes much longer', { hold: .7 }, 1, 'long roots growing deep down'],
-      ['prick', 'Prickly', 'Whoever hurts you gets thorns', { prick: 1 }, 1, 'a hedgehog made of leaves and thorns'],
-      ['soft', 'Tight Vines', 'Foes in vines get hurt more', { soft: .25 }, 1, 'a vine wound tight round a stone'],
-      ['grab', 'Vine Grab', 'Vines pull foes to you', { grab: 1 }, 1, 'a green vine like a lasso'],
+      ['sap', 'Healing Sap', 'You get 1 health back every 5 seconds', { b: { regen: .2 } }, 4, 'golden sap dripping from a tree'],
+      ['patch', 'Wide Thorns', 'Your thorn patches are bigger', { patch: .4 }, 1, 'a round patch of thorny vines'],
+      ['roots', 'Long Roots', 'Vines hold foes nearly twice as long', { hold: .7 }, 1, 'long roots growing deep down'],
+      ['prick', 'Prickly', 'Get hit: thorns hurt and hold foes near you', { prick: 1 }, 1, 'a hedgehog made of leaves and thorns'],
+      ['soft', 'Tight Vines', 'Foes held by vines take a quarter more damage', { soft: .25 }, 1, 'a vine wound tight round a stone'],
+      ['grab', 'Vine Grab', 'About every 5 seconds: vines pull 4 foes to you', { grab: 1 }, 1, 'a green vine like a lasso'],
       ['ring', 'Thorn Ring', 'Every 8 seconds thorns burst out round you', { ring: 1 }, 1, 'a crown of big thorns seen from above'],
     ]] },
     shade: { talents: [
       ['dark', 'Dark Power', 'You hit harder', { b: { dmg: .12 } }, 3, 'a purple fist with shadow smoke'],
-      ['blade', 'Moon Blade', 'A moon blade flies out and comes back', { blade: 1 }, 2, 'a curved silver moon blade'],
+      ['blade', 'Moon Blade', 'Every 4 seconds: a moon blade flies out and back', { blade: 1 }, 2, 'a curved silver moon blade'],
       ['bats', 'Night Bats', 'A bat flies with you and bites', { bats: 1 }, 3, 'a cute round purple bat'],
-      ['hands', 'Shadow Hands', 'Hands of shadow hold a crowd', { hands: 1 }, 2, 'dark cartoon hands reaching out of a puddle'],
+      ['hands', 'Shadow Hands', 'Every 6 seconds: shadow hands hold a crowd of foes', { hands: 1 }, 2, 'dark cartoon hands reaching out of a puddle'],
       ['snap', 'Cut Again', 'Your ART cuts everyone a second time', { snap: 1 }, 1, 'two crossing white cuts on black'],
-      ['bell', 'Lucky Bell', 'Your ART may refill itself', { bell: .4 }, 1, 'a small golden cat bell on a red ribbon'],
-      ['pull', 'Dark Magnet', 'Marked foes pull others close', { pull: 1 }, 1, 'a black star pulling little stones'],
-      ['echo', 'Echo', 'Some hits happen twice', { echo: .15 }, 2, 'a sword cut with a pale copy next to it'],
-      ['hide', 'Hide and Seek', 'Stand still: hard to hit, and very lucky', { hide: 1 }, 1, 'two eyes looking out of a dark bush'],
+      ['bell', 'Lucky Bell', '4 times in 10, your ART refills past half', { bell: .4 }, 1, 'a small golden cat bell on a red ribbon'],
+      ['pull', 'Dark Magnet', 'Hit a marked foe: it pulls others close', { pull: 1 }, 1, 'a black star pulling little stones'],
+      ['echo', 'Echo', '1 hit in 7 hits twice', { echo: .15 }, 2, 'a sword cut with a pale copy next to it'],
+      ['hide', 'Hide and Seek', 'Stand still: half of all hits miss, yours are lucky', { hide: 1 }, 1, 'two eyes looking out of a dark bush'],
       ['mirror', 'Mirror Show', 'Three copies come after every ART', { mirror: 1 }, 1, 'a hand mirror with three ninjas in it'],
-      ['luck', 'Black Cat', 'You are much luckier', { b: { luck: .25, crit: .05 } }, 2, 'a black cat with a gold coin'],
+      ['luck', 'Black Cat', 'More lucky hits, coins and hearts, and better chests', { b: { luck: .25, crit: .05 } }, 2, 'a black cat with a gold coin'],
     ], tree: [[
       ['lucky', 'Lucky Hand', 'More lucky hits', { b: { crit: .02 } }, 4, 'a hand with crossed fingers'],
-      ['marks', 'More Marks', 'You mark foes more often', { marks: .18 }, 1, 'a purple moon mark'],
-      ['streak', 'Lucky Streak', 'Each lucky hit makes you faster', { streak: 1 }, 1, 'five little stars in a row'],
+      ['marks', 'More Marks', '1 hit in 3 marks foes, not 1 in 7', { marks: .18 }, 1, 'a purple moon mark'],
+      ['streak', 'Lucky Streak', 'Each lucky hit: attack faster, up to 5 times', { streak: 1 }, 1, 'five little stars in a row'],
       ['first', 'Surprise', 'The first hit on a foe counts twice', { first: 1 }, 1, 'a ninja jumping out of a box'],
-      ['coin', 'Coin Trick', 'Lucky hits make foes drop coins', { coin: .1 }, 1, 'a gold coin behind an ear'],
-      ['boom', 'Mark Boom', 'Marks burst and hurt all around', { markboom: 1 }, 1, 'a purple moon exploding'],
-      ['finish', 'Quick End', 'Lucky hits finish weak foes', { finish: .22 }, 1, 'a black flag with a white cut'],
+      ['coin', 'Coin Trick', 'Lucky hits that beat a foe: 1 in 10 drops coins', { coin: .1 }, 1, 'a gold coin behind an ear'],
+      ['boom', 'Mark Boom', 'Hit a marked foe: a blast hurts foes around it', { markboom: 1 }, 1, 'a purple moon exploding'],
+      ['finish', 'Quick End', 'Lucky hits beat foes with little health at once', { finish: .22 }, 1, 'a black flag with a white cut'],
     ], [
       ['copy', 'Strong Copies', 'Copies hit harder', { copy: .12 }, 4, 'a purple shadow ninja with a strong arm'],
       ['more', 'One More Me', 'You can have one more copy', { copies: 1 }, 1, 'four shadow ninjas in a row'],
-      ['long', 'Long Shadows', 'Copies stay much longer', { life: .6 }, 1, 'a ninja with a very long shadow'],
-      ['bye', 'Loud Goodbye', 'Copies vanish with a big bang', { goodbye: 1 }, 1, 'a puff of purple smoke with a bang'],
-      ['swap', 'Shadow Swap', 'Copies take hits for you more often', { swap: 1 }, 1, 'two ninjas swapping places with arrows'],
-      ['cat', 'Copy Cat', 'Copies hit lucky and mark foes', { cat: 1 }, 1, 'a cat wearing a ninja mask'],
+      ['long', 'Long Shadows', 'Copies stay 8 seconds instead of 5', { life: .6 }, 1, 'a ninja with a very long shadow'],
+      ['bye', 'Loud Goodbye', 'When a copy goes, its blast is twice as strong', { goodbye: 1 }, 1, 'a puff of purple smoke with a bang'],
+      ['swap', 'Shadow Swap', 'A copy takes a hit for you every 8 seconds', { swap: 1 }, 1, 'two ninjas swapping places with arrows'],
+      ['cat', 'Copy Cat', 'Copies can do lucky hits and mark foes', { cat: 1 }, 1, 'a cat wearing a ninja mask'],
       ['crew', 'Night Crew', 'Every 11 seconds two copies come', { crew: 2 }, 1, 'three shadow ninjas under a moon'],
     ], [
       ['slip', 'Slippery Steps', 'Foes miss you more often', { b: { dodge: .02 } }, 4, 'a sock sliding on a floor'],
-      ['smoke', 'Smoke Bomb', 'Smoke makes foes slow and marks them', { smoke: 1 }, 1, 'a round smoke bomb with purple smoke'],
-      ['sneak', 'Long Sneak', 'Every few seconds: three lucky hits', { sneak: 2 }, 1, 'a ninja on tiptoes'],
-      ['feet', 'Ready Feet', 'Lucky hits make you run fast', { feet: .18 }, 1, 'a ninja sandal with a star'],
+      ['smoke', 'Smoke Bomb', 'About every 5 seconds: smoke slows and marks foes', { smoke: 1 }, 1, 'a round smoke bomb with purple smoke'],
+      ['sneak', 'Long Sneak', 'Every 3 seconds: your next three hits are lucky', { sneak: 2 }, 1, 'a ninja on tiptoes'],
+      ['feet', 'Ready Feet', 'Beat a foe with a lucky hit: run faster', { feet: .18 }, 1, 'a ninja sandal with a star'],
       ['away', 'Slip Away', 'Foe misses? You heal, a copy appears', { away: 1 }, 1, 'an arrow missing a ninja'],
-      ['bold', 'Sharp Luck', 'Lucky hits hit much harder', { b: { critx: .4 } }, 1, 'a very sharp shiny dagger'],
-      ['walk', 'Shadow Walk', 'Every 9 seconds you walk through foes', { walk: 1 }, 1, 'a see-through ninja walking through a wall'],
+      ['bold', 'Sharp Luck', 'Lucky hits do more damage', { b: { critx: .4 } }, 1, 'a very sharp shiny dagger'],
+      ['walk', 'Shadow Walk', 'Every 9 seconds: walk through foes and cut them', { walk: 1 }, 1, 'a see-through ninja walking through a wall'],
     ]] },
   };
   const add = (style, [id, name, text, fx, most, pic], more) => { const { b, ...rest } = fx; PERKS[style + '.' + id] = { id: style + '.' + id, style, name, say: text, max: most, pic, ...(b ? { bonus: b } : { fx: rest }), ...more }; for (const k in rest) ZERO[k] = 0; return style + '.' + id; };
@@ -619,72 +620,72 @@ const STY = {}; // the building blocks, for paths.js
   const spot = (sim, c, r0, r1) => { const a = sim.rand() * TAU, r = r0 + (r1 - r0) * sim.rand(); return { x: c.x + D.cos(a) * r, y: c.y + D.sin(a) * r }; };
   const garden = (sim, p, x, y, n, r) => { for (let i = 0; i < n; i++) { const a = i / n * TAU + .4; sim.ally({ by: p.k, look: 'bloom.flower', think: 'bloom.flower', x: x + D.cos(a) * r, y: y + D.sin(a) * r, life: 300, a: 3, b: 0, cd: 10 + i }); } };
 
-  twin('ember+ember', 'Two Suns', 'Two suns circle, then crash together', 3, 'two suns crashing into each other', (sim, c) => {
+  twin('ember+ember', 'Two Suns', 'Two suns burn a ring round you, then crash together in one giant blast', 3, 'two suns crashing into each other', (sim, c) => {
     c.show(); for (let i = 0; i < 12; i++) for (const s of [0, Math.PI]) { const a = i / 12 * TAU + s, r = 5.6 * c.k; c.hit(6 + i * 5, { x: c.x + D.cos(a) * r, y: c.y + D.sin(a) * r, r: 2.6 * c.k, n: c.u * 1.3, st: 'burn', pw: c.u * .15, secs: 4, push: .6 }); } c.hit(74, { r: 11 * c.k, n: c.u * 6, push: 3.4, st: 'burn', pw: c.u * .2, secs: 4, hit: 'sunburst' });
   });
-  twin('ember+tide', 'Boiling Sea', 'Hot geysers shoot up all over the place', 3.2, 'a hot geyser shooting up with a cloud of steam', (sim, c) => {
+  twin('ember+tide', 'Boiling Sea', 'Hot geysers shoot up under foes, 16 times. They burn foes and heal your team', 3.2, 'a hot geyser shooting up with a cloud of steam', (sim, c) => {
     c.show(); for (let i = 0; i < 16; i++) { const q = i % 3 ? spot(sim, c, 2, 10 * c.k) : { aim: 10 }; c.see(18 + i * 4, 13, 'geyser', { ...q, r: 2.7 * c.k, n: c.u * 4.8, push: 1.6, st: 'burn', pw: c.u * .12, secs: 4, st2: 'soak', secs2: 5, i, heal: i % 4 === 0 ? 4 : 0 }); }
   });
-  twin('ember+volt', 'Firework Night', 'Rockets whoosh up and burst in all colors', 3.2, 'many bright fireworks in a night sky', (sim, c) => {
+  twin('ember+volt', 'Firework Night', 'Eleven rockets burst over the crowd, then a giant one makes foes dizzy', 3.2, 'many bright fireworks in a night sky', (sim, c) => {
     c.show(); for (let i = 0; i < 11; i++) { const q = i % 2 ? spot(sim, c, 2, 10 * c.k) : { aim: 11 }; c.see(20 + i * 5, 16, 'rocket', { ...q, r: 3 * c.k, n: c.u * 3.6, push: 1.4, st: i % 2 ? 'jolt' : 'burn', pw: c.u * .12, secs: 4, i, hit: 'firework' }); } c.see(88, 18, 'rocket', { r: 9.5 * c.k, n: c.u * 4.5, push: 2.6, st: 'daze', secs: 1, i: 12, hit: 'firework' });
   });
-  twin('ember+stone', 'Wake the Volcano', 'A volcano breaks out of the ground', 3.6, 'a cartoon volcano throwing lava', (sim, c) => {
+  twin('ember+stone', 'Wake the Volcano', 'A volcano breaks out, pushes foes back and throws 20 balls of lava at them', 3.6, 'a cartoon volcano throwing lava', (sim, c) => {
     c.show(); c.hit(12, { r: 4.6 * c.k, n: c.u * 3, push: 4, st: 'daze', secs: 1.4 }); for (let i = 0; i < 20; i++) { const q = i % 3 ? spot(sim, c, 3.6, 11.5 * c.k) : { aim: 11 }; c.see(34 + i * 3, 16, 'lava', { ...q, X: c.x, r: 2 * c.k, n: c.u * 3.6, push: 1, st: 'burn', pw: c.u * .15, secs: 4, st2: 'crack', secs2: 6, i, hit: 'lavahit' }); } c.hit(98, { r: 7 * c.k, n: c.u * 3, push: 3 });
   });
-  twin('bloom+ember', 'Fire Lilies', 'A spiral of lilies grows, then pops', 3.4, 'a glowing orange fire lily', (sim, c) => {
+  twin('bloom+ember', 'Fire Lilies', 'Fire lilies grow in a spiral, then pop one by one: fire and poison', 3.4, 'a glowing orange fire lily', (sim, c) => {
     c.show(); for (let i = 0; i < 22; i++) { const a = i * .72, r = (1.4 + i * .43) * c.k, q = { x: c.x + D.cos(a) * r, y: c.y + D.sin(a) * r }; c.see(44 + i * 2, 42, 'lily', { ...q, r: 2.5 * c.k, n: c.u * 3.7, push: 1, st: 'burn', pw: c.u * .15, secs: 4, st2: 'poison', pw2: c.u * .05, secs2: 5, i, hit: 'lilypop' }); }
   });
-  twin('ember+shade', 'Black Sun', 'A dark sun pulls all foes in and bursts', 3, 'a black sun with a ring of fire', (sim, c) => {
+  twin('ember+shade', 'Black Sun', 'A dark sun pulls in all foes around, then blows up and burns them', 3, 'a black sun with a ring of fire', (sim, c) => {
     c.show(); for (let i = 0; i < 16; i++) c.hit(8 + i * 3, { r: 11.5 * c.k, n: c.u * .22, push: -2.1 }); c.hit(66, { r: 9 * c.k, n: c.u * 9, push: 4, st: 'burn', pw: c.u * .2, secs: 4, st2: 'mark', secs2: 6, hit: 'darkburst' });
   });
-  twin('tide+tide', 'The Whale', 'A giant whale jumps, and lands on them all', 3, 'a big friendly whale jumping out of the water', (sim, c) => {
+  twin('tide+tide', 'The Whale', 'A giant whale jumps and lands on the crowd. The big splash heals your team', 3, 'a big friendly whale jumping out of the water', (sim, c) => {
     c.show(); c.hit(14, { r: 5 * c.k, n: c.u * 1.5, push: 2, st: 'soak', secs: 6 }); c.hit(56, { r: 8 * c.k, n: c.u * 15, push: 3.4, st: 'soak', secs: 6, st2: 'daze', secs2: 1.4, hit: 'splash', heal: 30 }); c.hit(68, { r: 12.5 * c.k, n: c.u * 5, push: 3.4, st: 'soak', secs: 6, hit: 'wave' });
   });
-  twin('tide+volt', 'Storm Eel', 'A giant electric eel swims round and round', 3.4, 'a long glowing electric eel with sparks', (sim, c) => {
+  twin('tide+volt', 'Storm Eel', 'A giant eel swims round and round, further out each time, and shocks foes', 3.4, 'a long glowing electric eel with sparks', (sim, c) => {
     c.show(); for (let i = 0; i < 46; i++) { const q = eel(c.x, c.y, c.k, (i * 2 + 6) / TICKS); c.hit(6 + i * 2, { x: q[0], y: q[1], r: 2.3 * c.k, n: c.u * 2.3, push: .4, st: 'jolt', secs: 4, st2: 'soak', secs2: 4 }); if (i % 6 === 3) later(sim, 6 + i * 2, 'volt.bolt', { by: c.by, x: c.x, y: c.y, r: 10 * c.k, n: c.u, twin: 1 }); }
   });
   const eel = (x, y, k, t) => { const r = (2.6 + t * 2.3) * k, a = t * 4.6; return [x + D.cos(a) * r, y + D.sin(a) * r]; };
-  twin('stone+tide', 'Turtle Island', 'A turtle as big as an island drops and spins', 3.2, 'a giant turtle with a palm tree on its shell', (sim, c) => {
+  twin('stone+tide', 'Turtle Island', 'A giant turtle drops on foes, then spins and pushes them. Your team gets a shield', 3.2, 'a giant turtle with a palm tree on its shell', (sim, c) => {
     c.show(); c.hit(22, { r: 5.6 * c.k, n: c.u * 9, push: 3, st: 'daze', secs: 1.6, st2: 'crack', secs2: 6, hit: 'footfall', shield: 45 }); for (let i = 0; i < 9; i++) c.hit(34 + i * 6, { r: (4.6 + i * .8) * c.k, n: c.u * 1.6, push: 1.8, st: 'soak', secs: 5 });
   });
-  twin('bloom+tide', 'Garden Rain', 'Warm rain heals you, and flowers shoot up', 3.8, 'flowers opening in the rain with a rainbow', (sim, c) => {
+  twin('bloom+tide', 'Garden Rain', 'Rain holds foes still and heals your team a lot. Six flowers grow and fight', 3.8, 'flowers opening in the rain with a rainbow', (sim, c) => {
     c.show(); c.hit(12, { r: 11 * c.k, n: c.u, st: 'root', secs: 3, st2: 'soak', secs2: 6 }); garden(sim, c.a, c.x, c.y, 6, 4.2 * c.k); for (let i = 0; i < 10; i++) c.hit(18 + i * 9, { r: 11 * c.k, n: c.u * .45, st: 'poison', pw: c.u * .04, secs: 5, heal: 7 }); 
   });
-  twin('shade+tide', 'Arms of the Deep', 'Eight giant arms slam down', 3.2, 'a purple octopus arm coming out of dark water', (sim, c) => {
+  twin('shade+tide', 'Arms of the Deep', 'Eight giant arms slam down all round you, then eight more. Foes get dizzy', 3.2, 'a purple octopus arm coming out of dark water', (sim, c) => {
     c.show(); for (let n = 0; n < 2; n++) for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + n * TAU / 16; c.see(24 + n * 34 + (i * 3) % 8 * 3, 14, 'tentacle', { x: c.x + D.cos(a) * 2.2, y: c.y + D.sin(a) * 2.2, h: a, len: 9 * c.k, r: 1.5 * c.k, n: c.u * 6.4, push: .8, st: 'daze', secs: .9, st2: 'soak', secs2: 5, i }); }
   });
-  twin('volt+volt', 'Thunder Star', 'A turning star of lightning', 2.8, 'a big star made of lightning', (sim, c) => {
+  twin('volt+volt', 'Thunder Star', 'A giant star of lightning turns and zaps foes. The last bang makes them dizzy', 2.8, 'a big star made of lightning', (sim, c) => {
     c.show(); for (let i = 0; i < 11; i++) for (let j = 0; j < 3; j++) { const a = i * .19 + j * Math.PI / 3, l = 11.5 * c.k; c.hit(6 + i * 6, { x: c.x - D.cos(a) * l, y: c.y - D.sin(a) * l, h: a, len: l * 2, r: .8 * c.k, n: c.u * 1.5, push: .8, st: 'jolt', secs: 4 }); } c.hit(76, { r: 10 * c.k, n: c.u * 4.5, push: 3, st: 'daze', secs: 1.3, hit: 'thunder' });
   });
-  twin('stone+volt', 'Sky Hammer', 'A thunder hammer smashes down three times', 3.2, 'a huge stone hammer covered in lightning', (sim, c) => {
+  twin('stone+volt', 'Sky Hammer', 'A giant hammer smashes down three times, harder every time. Foes get dizzy', 3.2, 'a huge stone hammer covered in lightning', (sim, c) => {
     c.show(); for (let i = 0; i < 3; i++) { c.see(26 + i * 24, 20, 'hammer', { ...(i < 2 ? { aim: 9 } : {}), r: (4.6 + i * 1.4) * c.k, n: c.u * (7.4 + i * 2), push: 2.6, st: 'daze', secs: 1.4, st2: 'jolt', secs2: 4, i, hit: 'hammerfall' }); for (let j = 0; j < 5; j++) later(sim, 28 + i * 24 + j * 2, 'volt.bolt', { by: c.by, x: c.x, y: c.y, r: 9 * c.k, n: c.u, twin: 1 }); }
   });
-  twin('bloom+volt', 'Firefly Storm', 'A cloud of fireflies hunts and zaps', 3.4, 'many glowing fireflies at night', (sim, c) => {
+  twin('bloom+volt', 'Firefly Storm', 'A cloud of 48 fireflies chases foes, zaps them and poisons some', 3.4, 'many glowing fireflies at night', (sim, c) => {
     c.show(); for (let i = 0; i < 6; i++) later(sim, 6 + i * 9, 'tw.flies', { by: c.by, x: c.x, y: c.y, n: c.u * 1.5, i, twin: 1 });
   });
   ON['tw.flies'] = (sim, q) => { for (let i = 0; i < 8; i++) sim.shot({ by: q.by, look: 'tw.fly', mode: 'home', turn: 7, x: q.x, y: q.y, h: i / 8 * TAU + q.i * .3, v: 10.5, r: .45, life: 70, dmg: q.n, pierce: 4, proc: 0, push: .4, on: 'tw.zap', wall: 0 }); };
   ON['tw.zap'] = (sim, b, e) => { if (!e.dead) sim.afflict(e, 'jolt', 1, 3, b.by); if (sim.rand() < .4) ON['sty.hit'](sim, { x: e.x, y: e.y, r: 1.7, n: b.dmg * .8, by: b.by, kind: 'twin', st: 'poison', pw: b.dmg * .05, secs: 4, hit: 'flypop' }); };
-  twin('shade+volt', 'Thousand Flashes', 'Too fast to see: cuts of light everywhere', 2.8, 'many crossing cuts of yellow and purple light', (sim, c) => {
+  twin('shade+volt', 'Thousand Flashes', '16 cuts of light flash through the crowd, then one last cut hits everyone', 2.8, 'many crossing cuts of yellow and purple light', (sim, c) => {
     c.show(); for (let i = 0; i < 16; i++) { const q = spot(sim, c, 0, 5 * c.k), a = i * 2.4 + sim.rand() * .4, l = 9 * c.k; c.see(8 + i * 3, 2, 'flash', { x: q.x - D.cos(a) * l, y: q.y - D.sin(a) * l, h: a, len: l * 2, r: .9, n: c.u * 1.25, st: 'mark', secs: 5, i, crit: .3 }); } c.hit(72, { r: 11 * c.k, n: c.u * 5, push: 1.5, crit: .4, st: 'jolt', secs: 4, hit: 'snap' });
   });
-  twin('stone+stone', 'The Big Clap', 'Two giant stone hands clap. CLAP!', 3, 'two giant stone hands clapping', (sim, c) => {
+  twin('stone+stone', 'The Big Clap', 'Two giant stone hands push foes together and clap, two times. Foes get dizzy', 3, 'two giant stone hands clapping', (sim, c) => {
     c.show({ b: c.h }); for (let n = 0; n < 2; n++) { const a = c.h + n * Math.PI / 2, t0 = n * 40; for (let i = 0; i < 6; i++) for (const s of [1, -1]) { const d = (9 - i * 1.45) * s * c.k, w = 3.6 * c.k; c.hit(t0 + 10 + i * 3, { x: c.x + D.cos(a) * d + D.sin(a) * w, y: c.y + D.sin(a) * d - D.cos(a) * w, h: a + Math.PI / 2, len: w * 2, r: 1.5, n: c.u * .5, push: 0 }); } c.hit(t0 + 9, { r: 10 * c.k, n: c.u * .2, push: -2.4 }); c.hit(t0 + 16, { r: 10 * c.k, n: c.u * .2, push: -2.4 }); c.hit(t0 + 30, { r: 5.4 * c.k, n: c.u * 6, push: 3.4, st: 'daze', secs: 2, st2: 'crack', secs2: 6, h: a, hit: 'clap' }); }
   });
-  twin('bloom+stone', 'The Old Tree', 'A giant tree bursts up. Its roots smash out', 3.6, 'a huge old tree with a kind face and strong roots', (sim, c) => {
+  twin('bloom+stone', 'The Old Tree', 'Giant roots smash out three times and hold foes. Your team heals and gets a shield', 3.6, 'a huge old tree with a kind face and strong roots', (sim, c) => {
     c.show(); c.hit(12, { r: 4 * c.k, n: c.u * 2.6, push: 3, st: 'root', secs: 1.5 }); for (let n = 0; n < 3; n++) for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + n * .3; c.see(30 + n * 22, 8, 'roots', { h: a, len: 11 * c.k, r: 1.15 * c.k, n: c.u * 3.4, push: .6, st: 'root', secs: 1.6, st2: 'poison', pw2: c.u * .06, secs2: 5, i: n * 7 + i, heal: i ? 0 : 10, shield: i ? 0 : 15 }); }
   });
-  twin('shade+stone', 'Catch the Moon', 'You pull the moon down on their heads', 3.2, 'the moon falling down with a surprised face', (sim, c) => {
+  twin('shade+stone', 'Catch the Moon', 'Foes are pulled in, the moon drops on them, and ten moon blades fly out', 3.2, 'the moon falling down with a surprised face', (sim, c) => {
     c.show(); c.hit(20, { r: 11 * c.k, n: c.u * .3, push: -2, st: 'mark', secs: 6 }); c.hit(56, { r: 10 * c.k, n: c.u * 9.5, push: 3.6, st: 'daze', secs: 2, st2: 'crack', secs2: 6, hit: 'moonfall' }); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; later(sim, 58, 'tw.moon', { by: c.by, x: c.x, y: c.y, h: a, n: c.u * 1.6, twin: 1 }); }
   });
   ON['tw.moon'] = (sim, q) => { sim.shot({ by: q.by, look: 'shade.moon', x: q.x, y: q.y, h: q.h, v: 13, r: .9, life: 36, dmg: q.n, pierce: 99, crit: .3, proc: 0, push: 1, wall: 0 }); };
-  twin('bloom+bloom', 'Petal Storm', 'A giant whirlwind of petals', 3.6, 'a tornado made of pink petals', (sim, c) => {
+  twin('bloom+bloom', 'Petal Storm', 'A whirlwind of petals spins and poisons foes, then bursts and heals your team', 3.6, 'a tornado made of pink petals', (sim, c) => {
     c.show(); for (let i = 0; i < 18; i++) later(sim, 8 + i * 5, 'tw.whirl', { x: c.x, y: c.y, by: c.by, r: (4 + i * .45) * c.k, n: c.u * .85, twin: 1 }); c.hit(100, { r: 11.5 * c.k, n: c.u * 3.6, push: 3.4, hit: 'queenburst', heal: 20 });
   });
   ON['tw.whirl'] = (sim, q) => each(sim, q.x, q.y, q.r, e => { const dx = e.x - q.x, dy = e.y - q.y, l = D.len(dx, dy) || 1, v = 11 / max(1, e.mass * .7); sim.hurt(e, q.n, { by: q.by, kind: 'twin', proc: 0 }); if (e.dead) return; e.px += (-dy / l - dx / l * .35) * v; e.py += (dx / l - dy / l * .35) * v; sim.afflict(e, 'poison', q.n * .07, 5, q.by); });
-  twin('bloom+shade', 'Hungry Flowers', 'Giant snapping flowers gobble them up', 3.4, 'a giant purple flower with teeth', (sim, c) => {
+  twin('bloom+shade', 'Hungry Flowers', 'Four giant flowers pull foes in and bite, three times each. Bites heal your team', 3.4, 'a giant purple flower with teeth', (sim, c) => {
     c.show(); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const a = i / 4 * TAU + .6, x = c.x + D.cos(a) * 5.4 * c.k, y = c.y + D.sin(a) * 5.4 * c.k; if (!j) c.see(24 + i * 3, 20, 'planter', { x, y, r: 2, n: c.u, push: 1.5, i }); c.hit(38 + i * 3 + j * 19, { x, y, r: 6 * c.k, n: c.u * .3, push: -2.6 }); c.hit(46 + i * 3 + j * 19, { x, y, r: 3.7 * c.k, n: c.u * 3.4, st: 'poison', pw: c.u * .08, secs: 5, st2: 'mark', secs2: 5, hit: 'chomp', heal: 3, i }); }
   });
-  twin('shade+shade', 'Midnight Cat', 'A cat as big as the night slaps them flat', 3.4, 'a giant shadow cat with glowing yellow eyes', (sim, c) => {
+  twin('shade+shade', 'Midnight Cat', 'A giant cat slaps foes six times, then squashes the crowd with both paws', 3.4, 'a giant shadow cat with glowing yellow eyes', (sim, c) => {
     c.show(); for (let i = 0; i < 6; i++) c.see(28 + i * 9, 11, 'paw', { aim: 10, r: 3.5 * c.k, n: c.u * 5.2, push: 1.4, st: 'daze', secs: .8, st2: 'mark', secs2: 5, i, h: c.h, crit: .25, hit: 'pawfall' }); for (const s of [1, -1]) c.see(90, 14, 'paw', { x: c.x + s * 3.2, r: 6.4 * c.k, n: c.u * 5.5, push: 2.4, st: 'daze', secs: 1.4, i: s > 0 ? 7 : 8, h: c.h, crit: .25, hit: 'pawfall' });
   });
   Object.assign(STY, { F, M, unit, every, ready, later, say, each, along, mates, friend, aim, live, light, heat, freeze, wave, zapped, chain, bolt, quake, pillar, venom, hold, thorns, grow, cut, copy });

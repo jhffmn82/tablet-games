@@ -145,7 +145,7 @@ class Sim {
   guard(p, n, most = 60) { p.shield = Math.min(Math.max(most, p.shield), p.shield + n); }
   ki(p, n) { if (p.tech <= 0 && !p.down) { const was = p.ki; p.ki = Math.min(TUNE.kiFull, p.ki + n * this.stat(p, 'ki')); if (was < TUNE.kiFull && p.ki >= TUNE.kiFull) this.tell('kiFull', { p: p.k }); } }
   shove(p, h, v) { p.shove = [p.shove[0] + 1, Math.round(D.cos(h) * v * 100), Math.round(D.sin(h) * v * 100)]; }  // the ninja's own tablet moves it (mover.js)
-  warp(p, x, y) { const q = this.map.push(x, y, .4); p.warp = [p.warp[0] + 1, Math.round(q[0] * 100), Math.round(q[1] * 100)]; p.x = p.ox = q[0]; p.y = p.oy = q[1]; this.tell('warp', { p: p.k, x: q[0], y: q[1] }); }
+  warp(p, x, y) { const q = this.map.push(x, y, .4); p.warp = [p.warp[0] + 1, Math.round(q[0] * 100), Math.round(q[1] * 100)]; p.x = p.ox = p.nx = q[0]; p.y = p.oy = p.ny = q[1]; /* also where its tablet last said it was: until the tablet has heard, that would put it back, and the gate would take it again and again */ this.tell('warp', { p: p.k, x: q[0], y: q[1] }); }
 
   // --- power-ups, relics, scrolls (extras.js), linked pairs
   // One power-up by chance, out of those these ninjas have opened.
@@ -325,7 +325,7 @@ class Sim {
   ready(p) { return p.weapons.filter(w => !w.evo && w.lv >= WEAPON_MAX && p.charms.some(c => c.id === WEAPONS[w.id].evolved.charm)); }
   offer(p, kind) {
     const S = this.S, C = S.cfg.players[p.k], L = [], luck = this.stat(p, 'luck');
-    if (kind === 'relic' || kind === 'scroll') { const T = kind === 'relic' ? Object.keys(RELICS).filter(id => !S.team.relics.includes(id) && (!RELICS[id].two || S.P.filter(q => !q.gone).length > 1)) : (C.scrolls || []).filter(id => SCROLLS[id] && !p.scrolls.includes(id)); while (L.length < (kind === 'relic' ? 3 : 4) && T.length) L.push({ t: kind, id: T.splice(this.int(T.length), 1)[0], lv: 1 }); return L.length ? { kind, list: L } : null; }
+    if (kind === 'relic' || kind === 'scroll') { const T = kind === 'relic' ? Object.keys(RELICS).filter(id => !S.team.relics.includes(id) && !S.P.some(q => q !== p && q.offers && q.offers.kind === 'relic' && q.offers.list.some(o => o.id === id)) && (!RELICS[id].two || S.P.filter(q => !q.gone).length > 1)) : (C.scrolls || []).filter(id => SCROLLS[id] && !p.scrolls.includes(id)); while (L.length < (kind === 'relic' ? 3 : 4) && T.length) L.push({ t: kind, id: T.splice(this.int(T.length), 1)[0], lv: 1 }); return L.length ? { kind, list: L } : null; }
     if (kind === 'talent') { const T = Object.keys(PERKS).filter(id => PERKS[id].talent && PERKS[id].style === p.style && p.talents.filter(q => q === id).length < (PERKS[id].max || 1) && (!PERKS[id].needs || p.talents.includes(PERKS[id].needs))); while (L.length < 3 && T.length) L.push({ t: 'talent', id: T.splice(this.int(T.length), 1)[0], lv: 1 }); if (L.length) return { kind, list: L }; kind = 'level'; }
     const pool = [], full = p.weapons.length >= SLOTS.weapons, fullC = p.charms.length >= SLOTS.charms, open = C.open || null, may = id => !open || open.includes(id);
     for (const w of this.ready(p)) L.push({ t: 'evolve', id: w.id, lv: 9 }); for (const id of MERGES.ready(p)) L.push({ t: 'merge', id, lv: 9 }); if (L.length > 4) L.length = 4;
