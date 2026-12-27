@@ -127,7 +127,7 @@ const App = {
     if (!box) return;
     box.innerHTML = Invite.people.map((p, i) => {
       const say = { asking: `Inviting ${esc(p.name)}`, got: `${esc(p.name)}'s tablet is showing it`, coming: `${esc(p.name)} is coming!`, no: `${esc(p.name)} can't play right now` }[p.state];
-      return `<div class="person"><span class="${/asking|got/.test(p.state) ? 'dots' : ''}">${say || esc(p.name)}</span>${p.state && p.state !== 'no' ? '' : `<button class="btn sun" data-i="${i}" ${Invite.busy ? 'disabled' : ''}>Invite</button>`}</div>`;
+      return `<div class="person"><span class="${/asking|got/.test(p.state) ? 'dots' : ''}">${say || esc(p.name)}</span>${p.state && p.state !== 'no' && !p.old ? '' : `<button class="btn sun" data-i="${i}" ${Invite.busy && !p.old ? 'disabled' : ''}>${p.old ? 'Ask again' : 'Invite'}</button>`}</div>`;
     }).join('');
     this.on('.person button', b => Invite.invite(Invite.people[b.dataset.i]));
     if (Invite.trouble) { this.state(TROUBLE[Invite.trouble] || TROUBLE.other); $('#again').hidden = false; }
@@ -273,6 +273,13 @@ const App = {
     this.pop(`<h2>${esc(name)} wants to play</h2><div class="row"><button class="btn" id="no">No</button><button class="btn good big" id="ok">Play</button></div>`, no);
     this.on('#no', no);
     this.on('#ok', b => { b.disabled = true; Link.answer(true); });
+  },
+  insist() {           // Link goes on trying
+    if (this.screen !== 'join') return;
+    this.near = [];
+    this.picked = false;
+    this.showNear();
+    this.state('Looking for their tablet', true);
   },
   trouble(why, code) {
     over.hidden = true;

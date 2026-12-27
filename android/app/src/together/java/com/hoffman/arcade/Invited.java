@@ -35,27 +35,7 @@ public class Invited extends BroadcastReceiver {
         String what = String.valueOf(i.getAction());
         if (what.equals(HEARD)) {
             List<ScanResult> heard = i.getParcelableArrayListExtra(BluetoothLeScanner.EXTRA_LIST_SCAN_RESULT);
-            if (heard == null) return;
-            Air.Note call = null;
-            for (ScanResult r : heard) {
-                if (SystemClock.elapsedRealtimeNanos() - r.getTimestampNanos() > STALE) continue;
-                Air.Note n = Air.Note.read(c, r);
-                if (n == null) continue;
-                if (n.kind == Air.INVITE && n.to == Air.me(c)) {
-                    invited(c, n);
-                    return;
-                }
-                if (n.kind == Air.CANCEL && n.to == Air.me(c)) {
-                    // The one who invited has gone away: take the invitation down.
-                    if ((Air.hex(n.from) + n.number).equals(Air.saved(c).getString("last", ""))) clear(c);
-                    return;
-                }
-                if (n.kind == Air.CALL) call = n;
-            }
-            long now = SystemClock.elapsedRealtime();
-            if (call == null || Invites.searching || now - answeredAt < ANSWERING) return;     // searching ourselves: they hear that
-            answeredAt = now;
-            answer(c, Air.note(c, Air.HERE, 0, 0, 0));
+            if (heard != null) hear(c, heard);
         } else if (what.equals(NOT_NOW)) {
             clear(c);
             answer(c, Air.note(c, Air.ANSWER, i.getIntExtra("from", 0), i.getIntExtra("number", 0), Air.NOT_NOW));
@@ -64,16 +44,50 @@ public class Invited extends BroadcastReceiver {
         }
     }
 
+    /** What came in: through Android, or straight from Air.ear while the game is open. The same thing often comes both ways. */
+    static void hear(Context c, List<ScanResult> heard) {
+        Air.Note call = null;
+        for (ScanResult r : heard) {
+            if (SystemClock.elapsedRealtimeNanos() - r.getTimestampNanos() > STALE) continue;
+            Air.Note n = Air.Note.read(c, r);
+            if (n == null) continue;
+            if (n.kind == Air.INVITE && n.to == Air.me(c)) {
+                invited(c, n);
+                return;
+            }
+            if (n.kind == Air.CANCEL && n.to == Air.me(c)) {
+                // The one who invited has gone away: take the invitation down.
+                if ((Air.hex(n.from) + n.number).equals(Air.saved(c).getString("last", ""))) clear(c);
+                return;
+            }
+            if (n.kind == Air.CALL) call = n;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (call == null || Invites.searching || now - answeredAt < ANSWERING) return;     // searching ourselves: they hear that
+        answeredAt = now;
+        answer(c, Air.note(c, Air.HERE, 0, 0, 0));
+    }
+
     /** Say it for a few seconds. Android lets us live for at least that long, and wakes us again with every repeat. */
     private static void answer(Context c, byte[] note) {
         Air.say(c.getApplicationContext(), note, ANSWERING);
     }
 
-    private void invited(Context c, Air.Note n) {
+    private static void invited(Context c, Air.Note n) {
         String which = Air.hex(n.from) + n.number;
-        long now = System.currentTimeMillis(), last = Air.saved(c).getLong("at", 0);
-        if (which.equals(Air.saved(c).getString("last", "")) && now - last < SAME && now >= last) return;
-        Air.saved(c).edit().putString("last", which).putLong("at", now).commit();
+        long now = System.currentTimeMillis();
+        // Not only the last one: a tablet with an older version of this app can go on sending old invitations between new ones.
+        StringBuilder heard = new StringBuilder();
+        int kept = 0;
+        for (String h : Air.saved(c).getString("heard", "").split(" ")) {
+            int at = h.indexOf('@');
+            if (at < 0) continue;
+            long then = Long.parseLong(h.substring(at + 1));
+            if (now - then >= SAME || now < then) continue;
+            if (h.substring(0, at).equals(which)) return;
+            if (kept++ < 12) heard.append(' ').append(h);
+        }
+        Air.saved(c).edit().putString("last", which).putString("heard", which + '@' + now + heard).commit();
         String who = n.name.isEmpty() ? "Someone" : n.name;
         show(c, n, who);
         answer(c, Air.note(c, Air.ANSWER, n.from, n.number, Air.GOT));

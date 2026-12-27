@@ -43,6 +43,7 @@ final class Invites {
 
     static final int WAIT = 300000;         // how long an invitation counts
     static volatile boolean searching;
+    private static Invites current;         // of the game that is open, on the screen or not
 
     private final Activity activity;
     private final WebView web;
@@ -66,8 +67,11 @@ final class Invites {
             }
         };
         activity.registerReceiver(bluetooth, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
+        current = this;
         Air.rearm(activity);
     }
+
+    static boolean alive() { return current != null; }
 
     /** What the page can call. These arrive on another thread. */
     private final class Page {
@@ -250,5 +254,8 @@ final class Invites {
         takeBack();
         shut = true;
         activity.unregisterReceiver(bluetooth);
+        if (current != this) return;        // opened again meanwhile
+        current = null;
+        Air.ear(activity, false);
     }
 }

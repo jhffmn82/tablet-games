@@ -32,6 +32,7 @@ const Link = {
   asking: null,      // the tablet we asked, or that asked us and got a yes
   met: false,        // both have said hi
   auto: false,       // looking for the pal without having been asked to
+  stubborn: 0,       // until when an invited guest keeps trying
   want: null,        // the key of a fight we were invited to
   expect: null,      // the tablet we invited: it comes in without being asked about
   left: false,       // someone left on purpose: leave each other alone until a tap, or the next time the game is opened
@@ -56,9 +57,22 @@ const Link = {
     return id;
   },
 
-  begin(role, invited) { // invited: { id, key }, see js/invite.js
+  begin(role, invited, on) { // invited: { id, key }, see js/invite.js
     const { pal } = this;
     this.start({ role, expect: invited ? invited.id : null, key: role === 'guest' ? null : invited ? invited.key : pal && pal.role === 'host' ? pal.key : newKey() });
+    clearTimeout(this.swap);
+    if (!on && (this.want || invited)) this.stubborn = Date.now() + (invited ? 300000 : 90000);
+    if (!this.want) return;
+    // We invited each other? If both said yes, both are looking and nobody hosts. So the one with the lower number takes turns.
+    if (Invite.mine === this.want && Invite.me < this.want) {
+      const turn = () => {
+        if (!this.want || this.peer || Date.now() > this.stubborn) return;
+        if (this.asking) this.swap = setTimeout(turn, 4000);
+        else if (role === 'guest') this.begin('host', { id: this.want, key: Invite.me }, true);
+        else this.begin('guest', null, true);
+      };
+      this.swap = setTimeout(turn, 18000);
+    }
   },
   // From the title and the lobby. Forced by a tap on 2 TABLETS.
   seek(forced) {
@@ -99,6 +113,17 @@ const Link = {
     else AndroidLink.join();
     if (this.down || this.auto) this.retry(this.down ? 30000 : this.role === 'host' ? 75000 : 45000); // got nowhere: start over
   },
+  // Invited, and it went wrong: go on by ourselves for a while. Right after a game was opened again, the first thing we
+  // find is often what's left of the old one, and asking there fails.
+  insist(why) {
+    const calling = this.role === 'host' && Invite.busy; // the one who invited keeps trying as well
+    if (calling && why === 'refused') return true;
+    if (!(this.want || calling) || this.peer || LINK_OFF.includes(why) || Date.now() > this.stubborn) return false;
+    this.asking = null;
+    clearTimeout(this.again);
+    this.again = setTimeout(() => { if ((this.want || Invite.busy) && this.role && !this.peer && !this.asking) this.search(); }, 1200);
+    return true;
+  },
   retry(ms) {
     clearTimeout(this.again);
     this.again = setTimeout(() => {
@@ -112,6 +137,8 @@ const Link = {
     this.asking = who;
     this.key = who.key;
     AndroidLink.connect(who.id, this.tag);
+    // Invited, so nobody has to say yes there. No answer means that this was a game that has been closed: Android doesn't always say so.
+    if (this.want) setTimeout(() => { if (this.want && this.asking === who && !this.peer) this.event({ e: 'error', why: 'other' }); }, 15000);
   },
   accept(who) { // the host said yes
     this.asking = who;
@@ -160,6 +187,8 @@ const Link = {
       this.trying = true;
       if (this.auto) this.asking = { id: e.id, name, key };
       AndroidLink.connect(e.id, this.tag);
+      const ask = this.ask = {};       // no answer: the same, that game has been closed
+      setTimeout(() => { if (this.ask === ask && this.trying && (this.down || (this.auto && !this.peer))) this.event({ e: 'error', why: 'other' }); }, 15000);
     } else if (e.e === 'gone') {
       if (scene.lostSight) scene.lostSight(e.id);
     } else if (e.e === 'ask') {
@@ -195,6 +224,8 @@ const Link = {
       } else {
         this.peer = null;
         if (this.auto) this.search();
+        else if (this.role === 'host' && Invite.busy) this.search();     // the one we invited dropped out before the start: they try again
+        else if (this.insist('other')) { if (scene.insist) scene.insist(); }
         else if (scene.failed) scene.failed('other');
       }
     } else if (e.e === 'msg') {
@@ -209,7 +240,8 @@ const Link = {
       } else if (this.down || this.auto) {
         this.trying = false;
         this.retry(off ? (Invite.on ? 3000 : 120000) : this.down ? 1500 : 3000);
-      } else if (scene.failed) scene.failed(e.why || 'refused', e.code);
+      } else if (this.insist(e.why)) { if (scene.insist) scene.insist(); }
+      else if (scene.failed) scene.failed(e.why || 'refused', e.code);
     }
   },
 
@@ -508,6 +540,11 @@ class JoinScreen extends SearchScreen {
     Sound.play('reveal');
     if (h.pal && !this.picked && !this.pending) this.pick(h); // knows us: nothing to choose
   }
+  insist() { // Link goes on trying
+    this.hosts = [];
+    this.picked = false;
+    this.pending = this.trouble = null;
+  }
   pick(h) {
     this.picked = true;
     this.pending = h;
@@ -559,7 +596,7 @@ class FindScreen extends LinkScene {
     return Invite.people.slice(-3).map((p, i) => {
       const name = p.name.toUpperCase();
       const label = { asking: `INVITING ${name}`, got: `${name}'S TABLET SHOWS IT`, coming: `${name} IS COMING!`, no: `${name} CAN'T RIGHT NOW` }[p.state] || `INVITE ${name}`;
-      return { r: { x: 60, y: 74 + i * 50, w: 280, h: 42 }, label, sub: p.state === 'no' ? 'TAP TO ASK AGAIN' : '', size: 16, dim: Invite.busy && !p.state, go: !Invite.busy && (() => Invite.invite(p)) };
+      return { r: { x: 60, y: 74 + i * 50, w: 280, h: 42 }, label, sub: p.state === 'no' || p.old ? 'TAP TO ASK AGAIN' : '', size: 16, dim: Invite.busy && !p.state, go: (!Invite.busy || p.old) && (() => Invite.invite(p)) };
     });
   }
   body(ctx) {

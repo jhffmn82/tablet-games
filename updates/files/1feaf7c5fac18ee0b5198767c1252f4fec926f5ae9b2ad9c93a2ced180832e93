@@ -8,6 +8,7 @@ const Invite = {
   notes: true,       // may this tablet show notifications?
   able: null,        // is everything allowed and Bluetooth on? null: we don't know yet
   people: [],        // { id, name, state: '' | 'asking' | 'got' | 'coming' | 'no' }
+  mine: null,        // the tablet we invited last
   busy: false,       // someone is invited, and we're waiting for them
   slow: false,       // looked for a while and found nobody
   trouble: null,
@@ -41,8 +42,11 @@ const Invite = {
     }
   },
   invite(p) {
-    if (this.busy) return;
-    for (const q of this.people) q.state = '';
+    if (this.busy && !p.old) return;
+    for (const q of this.people) { q.state = ''; q.old = false; }
+    this.mine = p.id;
+    clearTimeout(this.patience);          // no answer for a while: may be asked again
+    this.patience = setTimeout(() => { if (this.busy && /asking|got|coming/.test(p.state)) { p.old = true; } }, 30000);
     p.state = 'asking';
     this.busy = true;
     AndroidInvite.invite(p.id);
@@ -50,6 +54,7 @@ const Invite = {
   },
   over(p, state) {   // they said no, or nothing
     p.state = state;
+    this.mine = null;
     this.busy = false;
     Link.end();
     AndroidInvite.find();
@@ -92,6 +97,8 @@ const Invite = {
     } else if (e.e === 'inviting') { if (this.busy) Link.begin('host', e); }
     else if (e.e === 'answer') {
       if (!p || !this.busy || !/asking|got/.test(p.state)) return;
+      // Their tablet has it. Call out again as well: while we only say "invitation", someone who is looking can't see us.
+      if (e.what === 1 && p.state === 'asking') AndroidInvite.find();
       if (e.what === 3) this.over(p, 'no');
       else p.state = e.what === 2 ? 'coming' : 'got';
     } else if (e.e === 'trouble') { this.stop(); this.trouble = e.why; }

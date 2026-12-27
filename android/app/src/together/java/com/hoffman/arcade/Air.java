@@ -12,6 +12,7 @@ import android.bluetooth.le.AdvertiseData;
 import android.bluetooth.le.AdvertiseSettings;
 import android.bluetooth.le.BluetoothLeAdvertiser;
 import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanResult;
@@ -57,8 +58,9 @@ final class Air {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ArrayDeque<Long> starts = new ArrayDeque<>();      // when we started listening, lately
-    private static AdvertiseCallback saying;
+    private static Message saying;
     private static volatile boolean armed;
+    private static ScanCallback ear;
 
     private Air() { }
 
@@ -122,7 +124,7 @@ final class Air {
     }
 
     private static BluetoothAdapter adapter(Context c) {
-        BluetoothManager m = (BluetoothManager) c.getSystemService(Context.BLUETOOTH_SERVICE);
+        BluetoothManager m = (BluetoothManager) c.getApplicationContext().getSystemService(Context.BLUETOOTH_SERVICE);     // always the same one: see Message
         return m == null ? null : m.getAdapter();
     }
 
@@ -156,34 +158,73 @@ final class Air {
     @SuppressLint("MissingPermission")
     static void say(Context c, byte[] note, int ms) {
         MAIN.post(() -> {
-            hush(c);
-            if (!allowed(c) || !on(c)) return;
-            BluetoothLeAdvertiser a = adapter(c).getBluetoothLeAdvertiser();
-            if (a == null) return;
-            AdvertiseCallback it = saying = new AdvertiseCallback() {
-                @Override public void onStartFailure(int code) { Log.w(TAG, "say " + code); }
-            };
-            MAIN.postDelayed(() -> { if (saying == it) hush(c); }, ms);      // Android's own limit goes no further than 3 minutes
-            try {
-                a.startAdvertising(new AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
-                                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).setConnectable(false).build(),
-                        new AdvertiseData.Builder().addManufacturerData(COMPANY, note).build(), it);
-            } catch (RuntimeException e) {
-                Log.w(TAG, e);
+            // the same again, shortly after: that one goes on
+            if (saying == null || !saying.works || !Arrays.equals(saying.note, note) || SystemClock.elapsedRealtime() - saying.begun > 10000 || !on(c)) {
+                hush(c);
+                if (!allowed(c) || !on(c)) return;
+                BluetoothLeAdvertiser a = adapter(c).getBluetoothLeAdvertiser();
+                if (a == null) return;
+                saying = new Message(a, note);
+                saying.start();
             }
+            Message it = saying;
+            long end = it.end = SystemClock.elapsedRealtime() + ms;
+            MAIN.postDelayed(() -> { if (saying == it && it.end == end) hush(c); }, ms);      // Android's own limit goes no further than 3 minutes
         });
     }
 
     @SuppressLint("MissingPermission")
     static void hush(Context c) {
-        AdvertiseCallback was = saying;
+        Message was = saying;
         saying = null;
-        if (was == null || !allowed(c) || !on(c)) return;
-        try {
-            BluetoothLeAdvertiser a = adapter(c).getBluetoothLeAdvertiser();
-            if (a != null) a.stopAdvertising(was);
-        } catch (RuntimeException e) {
-            Log.w(TAG, e);
+        if (was != null) was.stop();
+    }
+
+    /**
+     * One message, until it's stopped. Android forgets to stop one that hasn't quite started yet, or that is stopped through
+     * another BluetoothAdapter than it was started with. It then goes out for as long as the app lives, and an old
+     * invitation comes up on the other tablet again and again. So this waits until it has started.
+     */
+    private static final class Message extends AdvertiseCallback {
+        final BluetoothLeAdvertiser by;
+        final byte[] note;
+        boolean works = true, started, over;
+        final long begun = SystemClock.elapsedRealtime();
+        long end;
+
+        Message(BluetoothLeAdvertiser by, byte[] note) { this.by = by; this.note = note; }
+
+        @SuppressLint("MissingPermission")
+        void start() {
+            try {
+                by.startAdvertising(new AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+                                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).setConnectable(false).build(),
+                        new AdvertiseData.Builder().addManufacturerData(COMPANY, note).build(), this);
+            } catch (RuntimeException e) {
+                works = false;
+                Log.w(TAG, e);
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        void stop() {
+            over = true;
+            if (!started) return;
+            try {
+                by.stopAdvertising(this);
+            } catch (RuntimeException e) {
+                Log.w(TAG, e);       // Bluetooth is off, or no longer allowed: then it has stopped as well
+            }
+        }
+
+        @Override public void onStartSuccess(AdvertiseSettings s) {
+            started = true;
+            if (over) stop();
+        }
+
+        @Override public void onStartFailure(int code) {
+            works = false;
+            Log.w(TAG, "say " + code);
         }
     }
 
@@ -206,12 +247,46 @@ final class Air {
         MAIN.removeCallbacksAndMessages(what);
         long now = SystemClock.elapsedRealtime();
         while (!starts.isEmpty() && now - starts.peek() > 32000) starts.remove();
-        if (starts.size() < 4) {
+        if (starts.size() < 5) {
             starts.add(now);
             start.run();
         } else {
             MAIN.postAtTime(() -> listen(what, start), what, SystemClock.uptimeMillis() + 32100 - (now - starts.peek()));
         }
+    }
+
+    /**
+     * As long as the game is open it listens itself as well. What comes through Android (Invited) waits its turn there, and
+     * on a busy tablet that can take most of a minute.
+     */
+    @SuppressLint("MissingPermission")
+    static void ear(Context c, boolean on) {
+        Context app = c.getApplicationContext();
+        MAIN.removeCallbacksAndMessages("ear");
+        BluetoothLeScanner s = scanner(app);
+        ScanCallback was = ear;
+        ear = null;
+        try {
+            if (was != null && s != null) s.stopScan(was);
+        } catch (RuntimeException e) {
+            Log.w(TAG, e);
+        }
+        if (!on || s == null) return;
+        ScanCallback it = ear = new ScanCallback() {
+            @Override public void onScanResult(int type, ScanResult r) {
+                if (this == ear) Invited.hear(app, Collections.singletonList(r));
+            }
+            @Override public void onScanFailed(int code) { Log.w(TAG, "ear " + code); }
+        };
+        listen("ear", () -> {
+            BluetoothLeScanner now = scanner(app);
+            if (it != ear || now == null) return;
+            try {
+                now.startScan(filter(app, true), new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build(), it);
+            } catch (RuntimeException e) {
+                Log.w(TAG, e);
+            }
+        });
     }
 
     /** Listen for invitations, unless we already do. */
@@ -223,6 +298,7 @@ final class Air {
         if (scanner(c) == null || name(c).isEmpty()) return false;
         Context app = c.getApplicationContext();
         listen("arm", () -> armed = arm0(app));
+        ear(app, Invites.alive());
         return true;
     }
 
