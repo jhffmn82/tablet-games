@@ -15,7 +15,7 @@ function weigh(p, words, said) {
   return p.map((v, i) => {
     if (said.some(g => g.word === words[i])) return 0;
     let log = eyes * Math.log(v + 1e-5);
-    for (const g of said) if (g.heat) log -= Math.min(4, .4 * Math.abs(STEP[Near.heat(stem(tidy(g.word)), words[i])] - STEP[g.heat]) ** 1.5);
+    for (const g of said) if (g.heat) log -= Math.min(4, .4 * Math.abs(STEP[Near.heat(Near.at(stem(tidy(g.word))), words[i])] - STEP[g.heat]) ** 1.5);
     return Math.exp(log);
   });
 }
@@ -49,6 +49,7 @@ const Robot = {
 
   start(m) {
     this.on = true;
+    Near.start().catch(() => {});
     clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), 100);
     Object.assign(this, { game: m.game, each: m.each, secs: m.secs, away: false });
@@ -245,20 +246,18 @@ const Robot = {
     this.talking = false;
     this.count++;
     const all = [m.text, ...m.alts], typed = stem(cleanGuess(m.text));
-    const slip = Near.at(typed) < 0;                         // no word it knows: misspelt, perhaps
+    const said = cleanGuess(m.text), slip = Near.at(typed) < 0 && !Near.real(said) && !Near.real(typed);     // not a word: misspelt, perhaps
     if (all.some(a => isRight(this.word, a)) || (slip && this.word.some(w => misspelt(typed, stem(tidy(w)))))) return this.finish(true, m.ago);
-    const near = slip && Near.words.find(w => misspelt(typed, stem(tidy(w))));
-    let heat = near ? this.heat(near) : null;
-    for (const a of all) if (heat === null) heat = this.heat(a);
-    this.later(.8, () => { if (this.state === 'on') this.say(heat === null ? { t: 'huh', text: m.text } : { t: 'tag', id: m.id, heat }); });
+    const { n } = this, near = slip && Near.own.find(w => misspelt(typed, stem(tidy(w)))), heat = this.heat(near || said);
+    this.later(.8, async () => {
+      const wait = setTimeout(() => { if (!Near.ready) this.say({ t: 'huh' }); }, 1500), h = await heat;        // only while the model is still loading
+      clearTimeout(wait);
+      if (this.state === 'on' && this.n === n) this.say(h === null ? { t: 'huh', text: m.text } : { t: 'tag', id: m.id, heat: h });
+    });
   },
-  // How warm something is that somebody said, 3 flames to 3 ice cubes, or null if the robot doesn't know the word: all its
-  // words are put in order by how much their meaning is like the guess's (near.js), and it counts where the right one stands.
-  heat(text) {
-    const said = stem(cleanGuess(text)), all = Near.at(said) >= 0 ? [said] : said.split(' ').filter(w => Near.at(w) >= 0);
-    if (!all.length) return null;
-    return Math.max(...all.map(w => Near.heat(w, this.word[0])));
-  },
+  // How warm something is that somebody said, 3 flames to 3 ice cubes: all the robot's words are put in order by how much
+  // their meaning is like the guess's (near.js), and it counts where the right one stands. Null if that can't be measured.
+  heat(text) { return Near.measure(text, this.word[0]); },
   finish(win, ago = 0) {
     this.state = 'over';
     this.rest();

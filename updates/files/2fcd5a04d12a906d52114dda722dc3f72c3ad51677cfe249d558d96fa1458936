@@ -48,6 +48,7 @@ const VOICE = {
 const WEB = !!window.WEB;     // the browser version (tools/web.py): only against the robot, and nobody has to give a name
 if (WEB) document.body.classList.add('web');
 if (WEB && !Saved.get('name', '')) Saved.set('name', 'You');
+if (WEB) Near.start().catch(() => {});       // it has to come over the internet first
 
 const App = {
   screen: '',
@@ -188,13 +189,14 @@ const App = {
   // ---- Alone, with the robot (js/robot.js).
 
   solo() {
+    Near.start().catch(() => {});            // so it's ready by the first guess
     const each = Saved.get('each', 3), level = Saved.get('soloLevel', 'easy'), many = l => `${upTo(SOLO, l).length} words can come up${l === 'easy' ? '' : ', the easier ones too'}. ${l === 'easy' ? '' : 'Harder ones are worth more points.'}`;
     this.show('solo', `<div class="sheet"><h2>Play with the robot</h2><p class="soft">You draw and it guesses, then it draws and you guess. Give its guesses ${svgRow('fire', 1)} for close and ${svgRow('ice', 1)} for way off: it listens!</p><div class="rows">
       <div class="row"><span>Drawings each</span>${this.choice('each', [[2, 2], [3, 3], [5, 5]], each)}</div>
       <div class="row"><span>Words</span>${this.choice('level', LEVELS.map(l => [l.id, l.name]), level)}</div>
       <p class="soft many">${many(level)}</p></div>
       <div class="row"><button class="btn" id="back">Back</button><button class="btn good big" id="play">Play</button></div>
-      <p class="credit">The robot learned from doodles people made in Quick, Draw! by Google (CC BY 4.0).</p></div>`);
+      <p class="credit">The robot learned from doodles people made in Quick, Draw! by Google (CC BY 4.0). How close your guesses are, it tells with BGE small by BAAI (MIT license).</p></div>`);
     this.choose('each', v => Saved.set('each', +v));
     this.choose('level', v => { Saved.set('soloLevel', v); $('.many').textContent = many(v); });
     this.on('#back', () => this.leave());
@@ -647,7 +649,7 @@ const Game = {
       g.heat = m.heat;
       this.showHeat(g);
       if (g.heat) { Sound.play(g.heat > 0 ? 'fire' : 'ice', Math.abs(g.heat)); sparks(g.heat); }
-    } else if (m.t === 'huh') this.bubble(`The robot doesn't know the word ${esc(m.text)}.`);
+    } else if (m.t === 'huh') this.bubble(m.text ? `The robot can't tell how close ${esc(m.text)} is.` : 'The robot is still loading its words.');
     else if (m.t === 'end') this.ended(m);
   },
   guessed(m) {              // on the drawer's tablet
