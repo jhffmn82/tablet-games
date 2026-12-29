@@ -16,14 +16,14 @@ class Crew {
     this.stop = 0; const now = Crew.now(); if (dt > .149) dt = clamp((now - (this.at || now)) / 1000, dt, .5); /* below seven pictures a second main.js counts less time than has gone by */ this.at = now; if (this.hold > now) { this.alpha = 1; return; } this.hold = 0;
     if (this.role === 'host' || this.quiet) { if (still) { this.acc = 0; return; } this.press = c; this.acc = Math.min(this.acc + dt * TICKS, Math.max(6, dt * TICKS + 1)); while (this.acc >= 1 && !this.stop) { this.acc--; this.hostStep(); } this.alpha = clamp(this.acc, 0, 1); return; }
     if (!this.synced) { this.alpha = 1; this.asked = (this.asked || 0) + dt; if (this.linked && this.asked > 3) { this.asked = 0; this.net.stream({ ask: 1 }); } return; }
-    if (!still) this.move(dt, c); this.bits = Crew.bits(c); const once = this.bits & 6 | (this.tapped & 24 ? 0 : this.bits & 24) | (this.tapped & 96 ? 0 : this.bits & 96); this.tapped |= once; this.sendAcc += dt; if ((this.sendAcc > .048 || this.hurt || this.tapped & ~this.sent) && this.linked) { this.sendAcc = 0; const g = [Math.round(c.x * 100), Math.round(c.y * 100), (this.bits & 7) | this.tapped, [Math.round(this.x * 10) / 10, Math.round(this.y * 10) / 10, this.cx, this.cy]]; if (this.hurt) g.push(this.hurt); this.net.stream({ g }); this.sent = this.tapped; this.tapped = 0; this.hurt = null; }
+    if (!still) this.move(dt, c); this.bits = Crew.bits(c); const once = this.bits & 6 | (this.tapped & 24 ? 0 : this.bits & 24) | (this.tapped & 96 ? 0 : this.bits & 96) | (this.tapped & 384 ? 0 : this.bits & 384); this.tapped |= once; this.sendAcc += dt; if ((this.sendAcc > .048 || this.hurt || this.tapped & ~this.sent) && this.linked) { this.sendAcc = 0; const g = [Math.round(c.x * 100), Math.round(c.y * 100), (this.bits & 7) | this.tapped, [Math.round(this.x * 10) / 10, Math.round(this.y * 10) / 10, this.cx, this.cy]]; if (this.hurt) g.push(this.hurt); this.net.stream({ g }); this.sent = this.tapped; this.tapped = 0; this.hurt = null; }
     if (still) return; const L = this.queue, extra = L.length - this.buffer, rate = extra > 24 ? 8 : extra > 8 ? 2.5 : extra > 3 ? 1.25 : extra < -1 ? .85 : 1; this.acc += dt * TICKS * rate; let n = 0;
     while (this.acc >= 1 && !this.stop && (n < 12 || n < 150 && Crew.now() - now < 80)) { /* a tablet that shows two pictures a second must do many steps for each */ if (!L.length) { this.late++; this.acc = 1; if ((this.wait += dt) > .02 && !this.hitch) { this.hitch = true; this.buffer = Math.min(10, this.buffer + 1); } break; } this.acc--; n++; this.wait = 0; this.hitch = false; this.guestStep(L.shift()); if (!this.synced) break; }
     this.alpha = clamp(this.acc, 0, 1); if (n && this.S.tick % 300 === 0 && this.buffer > 3) this.buffer--;
   }
   static now() { return performance.now(); } // tests turn the clock by hand
-  static bits(c) { return (c.fire ? 1 : 0) | (c.special ? 2 : 0) | (c.finale ? 4 : 0) | (c.on & 3) << 3 | (c.show & 3) << 5; } // on, show: groove.js
-  static read(a) { return { x: a[0] / 100, y: a[1] / 100, fire: !!(a[2] & 1), special: !!(a[2] & 2), finale: !!(a[2] & 4), on: a[2] >> 3 & 3, show: a[2] >> 5 & 3 }; }
+  static bits(c) { return (c.fire ? 1 : 0) | (c.special ? 2 : 0) | (c.finale ? 4 : 0) | (c.on & 3) << 3 | (c.show & 3) << 5 | (c.pick & 3) << 7; } // on, show: groove.js; pick: a card, sim.js
+  static read(a) { return { x: a[0] / 100, y: a[1] / 100, fire: !!(a[2] & 1), special: !!(a[2] & 2), finale: !!(a[2] & 4), on: a[2] >> 3 & 3, show: a[2] >> 5 & 3, pick: a[2] >> 7 & 3 }; }
 
   // --- the host
   hostStep() {
@@ -48,7 +48,7 @@ class Crew {
 
   // --- a guest
   move(dt, c) {
-    const p = this.p, S = this.S; this.x += (p.dx || 0) - this.cx; this.y += (p.dy || 0) - this.cy; this.cx = p.dx || 0; this.cy = p.dy || 0; if (p.out || p.gone || p.rise > 0 || !p.own) { this.x = p.x; this.y = p.y; this.cx = p.dx || 0; this.cy = p.dy || 0; return; } if (S.freeze > 0) return;
+    const p = this.p, S = this.S; this.x += (p.dx || 0) - this.cx; this.y += (p.dy || 0) - this.cy; this.cx = p.dx || 0; this.cy = p.dy || 0; if (p.out || p.gone || p.rise > 0 || !p.own) { this.x = p.x; this.y = p.y; this.cx = p.dx || 0; this.cy = p.dy || 0; return; } if (S.freeze > 0 || S.phase === 'pick') return;
     let { x, y } = c; const l = D.len(x, y); if (l > 1) { x /= l; y /= l; } const v = this.sim.stat(p, 'move') * (p.pace || 1) * Math.min(dt, .1); this.x += x * v; this.y += y * v; this.sim.walls(this, 16);
   }
   // What hits me, seen from where I am on this screen.
@@ -66,7 +66,7 @@ class Crew {
 
   // --- from the radio; pid: whose tablet
   hear(m, pid) {
-    if (this.role === 'host') { const k = this.seats.indexOf(pid); if (k < 1 || !this.here[k]) return; const f = this.far[k]; if (m.g) { f.c = m.g; f.p = m.g[3]; f.bits |= m.g[2] & 6 | (f.bits & 24 ? 0 : m.g[2] & 24) | (f.bits & 96 ? 0 : m.g[2] & 96); if (m.g[4]) f.hurt = m.g[4]; } else if (m.ask && !this.hold) this.sync(k); else if (m.b) this.gather(m.b, m.d, t => { if (this.hold) this.adopt(t); }); return; }
+    if (this.role === 'host') { const k = this.seats.indexOf(pid); if (k < 1 || !this.here[k]) return; const f = this.far[k]; if (m.g) { f.c = m.g; f.p = m.g[3]; f.bits |= m.g[2] & 6 | (f.bits & 24 ? 0 : m.g[2] & 24) | (f.bits & 96 ? 0 : m.g[2] & 96) | (f.bits & 384 ? 0 : m.g[2] & 384); if (m.g[4]) f.hurt = m.g[4]; } else if (m.ask && !this.hold) this.sync(k); else if (m.b) this.gather(m.b, m.d, t => { if (this.hold) this.adopt(t); }); return; }
     if (m.c) { if (this.quiet) { if (Crew.now() - this.since < 800) return; /* was still on its way */ this.yield(); this.net.stream({ ask: 1 }); } /* the host was there all the time */ m.c.forEach((c, i) => { const t = m.t + i; this.queue.push({ t, c, h: m.h && m.h[0] === t ? m.h[1] : undefined }); }); if (this.queue.length > 3000) this.queue.splice(0, 1000); }
     else if (m.s) { this.asked = 0; this.gather(m.s, m.d, t => this.load(t)); }
   }
@@ -85,7 +85,7 @@ class Crew {
 if (typeof window !== 'undefined') window.__back = () => { if (typeof App !== 'undefined' && App.link && App.link.call) { App.linkCall(false); return true; } if (typeof UI === 'undefined' || UI.name === 'title' && !(App.run && App.run.scene)) return false; for (const k of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(k, { code: 'Escape', key: 'Escape' })); return true; };
 
 // "The same rules" as a short text: tablets with different ones say so instead of linking. tools/apk.py writes in here a number made of the rules files as they are (the scripts under "rules" in index.html, link.js and net.js), so it changes by itself with any of them.
-const RULES_MARK = '1fa4eb4662';
+const RULES_MARK = '467b6bfb3b';
 // Run straight from the folder, as in tests: worked out from the text of all rules and tables.
 const rulesMark = () => { if (RULES_MARK) return RULES_MARK; const all = C => Object.getOwnPropertyNames(C).filter(k => typeof C[k] === 'function' && k !== 'prototype').map(k => C[k]).concat(Object.getOwnPropertyNames(C.prototype).map(k => { const d = Object.getOwnPropertyDescriptor(C.prototype, k); return d.value || d.get; })), seen = (v, d = 0) => (typeof v === 'function' ? String(v) : v && typeof v === 'object' ? (d > 9 ? '~' : (Array.isArray(v) ? '[' : '{') + Object.keys(v).map(k => k + ':' + seen(v[k], d + 1)).join()) : String(v)); return hashText([Sim, Crew, Pilot].map(C => all(C).map(String).join()).join() + seen([TICKS, ROOM, TUNE, STATS, HEROES, ENEMIES, AI, ON, STAGES, POWERS, BOONS, RELICS, MASTERY, STATUS, SONGS, BOSS_BPM])).toString(36); };
 

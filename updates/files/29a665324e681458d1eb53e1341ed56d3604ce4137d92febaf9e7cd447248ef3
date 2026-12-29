@@ -40,6 +40,8 @@ const App = (() => {
   A.again = () => A.run && A.start({ ...A.run.o, seed: 0 });
   A.pause = () => { const r = A.run; if (r && r.link) return A.linkPause(1); if (r && !r.over && !r.end && !r.paused) { r.paused = true; snd('duck', true); ui('go', 'pause'); } };
   A.resume = () => { const r = A.run; if (r && r.link) return A.linkPause(0); if (r && r.paused) { r.paused = false; r.acc = 0; snd('duck', false); ui('go', 'play'); } };
+  // The page with the three cards hands over what was chosen, n = 1..3. The only way to choose: whoever is still tapping the beat when the room ends takes no card by accident.
+  A.choose = n => { const r = A.run; if (r && r.sim && r.sim.S.phase === 'pick' && !r.over && n >= 1 && n <= 3) A.picked = n | 0; };
   A.leave = () => { const r = A.run; if (!r) return; if (r.scene) { r.scene = null; ui('show', null); snd('finale', null); } if (r.link) A.linkQuit(); snd('duck', false); if (!r.over) A.finish(true); A.run = null; FX.clear(); ui('go', 'map'); };
   A.home = (to = 'title') => { A.run = null; FX.clear(); ui('go', to); };
   A.finish = quit => {
@@ -57,6 +59,7 @@ const App = (() => {
     if (r.sim.S.room && out.some(o => o.k === 'room')) keep(r);
   };
 
+  A.picked = 0;
   // --- grand finales. The first one of every run is shown whole, afterwards the short one. Hold FINALE to skip.
   A.finale = o => {
     const r = A.run, p = r.sim.S.P[o.p], f = LOOKS.finale[p.hero]; if (!f || o.p !== r.me && !r.link) return; const full = f.full && !(r.link ? r.seen[p.k] : r.shown); // linked: everybody watches, the others dance behind her; the first time whole for each of them
@@ -96,6 +99,7 @@ const App = (() => {
   const other = (q, t) => { const L = LOOKS.foe[q.who], o = { x: q.x, y: 0, z: q.z, turn: q.turn, size: q.size, flash: 0, squash: .03 * Math.sin(t * 3), arriving: 1 }; if (!L) return; if (L.draw) L.draw(V, q.e || (q.e = { id: 1, kind: q.who, x: 800, y: 450, hp: 1, max: 1, actAt: -999, hitAt: -999, t: 0, m: {}, a: 0 }), o, t); else V.draw(L.m || (L.m = L.mesh()), null, o.x, 0, o.z, { turn: o.turn, size: o.size, squash: o.squash }); };
   A.cue = -1;                                                             // which line of a scene is being said, set by the scene page; the opening film is cut to it
   A.menu = dt => {
+    if (stage && stage.draw) { stage.draw(dt); return; } // a page that draws its own picture: the upgrade page shows a real fight (UI thread)
     if (stage && typeof UI !== 'undefined' && UI.name === 'scene' && UI.data && UI.data.id === 'opening' && typeof OPENING !== 'undefined') return OPENING.draw(V, A.cue, dt, stage.cast.map(q => q.h));
     menuT += dt; const s = stage || { cast: [] }, c = typeof s.cam === 'function' ? s.cam(s.cast, dt) : Array.isArray(s.cam) ? s.cam : CAMS[s.cam] || CAMS.full, k = eye ? ease(typeof s.cam === 'function' ? 18 /* it follows somebody and is smooth by itself */ : 5, dt) : 1, want = [...c[0], ...c[1], c[2], ((s.at === undefined ? .5 : s.at) - .5) * 2]; eye = eye ? eye.map((q, i) => q + (want[i] - q) * k) : want;
     V.light({ sun: [-.45, .7, .75], color: '#fff6ec', sky: '#a99cf0', rim: '#ffd9a0', fog: '#140f38', fogFrom: 30, fogTo: 70, top: '#120c34', bottom: '#4a2478', shadow: { x: 0, y: 1, z: 0, size: s.cam === 'wide' || s.cam === 'row' ? 4.5 : 2.4 } }); V.cam({ from: eye.slice(0, 3), at: eye.slice(3, 6), fov: eye[6], shift: eye[7] }); FX.dim = 1;
@@ -136,7 +140,7 @@ const App = (() => {
   A.forge = () => { if (typeof Forge === 'undefined') return; const s = A.save, co = id => (s.heroes[id] ? s.heroes[id].costume | 0 : 0); if (!s.seen.opening && typeof STORY !== 'undefined') for (const id of STORY.scenes.opening.cast) Forge.want(id, 0); Forge.want(s.hero, co(s.hero)); for (const id in HEROES) if (s.heroes[id] && s.heroes[id].open) Forge.want(id, co(id)); for (const id in HEROES) Forge.want(id, co(id)); };
   A.filmReady = () => typeof Forge === 'undefined' || typeof STORY === 'undefined' || !STORY.scenes.opening.cast.some(id => Forge.busy(id, 0));
 
-  let rest = 0; const quietly = (r, dt) => { const u = typeof UI !== 'undefined' ? UI.name : '', p = r && r.sim.S.phase; if (r ? r.scene || !/clear|doors/.test(p) : u !== 'ticket') { rest = r ? .5 : .4; return; } if ((rest -= dt) > 0) return; rest = r ? .35 : .08; A.warm(); };
+  let rest = 0; const quietly = (r, dt) => { const u = typeof UI !== 'undefined' ? UI.name : '', p = r && r.sim.S.phase; if (r ? r.scene || !/clear|pick|doors/.test(p) : u !== 'ticket') { rest = r ? .5 : .4; return; } if ((rest -= dt) > 0) return; rest = r ? .35 : .08; A.warm(); };
 
   // --- one picture
   const follow = () => { const a = typeof Snd !== 'undefined' && Snd.ahead ? Snd.ahead() : null; return a === null || a === undefined || !isFinite(a) ? 0 : clamp(a * TICKS * .15, -.5, 1.5); };
@@ -146,11 +150,11 @@ const App = (() => {
     const r = A.run; Input.poll(); if (typeof NewYear !== 'undefined' && NewYear.frame(dt)) return; ui('tick', dt); if (todo.length && !A.playing()) paintFace(); if (A.run !== r) return A.frame(0); if (r && r.scene && scene(r, r.paused ? 0 : dt)) return; if (r && r.intro && arrival(r, dt)) return; if (r && r.debut && debut(r, dt)) return;
     quietly(r, dt); V.begin(dt); if (!r) { A.menu(dt); V.end(); return; }
     const S = r.sim.S, busy = typeof UI !== 'undefined' && UI.busy, still = r.paused || r.over || busy && !r.link; if (r.link) {
-      const c = busy ? { x: 0, y: 0, fire: false, special: false, finale: false } : Input.read(); if (!busy) beatOf(r, c, c); if (A.save.set.auto && !busy) c.fire = true; if (A.bot && r.link.synced) { A.bot.k = r.me; { const mine = c.show; Object.assign(c, A.bot.cmd(r.sim) || {}); if (mine) c.show = mine; } } r.t += still ? 0 : dt; r.link.frame(real, c, still || !!r.end); if (A.run !== r) return A.frame(0); if (r.link) r.acc = r.link.alpha; if (/won|lost/.test(r.sim.S.phase)) r.end = (r.end || .001) + dt; if (r.end > (r.sim.S.phase === 'won' ? 6.6 : 1.8) && !r.over) A.finish();
+      const c = busy ? { x: 0, y: 0, fire: false, special: false, finale: false } : Input.read(); if (!busy) beatOf(r, c, c); if (A.save.set.auto && !busy) c.fire = true; if (A.bot && r.link.synced) { A.bot.k = r.me; { const mine = c.show; Object.assign(c, A.bot.cmd(r.sim) || {}); if (mine) c.show = mine; } } if (A.picked) { c.pick = A.picked; A.picked = 0; } r.t += still ? 0 : dt; r.link.frame(real, c, still || !!r.end); if (A.run !== r) return A.frame(0); if (r.link) r.acc = r.link.alpha; if (/won|lost/.test(r.sim.S.phase)) r.end = (r.end || .001) + dt; if (r.end > (r.sim.S.phase === 'won' ? 6.6 : 1.8) && !r.over) A.finish();
     } else if (still) r.acc = 0;
     else {
       r.t += dt; if (!r.end) r.acc = Math.max(0, Math.min(r.acc + real * TICKS + (live ? follow() : 0), 12));
-      while (r.acc >= 1 && !r.scene && !r.debut) { r.acc--; const c = busy ? { x: 0, y: 0, fire: false, special: false, finale: false } : Input.read(); if (!busy) beatOf(r, c, c); if (A.save.set.auto && !busy) c.fire = true; if (A.bot) { const mine = c.show; Object.assign(c, A.bot.cmd(r.sim) || {}); if (mine) c.show = mine; } const L = []; L[r.me] = c; r.sim.step(L); A.tell(r.sim.out); if (r.later && r.later[0].wait <= 45) A.debut(r, r.later[1]); if (S.phase === 'won' || S.phase === 'lost') { r.acc = 0; r.end = .001; break; } }
+      while (r.acc >= 1 && !r.scene && !r.debut) { r.acc--; const c = busy ? { x: 0, y: 0, fire: false, special: false, finale: false } : Input.read(); if (!busy) beatOf(r, c, c); if (A.save.set.auto && !busy) c.fire = true; if (A.bot) { const mine = c.show; Object.assign(c, A.bot.cmd(r.sim) || {}); if (mine) c.show = mine; } if (A.picked) { c.pick = A.picked; A.picked = 0; } const L = []; L[r.me] = c; r.sim.step(L); A.tell(r.sim.out); if (r.later && r.later[0].wait <= 45) A.debut(r, r.later[1]); if (S.phase === 'won' || S.phase === 'lost') { r.acc = 0; r.end = .001; break; } }
       if (r.end) { r.end += dt; if (r.end > (S.phase === 'won' ? 6.6 : 1.8)) A.finish(); }
     }
     View.draw(r, still || r.end ? 1 : clamp(r.acc, 0, 1), dt); V.end(); ui('hud', r);

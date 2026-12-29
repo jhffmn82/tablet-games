@@ -1,0 +1,56 @@
+// A computer player: for simulated battles, and for the friend who has left a tablet game. Owner: powers and balance thread.
+// skill 0..1:  .35 = somebody who hardly plays games, .5 = a visitor on the first try, .65 = the same after some hours, .8 = practised, .95 = excellent.
+// What makes a person worse, and so the pilot: sees new bullets late, follows only a few of them at once, judges their paths a little wrong, overlooks some,
+// decides less often, runs after pickups, forgets FINALE for a while, and thinks the spot that can be hit is bigger than it is.
+class Pilot {
+  constructor(k, skill = .7, seed = 1) {
+    this.k = k; this.skill = skill; this.r = seeded(seed * 7919 + k * 104729); this.odd = Math.floor(this.r() * 1e6); this.wait = 0; this.x = 0; this.y = 0; this.finAt = 0;
+    const s = clamp(skill, 0, 1), q = 1 - s; this.T = { late: 9 + 34 * q, every: 4 + 20 * q, few: Math.round(2 + 24 * s * s * s), miss: .5 * q * q + .015, ahead: .36 + .56 * s, err: .44 * q, body: 9 + 8 * q, ways: s < .6 ? 8 : 16, freeze: .3 * q, greed: .4 + .5 * q, forget: 60 * (.3 + 7 * q * q), noise: 8 * q };
+  }
+  // A fixed number 0..1 for a thing and this pilot, so that whoever overlooks a bullet overlooks it to the end.
+  odds(id) { let t = Math.imul(id ^ this.odd, 0x5bd1e995); t = Math.imul(t ^ (t >>> 13), 0x5bd1e995); return ((t ^ (t >>> 15)) >>> 0) / 4294967296; }
+  // Walks to a place, round whatever stands in the way: steps from every 40-wide square to the goal are counted once, then she always goes to the neighbour with the fewest.
+  go(sim, p, x, y, near) {
+    const dx = x - p.x, dy = y - p.y, l = D.len(dx, dy), W = 40, H = 23, at = (a, b) => clamp(Math.floor(b / 40), 0, H - 1) * W + clamp(Math.floor(a / 40), 0, W - 1); if (l <= near) return [0, 0]; if (!(sim.S.plan.solids || []).length || l < 60) return [dx / l, dy / l];
+    const goal = at(x, y), key = sim.S.room * 10000 + goal; if (this.mapFor !== key) { this.mapFor = key; const M = this.map = new Int16Array(W * H).fill(-1), Q = [goal]; M[goal] = 0; for (let i = 0; i < Q.length; i++) { const c = Q[i], cx = c % W, cy = (c - cx) / W; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + u, ny = cy + v, n = ny * W + nx; if (nx < 1 || ny < 2 || nx >= W - 1 || ny >= H - 1 || M[n] >= 0 || sim.solid(nx * 40 + 20, ny * 40 + 20, 17)) continue; M[n] = M[c] + 1; Q.push(n); } } }
+    const M = this.map, c = at(p.x, p.y), cx = c % W, cy = (c - cx) / W; let best = M[c] < 0 ? 1e9 : M[c] * 1, bx = cx, by = cy; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const nx = cx + u, ny = cy + v; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const m = M[ny * W + nx]; if (m < 0 || u && v && (M[cy * W + nx] < 0 || M[ny * W + cx] < 0)) continue; if (m < best) { best = m; bx = nx; by = ny; } }
+    const ex = bx * 40 + 20 - p.x, ey = by * 40 + 20 - p.y, q = D.len(ex, ey) || 1; return [ex / q, ey / q];
+  }
+  cmd(sim) {
+    const S = sim.S, p = S.P[this.k], T = this.T, c = { x: 0, y: 0, fire: true, special: false, finale: false }; if (!p || p.gone) return null;
+    if (S.phase === 'pick') { const K = S.pick, L = K && K.own[p.k]; c.fire = false; if (!L || K.done[p.k] >= 0 || S.tick - S.at < 40 + 80 * (1 - this.skill)) return c; const u = this.odds(S.at + 11); c.pick = 1 + (u < .3 + .6 * this.skill ? L.indexOf(TUNE.choose(sim, p, L)) : Math.floor(this.odds(S.at + 12) * L.length)); return c; } // three cards: mostly the sensible one, a beginner often just the one that looks nice
+    if (S.phase === 'doors') { const lead = S.P.find(q => !q.gone && !q.out);
+      const d = S.doors[0], hold = lead && lead.k !== p.k; [c.x, c.y] = hold ? this.go(sim, p, lead.x + 60 * (p.k - 1.5), lead.y + 70, 60) : this.go(sim, p, d.x, d.y + 40, 25); return c; }
+    if (S.dance) { const d = S.dance, m = d.marks[d.i]; if (!m || p.out || p.rise > 0 || S.tick < d.at + 20 + 60 * (1 - this.skill) || this.odds(d.at + d.i * 97) < .42 * (1 - this.skill)) return c; [c.x, c.y] = this.go(sim, p, m.x + d.off[p.k][0], m.y + d.off[p.k][1], 14); return c; } // a dance: walk to the lit mark; now and then one is overlooked
+    if (S.phase === 'clear' && sim.pulse && sim.pulse().hit && this.odds(S.tick) < this.skill * .8 * Pilot.beat) c.on = 2;
+    if (p.out || p.rise > 0 || S.phase !== 'fight') return c;
+    // after a finale: how well the rings went
+    if (Pilot.beat && S.team.finales > (p.clap || 0) && S.tick - S.team.lastFinale < 240) c.show = Math.min(3, Math.floor((this.skill * 2.2 + this.odds(S.team.lastFinale) * 1.8) * Pilot.beat));
+    // The beat button: bar by bar it is either held (plain throws by themselves) or tapped on most beats. How far beside the beat a tap falls: for .35 about 90 ms, .5 about 75, .9 about 30 (middle spread), so that .5 lands half of them as PERFECT and .9 nine of ten.
+    { const P = sim.pulse(), b = P.n, q = this.taps || (this.taps = []); if (this.beat !== b) { this.beat = b; const bar = Math.floor(b / 4) + S.room * 61; this.tapping = this.odds(bar * 13 + 5) < Pilot.beat; if (this.tapping && b % 2 /* the next beat closes a ring */ && this.odds(b * 7 + 3) < .7 + .3 * this.skill) { let g = -3; for (let i = 0; i < 6; i++) g += this.odds(b * 31 + i * 101 + 1); q.push(S.tick + Math.max(1, P.len + g * 1.41 * Math.max(1.2, 7.7 - 6.5 * this.skill))); } }
+      c.fire = !this.tapping; if (q.length && S.tick >= q[0]) { q.shift(); c.fire = true; c.on = 1 + sim.timing(); } }
+    const E = [], big = []; for (const e of S.E) if (!e.dead && !e.hid && e.wait <= 12) { E.push(e); if (e.boss || e.elite) big.push(e); }
+    // the finale button: thought of after a while
+    if (p.lim < 100) this.finAt = S.tick + 20 + 1.4 * T.forget * this.r(); else if (S.tick > this.finAt) c.finale = this.skill < .6 || E.length > 7 || big.length > 0 || p.hearts < 2 || S.tick > this.finAt + 600;
+    if (S.mem.still && S.tick >= S.mem.still[0] - 6 && S.tick <= S.mem.still[1] && this.odds(S.mem.still[1]) > .4 * (1 - this.skill)) { this.wait = 0; this.x = this.y = 0; return c; } // whoever moves now is bitten (Count Downbeat, enemies.js)
+    if (--this.wait > 0) { c.x = this.x; c.y = this.y; return c; } this.wait = Math.max(2, Math.round(T.every * (.6 + .8 * this.r()))); if (this.r() < T.freeze) { c.x = this.x; c.y = this.y; return c; }
+    // what is noticed: the few closest bullets that are not too new
+    const v = sim.stat(p, 'move') * (p.pace || 1), F = [], Z = S.Z.filter(z => z.foe && z.look !== 'sprout' && z.age > T.late * 1.3 && this.odds(z.id) > T.miss * .7), t1 = T.ahead;
+    for (const f of S.F) { if (f.life <= 0 || f.age < T.late) continue; const dx = f.x - p.x, dy = f.y - p.y, d = D.len(dx, dy); if (d > 90 + (f.v + v) * t1 || this.odds(f.id) < T.miss) continue; const a = f.a + (this.odds(f.id * 31 + 7) - .5) * 2 * T.err + f.turn * t1 * .5 * this.skill; F.push([d - .25 * f.v * -(dx * D.cos(f.a) + dy * D.sin(f.a)) / Math.max(1, d), dx, dy, D.cos(a) * f.v, D.sin(a) * f.v, f.r + 9 + T.body, f.heavy ? 1.6 : 1]); }
+    F.sort((a, b) => a[0] - b[0]); if (F.length > T.few) F.length = T.few;
+    const down = S.P.find(q => q.out && !q.gone && !q.revived), reach = HEROES[p.hero].reach || { cherry: 270, fountain: 210, wheel: 270, willow: 300, rocket: 460 }[p.hero] || 360; let t = null, bd = 1e9; for (const e of E) { const d = D.len(e.x - p.x, e.y - p.y) - e.r; if (d < bd) { bd = d; t = e; } }
+    let g = null, gd = 1e9; for (const q of S.G) { const w = q.kind === 'heart' ? (p.hearts < p.max ? 1 : 0) : q.kind === 'power' ? (p.power ? .35 : 1) : q.kind === 'life' ? 2 : .18; if (!w) continue; const d = D.len(q.x - p.x, q.y - p.y) / w; if (d < gd && d < 900) { gd = d; g = [q, w]; } }
+    for (const q of S.mem.call || []) { const d = D.len(q.x - p.x, q.y - p.y), left = (q.t - S.tick) / TICKS; if (this.odds(q.t) < .5 * (1 - this.skill) || d > v * left * 1.5 + 60 || sim.standing.some(o => o.k !== p.k && D.len(q.x - o.x, q.y - o.y) < d)) continue; g = [q, d < 90 ? 3 : 7]; } // rhythm.js
+    if (S.mem.safe) { let sd = 1e9; for (const q of S.mem.safe) { const d = D.len(q.x - p.x, q.y - p.y); if (d < sd && (q.t === undefined || S.tick < q.t) && this.odds(q.t || 1) > .4 * (1 - this.skill)) { sd = d; g = [q, d < q.r * .5 ? 4 : 13]; } } } // places to stand while the rest of the floor strikes (enemies.js)
+    let best = 1e9; const n = T.ways; for (let i = 0; i <= n; i++) {
+      const a = TAU * i / n, ux = i < n ? D.cos(a) : 0, uy = i < n ? D.sin(a) : 0, mx = ux * v, my = uy * v; let cost = T.noise * this.r() + (i < n && ux * this.x + uy * this.y < -.3 ? .8 : 0);
+      for (const f of F) { const rx = f[3] - mx, ry = f[4] - my, q = rx * rx + ry * ry, at = q > 1 ? clamp(-(f[1] * rx + f[2] * ry) / q, 0, t1) : 0, d = D.len(f[1] + rx * at, f[2] + ry * at); if (d < f[5]) cost += (34 - 14 * at / t1) * f[6]; else if (d < f[5] + 26) cost += 3 * (1 - (d - f[5]) / 26); }
+      const x = p.x + mx * t1 * .7, y = p.y + my * t1 * .7; for (const s of [.4, 1]) { const ex = p.x + mx * t1 * s, ey = p.y + my * t1 * s; for (const e of E) { if (e.soft) continue; const dx = ex - e.x, dy = ey - e.y, d = D.len(dx, dy), q = d - e.r * .75 - 9 - (e.wait > 0 ? 0 : e.v * t1 * s * .8); if (q < T.body) cost += 16; else if (q < 90) cost += (90 - q) / 18; } for (const z of Z) if (sim.inZone(z, ex, ey, 9 + T.body)) cost += z.age > z.delay - 60 * t1 * 1.4 ? 24 : 9; }
+      if (x < 130 || x > 1470) cost += 3; if (y < 150 || y > 770) cost += 3; cost += (Math.abs(x - 800) / 800 + Math.abs(y - 500) / 420) * .6; if (sim.solid(x, y, 18)) cost += 4;
+      if (down) cost += D.len(down.x - x, down.y - y) / 70 * (E.length < 12 ? 1 : .4); else if (g) cost += D.len(g[0].x - x, g[0].y - y) / 130 * g[1] * T.greed * 1.6;
+      if (t) { const d = D.len(t.x - x, t.y - y) - t.r; cost += E.length > 3 ? Math.max(0, d - reach) / 55 + Math.max(0, reach * .45 - d) / 60 : Math.max(0, d - reach * .7) / 32 + Math.max(0, reach * .35 - d) / 60; } if (cost < best) { best = cost; this.x = ux; this.y = uy; }
+    }
+    c.x = this.x; c.y = this.y; return c;
+  }
+}
+Pilot.beat = 1; // how much a computer player joins in on the beat (groove.js): 1 as well as its skill allows, 0 holds the button and never taps, .5 taps in half of the bars. Only the measuring tools change it.

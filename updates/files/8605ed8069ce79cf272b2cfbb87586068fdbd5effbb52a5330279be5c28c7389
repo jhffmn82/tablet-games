@@ -4,14 +4,14 @@
 const TICKS = 60, ROOM = { w: 1600, h: 900, wall: 46 }, MAXS = { foes: 160, bullets: 700, shots: 400, zones: 60, drops: 80 }, ON = {};
 const HEROES = {}, ENEMIES = {}, AI = {}, STAGES = {}, POWERS = {}, BOONS = {}, RELICS = {}, MASTERY = {}, STATUS = {};
 // base value, and whether a bonus is a share (pct) or is added
-const STATS = { dmg: [1, 1], rate: [1, 1], size: [1, 1], speed: [1, 1], move: [330, 1], hearts: [4, 0], lives: [3, 0], luck: [0, 0], limit: [1, 1], cool: [1, 1], magnet: [120, 1], crit: [.05, 0], count: [0, 0], pierce: [0, 0], life: [1, 1], safe: [1.2, 1], finale: [1, 1], special: [1, 1] };
+const STATS = { dmg: [1, 1], rate: [1, 1], size: [1, 1], speed: [1, 1], move: [330, 1], hearts: [4, 0], lives: [3, 0], luck: [0, 0], limit: [1, 1], cool: [1, 1], magnet: [120, 1], crit: [.05, 0], count: [0, 0], pierce: [0, 0], life: [1, 1], safe: [1.5, 1], finale: [1, 1], special: [1, 1] };
 const CELL = 100, GW = 16, GH = 9;
 
 class Sim {
   constructor(cfg, S) {
     this.out = []; this.H = []; this.byId = new Map(); this.cells = Array.from({ length: GW * GH }, () => []); this.stage = STAGES[(cfg || S.cfg).stage];
     if (S) { this.S = S; for (const e of S.E) this.byId.set(e.id, e); for (const p of S.P) this.restat(p, true); this.grid(); return; }
-    this.S = { cfg, tick: 0, rng: cfg.seed | 0, id: 1, phase: 'enter', at: 0, freeze: 0, room: 0, plan: null, reward: '', wave: 0, waveAt: 0, doors: [], boss: 0, P: [], E: [], B: [], F: [], Z: [], G: [], mem: {},
+    this.S = { cfg, tick: 0, rng: cfg.seed | 0, id: 1, phase: 'enter', at: 0, freeze: 0, room: 0, plan: null, reward: '', pick: null, wave: 0, waveAt: 0, doors: [], boss: 0, P: [], E: [], B: [], F: [], Z: [], G: [], mem: {},
       team: { relics: [], dust: 0, score: 0, kills: 0, finales: 0, lastFinale: -9999, lastBy: -1, hits: 0 } };
     cfg.players.forEach(c => this.join(c)); this.S.route = this.draw(); this.enter();
   }
@@ -125,19 +125,31 @@ class Sim {
   }
   // g: { kind, n, how: 'edges' | 'ring' | 'side' | 'rain', elite, side: 0..3 }: where a group comes in. More performers, more foes.
   pour(g) {
-    const n = Math.max(1, Math.round(g.n * (g.elite ? 1 : TUNE.many(this)))), side = g.side === undefined ? this.int(4) : g.side, spot = i => { const how = g.how || 'edges', t = (i + .5) / n; if (how === 'ring') { const a = TAU * t; return [800 + 560 * D.cos(a), 450 + 300 * D.sin(a)]; }
+    const n = Math.max(1, Math.min(Math.round(g.n * (g.elite ? 1 : TUNE.many(this))), g.elite || !TUNE.most ? 99 : TUNE.most(this) - this.S.E.length)) /* never more at once than somebody who is learning can read: the first rooms */, side = g.side === undefined ? this.int(4) : g.side, spot = i => { const how = g.how || 'edges', t = (i + .5) / n; if (how === 'ring') { const a = TAU * t; return [800 + 560 * D.cos(a), 450 + 300 * D.sin(a)]; }
       const s = how === 'side' ? side : how === 'rain' ? -1 : this.int(4), u = how === 'side' ? t : this.rand(); return s < 0 ? [this.range(140, 1460), this.range(130, 560)] : s === 0 ? [120 + 1360 * u, 100] : s === 1 ? [1500, 110 + 680 * u] : s === 2 ? [120 + 1360 * u, 800] : [100, 110 + 680 * u]; };
     for (let i = 0; i < n; i++) { let [x, y] = spot(i); for (let t = 0; t < 6; t++) { const p = this.closest(x, y); if (!p || (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) > 220 * 220) break; x = this.range(120, 1480); y = this.range(110, 790); } this.spawn(g.kind, x, y, { elite: g.elite, wait: .7 + (g.how === 'rain' ? i * .08 : 0) }); }
   }
   cleared() { const S = this.S; S.F.length = 0; if (S.boss) { S.Z.length = 0; S.B.length = 0; } for (const p of S.P) { if (p.gone) continue; this.limit(p, TUNE.limitPerRoom); this.hook(p, 'clear'); if (p.out && !S.boss) { p.out = 0; p.lives = 1; p.hearts = Math.min(p.max, 2); this.safe(p, 2); this.tell('back', { p: p.k, x: p.x, y: p.y }); } } this.phase(S.boss ? 'won' : 'clear'); }
-  // Every room has one reward, known from the start of the room (S.reward) and given to everybody when it is cleared. Nothing to choose (the owner, 27 December).
+  // Every room has one reward, known from the start of the room (S.reward). A boon or a relic is chosen from three cards (the owner, 28 December, after playing: "I think we need cards with choices for boons and relics"); the rest is given to everybody.
   prize() { const S = this.S; return TUNE.prize ? TUNE.prize(this) : S.guest ? 'relic' : S.room === S.route.length - 2 ? 'heart' : 'boon'; }
   reward() {
     const S = this.S, dust = n => { S.team.dust += n; }; let kind = S.reward; S.team.dust += TUNE.dustDoor;
-    if (kind === 'relic') { const id = TUNE.relic(this); if (id) this.relic(id); else kind = 'boon'; }
-    if (kind === 'boon') for (const p of S.P) { if (p.gone) continue; const id = TUNE.offer(this, p, kind)[0]; if (id) this.boon(p, id); else dust(TUNE.dustDoor); }
+    if (kind === 'relic' && !this.deal(kind)) kind = 'boon'; if (kind === 'boon' && !S.pick) this.deal(kind); if (S.pick) { this.phase('pick'); this.tell('cards', { kind: S.pick.kind, turn: S.pick.turn }); return; }
     if (kind === 'dust') dust(TUNE.dustDoor * 2); if (kind === 'heart') for (const p of S.P) this.heal(p, 99); if (kind === 'life') for (const p of S.P) { p.lives++; this.tell('life', { p: p.k }); }
     this.tell('prize', { kind }); this.open();
+  }
+  // S.pick = { kind: 'boon' | 'relic', own: [ids or null for each performer], done: [-1 or the card's place], turn: who chooses the relic for the crew (boon: -1), left: ticks until it is chosen by itself, 0: never (alone), end: ticks until the show goes on }. cmd.pick: 1..3
+  deal(kind) {
+    const S = this.S, n = S.P.length, own = S.P.map(() => null); let turn = -1;
+    if (kind === 'relic') { const T = S.team; for (let i = 0; i < n && turn < 0; i++) { const k = ((T.turn || 0) + i) % n; if (!S.P[k].gone) turn = k; } if (turn < 0) return false; own[turn] = TUNE.offer(this, S.P[turn], kind).slice(0, 3); if (!own[turn].length) return false; T.turn = turn + 1; }
+    else S.P.forEach((p, k) => { if (p.gone) return; const L = TUNE.offer(this, p, kind).slice(0, 3); if (L.length) own[k] = L; else S.team.dust += TUNE.dustDoor; });
+    if (!own.some(L => L)) return false; S.pick = { kind, own, done: own.map(() => -1), turn, left: n > 1 ? this.secs(TUNE.pickSecs || 30) : 0, end: 0 }; return true;
+  }
+  // Nothing moves while cards lie there.
+  picking(cmds) {
+    const S = this.S, K = S.pick; for (const p of S.P) if (cmds[p.k] && cmds[p.k].leave) this.leave(p.k); const late = K.left > 0 && --K.left === 0;
+    S.P.forEach((p, k) => { const L = K.own[k]; if (!L || K.done[k] >= 0) return; const c = cmds[k]; let i = p.gone ? -1 : (c && c.pick | 0) - 1; if (!(i >= 0 && i < L.length)) { if (!late && !p.gone) return; i = Math.max(0, L.indexOf(TUNE.choose ? TUNE.choose(this, p, L) : L[0])); } K.done[k] = i; if (K.kind === 'relic') this.relic(L[i]); else if (!p.gone) this.boon(p, L[i]); this.tell('picked', { p: k, id: L[i], kind: K.kind }); });
+    if (K.own.some((L, k) => L && K.done[k] < 0)) return; if (++K.end < (S.P.length > 1 ? 45 : 1)) return; /* friends see each other's card fly */ const kind = K.kind; S.pick = null; this.tell('prize', { kind }); this.open();
   }
   open() { const S = this.S, last = this.last; S.doors = [{ x: 800, y: 70, to: last ? 'boss' : 'next' }]; S.mem.door = -1; S.mem.doorT = 0; this.phase('doors'); }
   flow(cmds) {
@@ -150,6 +162,7 @@ class Sim {
   step(cmds = []) {
     const S = this.S; this.out = []; if (S.phase === 'won' || S.phase === 'lost') return; S.tick++;
     if (S.freeze > 0) { S.freeze--; for (const p of S.P) { if (p.show > 0) p.show--; if (cmds[p.k] && cmds[p.k].leave) this.leave(p.k); } return; } // a finale is being shown: nothing else moves
+    if (S.phase === 'pick') return this.picking(cmds);
     if (S.dance) return this.dancing(cmds); // songs.js: the fight stands still, everybody walks
     this.grid(); this.flow(cmds); if (S.phase === 'won' || S.phase === 'lost') return; this.songs(); this.bossDance(); if (S.dance) return;
     for (const p of S.P) this.player(p, cmds[p.k] || null); if (this.grooves) this.grooves(cmds); this.grid(); this.foes(); this.shots(); this.bullets(); this.zones(); this.pickups();
@@ -217,6 +230,6 @@ class Sim {
   }
   take(p, g) { const S = this.S; if (g.kind === 'dust') S.team.dust += g.v; else if (g.kind === 'cheer') this.limit(p, g.v); else if (g.kind === 'heart') this.heal(p, 1); else if (g.kind === 'life') p.lives++; else if (g.kind === 'power') this.power(p, g.v); this.tell('take', { p: p.k, kind: g.kind, v: g.v, x: g.x, y: g.y }); this.hook(p, 'take', g.kind, g); }
   // A number for the state of the show: two linked tablets compare it once a second.
-  hash() { const S = this.S; let h = S.tick ^ S.rng; const add = v => { h = Math.imul(h ^ Math.round(v * 16), 16777619); }; add(S.E.length); add(S.F.length); add(S.B.length); add(S.G.length); add(S.room); add(S.team.dust); for (const p of S.P) { add(p.x); add(p.y); add(p.hearts); add(p.lives); add(p.lim); } for (const e of S.E) { add(e.x); add(e.y); add(e.hp); } return h >>> 0; }
+  hash() { const S = this.S; let h = S.tick ^ S.rng; const add = v => { h = Math.imul(h ^ Math.round(v * 16), 16777619); }; add(S.E.length); add(S.F.length); add(S.B.length); add(S.G.length); add(S.room); add(S.team.dust); if (S.pick) { add(S.pick.left); for (const i of S.pick.done) add(i); } for (const p of S.P) { add(p.x); add(p.y); add(p.hearts); add(p.lives); add(p.lim); } for (const e of S.E) { add(e.x); add(e.y); add(e.hp); } return h >>> 0; }
   leave(k) { const p = this.S.P[k]; if (!p || p.gone) return; p.gone = 1; p.offers = null; this.tell('leave', { p: k }); if (!this.standing.length) this.phase('lost'); }
 }

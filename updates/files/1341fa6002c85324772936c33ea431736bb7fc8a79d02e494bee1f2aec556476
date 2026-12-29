@@ -39,7 +39,6 @@ var UIX = window.UIX || {};
     tree: `l:M32 50V32M32 34 14 22M32 34 50 20;a:${poly(4, 32, 52, 11)};a:${poly(4, 13, 20, 11)};a:${poly(4, 51, 18, 11)};p:${star(4, 32, 32, 9, 4)}`,
     trophy: `a:M14 6h36v6h10v12l-12 9-10 6v8h10v11H16V47h10v-8l-10-6L4 24V12h10Z;p:${star(5, 32, 21, 9, 4)}`,
     crown: 'a:M4 54V16l14 13L32 6l14 23 14-13v38Z;b:M9 28l8 8-2 12H9Z;l:M4 45h56',
-    wick: `l:M10 38V28L20 12h24l10 16v10;a:M4 34h13v20H8l-4-5ZM60 34H47v20h9l4-5Z;g:M32 20l9 13-3 11H26l-3-11Z;l:M53 54l-8 7h-9`,
     mic: 'a:M36 4h14l10 10v12L48 36 28 16Z;b:M39 10h8l-12 10-2-2Z;k:M25 20l19 19L14 60 4 50Z', note: 'a:M22 8 58 2v42l-8 9H38l-2-10 8-7h4V18l-16 3v29l-8 9H12L8 49l8-8h6Z',
     speaker: 'a:M6 22h12L36 6v52L18 42H6Z;l:M44 22l6 10-6 10M53 14l9 18-9 18', effects: `a:${star(10, 32, 32, 30, 15)};p:${poly(6, 32, 32, 9)}`,
     subs: 'a:M4 8h56v36H34L20 58V44H4Z;l:M13 21h22M41 21h10M13 32h12M31 32h20', calm: 'a:M42 4a29 29 0 1 0 18 36A24 24 0 0 1 42 4Z;p:' + star(4, 49, 20, 10, 3.6),
@@ -95,6 +94,45 @@ var UIX = window.UIX || {};
     unknown: 'a:M12 4h32l10 10v46H20L10 50V6Z;p:M22 16h20l4 5v11l-9 8v3h-9v-8l9-7v-3h-6v4h-9ZM28 46h9v8h-9Z',
   };
   I.move2 = I.shoe; I.power = I.finale; I.lives = I.life; I.hearts = I.heart; I.safe = I.shield; I.ribbon = I.tie; I.burst = I.dmg;
+  I.swap = 'a:M4 24 20 8v9h36v13H20v9ZM60 42 44 26v9H8v13h36v9Z';
+  // --- the 64 steps of the skill trees (mastery.js): what flies out, small. Each has the shape of what one sees in the fight.
+  const ring = (n, r, R, k, rot = 0) => Array.from({ length: n }, (_, i) => star(4, 32 + r * Math.sin(rot + 2 * Math.PI * i / n), 32 - r * Math.cos(rot + 2 * Math.PI * i / n), R, R * k)).join(''), egg = (x, y, k) => `M${f(x)} ${f(y - 1.3 * k)}C${f(x + .8 * k)} ${f(y - 1.3 * k)} ${f(x + k)} ${f(y - .1 * k)} ${f(x + k)} ${f(y + .3 * k)}A${f(k)} ${f(k)} 0 0 1 ${f(x - k)} ${f(y + .3 * k)}C${f(x - k)} ${f(y - .1 * k)} ${f(x - .8 * k)} ${f(y - 1.3 * k)} ${f(x)} ${f(y - 1.3 * k)}Z`;
+  const flame = (x, y, k) => `M${f(x)} ${f(y - 2 * k)}l${f(k)} ${f(1.2 * k)} ${f(.5 * k)} ${f(-.4 * k)}v${f(1.4 * k)}l${f(-.8 * k)} ${f(.8 * k)}h${f(-1.4 * k)}l${f(-.8 * k)} ${f(-.8 * k)}v${f(-1.2 * k)}Z`, rock = (x, y, k, r = 0) => { const q = (u, v) => f(x + k * (u * Math.cos(r) - v * Math.sin(r))) + ' ' + f(y + k * (u * Math.sin(r) + v * Math.cos(r))); return [`M${q(0, -2)}L${q(.8, -.9)} ${q(.8, 1)} ${q(-.8, 1)} ${q(-.8, -.9)}Z`, `M${q(-.5, 1)}L${q(0, 2.3)} ${q(.5, 1)}Z`]; }, rocks = L => `a:${L.map(q => rock(...q)[0]).join('')};g:${L.map(q => rock(...q)[1]).join('')}`;
+  const she = 'M32 46l7 5v11H25V51Z' + disc(32, 41, 6), wheel = (x, y, r) => `a:${disc(x, y, r)};p:${star(4, x, y, r * .72, r * .24)}`, wave = y => `M4 ${y}l8-8 8 8 8-8 8 8 8-8 8 8 8-8v12H4Z`;
+  Object.assign(I, {
+    // three cards of update 2: a bullet that just misses, a wheel that breaks loose, an egg under each of the farthest
+    nearmiss: `k:${she};l:M4 20h24M4 32h12;g:${star(5, 46, 20, 17, 7)};p:${star(5, 46, 20, 7, 3)}`, wh_loose: `l:M4 40 16 58 30 34 40 58;${wheel(44, 20, 17)}`, cr_hunt: `a:${[[14, 18], [50, 18], [14, 50], [50, 50]].map(q => egg(...q, 9)).join('')};k:${star(4, 32, 34, 9, 3)}`,
+    // Solenne: light
+    so_cross: 'a:M6 8l8-4 44 48-8 8ZM58 8l-8-4L6 52l8 8Z;p:' + star(4, 32, 32, 13, 4), so_line: 'a:M4 24h50l8 8-8 8H4Z;p:M4 29h48l4 3-4 3H4Z', so_burst: `a:${rays(9, 32, 60, 0, 0)}${Array.from({ length: 7 }, (_, i) => star(4, 32 + 27 * Math.sin((i - 3) * .42), 50 - 38 * Math.cos((i - 3) * .42), 8, 3)).join('')};k:M28 62l4-16 4 16Z`,
+    so_write: 'l:M6 48C16 8 26 8 26 32s12 26 18 4 8-22 14-24;w:M6 48C16 8 26 8 26 32s12 26 18 4 8-22 14-24;g:' + star(4, 56, 12, 8, 3), so_star: `l:M6 58 32 34;w:M6 58 32 34;a:${star(5, 40, 24, 22, 9)};p:${star(5, 40, 24, 9, 4)}`, so_fourth: `l:M8 12l20 16M56 12 36 28M8 54l20-16;a:${star(10, 34, 34, 27, 14)};p:${star(4, 34, 34, 11, 4)}`,
+    so_back: `k:${she};a:M26 30 32 4l6 26ZM8 60l12-14 4 6ZM56 60 44 46l-4 6Z`, so_chase: `a:${star(5, 18, 18, 15, 6)};l:M28 28l12 8M22 34l6 16M36 20l16-2;p:${star(4, 48, 42, 11, 4)}${star(4, 30, 54, 9, 3)}${star(4, 56, 16, 7, 2.6)}`,
+    // Tamsin: bangs
+    ch_twins: `l:M18 40 32 8l14 32;a:${disc(17, 46, 13)}${disc(47, 46, 13)};p:${disc(12, 41, 3)}${disc(42, 41, 3)};g:M32 8l14-4-4 12Z`, ch_giant: `l:M36 16C38 8 44 4 52 4;a:${disc(32, 38, 24)};b:M14 34c2-8 8-12 14-12l-8 14Z;p:${disc(42, 46, 4)}`, ch_string: `l:M4 50C16 30 40 60 56 14;a:${[[8, 46], [21, 43], [34, 44], [46, 35]].map(q => `M${q[0] - 5} ${q[1] - 7}h10v15h-10Z`).join('')};g:${star(8, 54, 13, 10, 5)}`,
+    ch_stones: `g:${star(8, 32, 32, 13, 7)};a:${Array.from({ length: 6 }, (_, i) => disc(32 + 23 * Math.sin(i * 1.047), 32 - 23 * Math.cos(i * 1.047), 6)).join('')}`, ch_scorch: `k:M4 50l10-8h36l10 8-8 8H12Z;a:${flame(18, 38, 9)}${flame(46, 38, 9)}${flame(32, 34, 13)};g:${flame(32, 38, 6)}`, ch_barrel: 'a:M16 8h32l8 24-8 24H16L8 32Z;k:M13 16h38l2 6H11ZM11 42h42l-2 6H13Z;g:' + star(8, 32, 32, 9, 4.5),
+    ch_hop: `l:M6 50C10 20 26 20 30 48 34 26 44 26 48 38;a:${disc(50, 40, 11)};g:${star(6, 28, 52, 10, 5)}`, ch_chain: `a:${star(8, 14, 46, 13, 7)}${star(8, 32, 30, 15, 8)}${star(8, 51, 14, 12, 6)};p:${disc(14, 46, 3)}${disc(32, 30, 4)}${disc(51, 14, 3)}`,
+    // Lucan: stars, pillars
+    ca_count: `a:${star(5, 15, 16, 13, 5.5)};p:${star(5, 48, 16, 13, 5.5)};b:${star(5, 15, 48, 13, 5.5)};g:${star(5, 48, 48, 13, 5.5)}`, ca_one: `l:M4 60l16-16M4 44l10-10;p:${star(5, 38, 28, 26, 11)}`, ca_fan: `a:${[-2, -1, 0, 1, 2].map(i => star(5, 32 + i * 12, 14 + i * i * 5, 9, 4)).join('')};l:M32 58V34M28 56 12 42M36 56l16-14`,
+    ca_split: `a:${star(5, 32, 48, 15, 6)};p:${star(5, 12, 18, 10, 4)}${star(5, 32, 11, 10, 4)}${star(5, 52, 18, 10, 4)}`, ca_pillar: 'a:M20 60 14 30l8 6 0-20 8 8 2-20 8 18 8-8-2 22 6-6-8 30Z;g:M27 58l-3-16 5 4 3-14 5 12 4-4-4 18Z', ca_ten: `a:${ring(10, 24, 7, .42)};k:${disc(32, 32, 8)}`,
+    ca_sides: `k:${she};l:M24 44H10V30M40 44h14V30;a:${flame(10, 24, 8)}${flame(54, 24, 8)}${flame(32, 24, 10)}`, ca_light: `p:M24 28h16v32H24Z;a:${flame(32, 20, 10)};g:${flame(32, 21, 5)};l:M44 18l12-6M46 28h12`,
+    // Ondine: water
+    fo_pool: 'a:M4 44l10-9h36l10 9-10 10H14Z;b:M16 42l5-3h12l-4 3Z;p:M32 6l9 14-3 8h-12l-3-8Z', fo_wave: 'a:M4 60V34C6 14 24 4 40 8c12 3 18 12 18 20-6-6-14-6-17 0-3 8 5 16 19 16v16Z;b:M12 38c2-14 12-20 22-20-10 6-14 14-14 24Z', fo_jet: 'a:M4 22h36l20 4v12l-20 4H4Z;p:M4 28h34l14 4-14 4H4Z;l:M46 14l10-6M46 50l10 6',
+    fo_ice: `a:${poly(6, 32, 32, 28)};b:M14 24l16-14v14L16 40Z;l:M32 32 20 48M32 32l18 6M32 32l4-20`, fo_below: 'k:M10 58l8-6h28l8 6Z;a:M26 52 22 26 10 30C12 16 24 12 28 20L32 4l4 16c4-8 16-4 18 10L42 26l-4 26Z', fo_plant: 'a:M14 60l4-20h28l4 20Z;l:M32 40V22M32 22C26 8 12 10 10 24M32 22C38 8 52 10 54 24;p:' + disc(32, 14, 6) + disc(10, 28, 4) + disc(54, 28, 4),
+    fo_back: `k:${she};a:M24 32C20 18 26 8 32 4c6 4 12 14 8 28ZM20 48 4 60l-2-14ZM44 48l16 12 2-14Z`, fo_crown: `a:M4 56V22l9 12L18 8l9 22L32 4l5 26 9-22 5 26 9-12v34Z;p:${disc(32, 46, 6)}`,
+    // Turo: wheels
+    wh_tail: `a:M4 58 26 30l8 10Z;g:M12 54l16-18 4 5Z;${wheel(44, 22, 16)}`, wh_saw: `a:${star(12, 32, 32, 30, 23)};k:${disc(32, 32, 10)};p:${disc(32, 32, 5)}`, wh_juggle: `${wheel(32, 15, 12)};${wheel(15, 45, 12)};${wheel(49, 45, 12)}`, wh_cut: `${wheel(26, 38, 20)};k:${disc(52, 12, 8)};w:M42 22 62 2`,
+    wh_sparks: `a:${ring(8, 24, 8, .4)};${wheel(32, 32, 12)}`, wh_side: `k:${she};${wheel(11, 32, 10)};${wheel(53, 32, 10)};${wheel(32, 14, 10)}`, wh_grow: `${wheel(8, 52, 6)};${wheel(22, 40, 10)};${wheel(44, 21, 17)}`, wh_drum: `a:${star(10, 32, 32, 30, 20)};${wheel(32, 32, 14).replace('a:', 'k:')}`,
+    // Vesper: rockets
+    ro_flame: `a:${rock(32, 20, 9)[0]};g:M22 32 6 60l18-8 8 10 8-10 18 8-16-28Z`, ro_giant: `${rocks([[32, 28, 13]])};p:${disc(32, 24, 5)}`, ro_swarm: rocks([[12, 18, 5], [32, 12, 5], [52, 18, 5], [12, 48, 5], [32, 42, 5], [52, 48, 5]]), ro_path: `a:M4 62 34 26l8 8L14 62Z;p:M8 60l28-30 3 3-26 27Z;${rocks([[48, 16, 8, .78]])}`,
+    ro_escort: `${rocks([[32, 26, 11]])};${rocks([[10, 38, 5], [54, 38, 5]])}`, ro_star: `p:${star(5, 32, 24, 23, 10)};l:M32 62V48M22 60l4-10M42 60l-4-10`, ro_sky: `${rocks([[32, 26, 11, 3.1416]])};k:M12 56h40l-6 6H18Z`, ro_soul: `${rocks([[22, 20, 7, -.3], [46, 24, 7, .3]])};p:M20 62V48l6-6h12l6 6v14l-6-4-6 4-6-4Z;k:M27 48h3v5h-3ZM34 48h3v5h-3Z`,
+    // Linden: gold threads
+    wi_hop: `l:M6 52C10 20 24 20 28 40 32 16 44 16 48 26;g:${disc(8, 50, 6)}${disc(28, 40, 6)}${disc(50, 26, 6)};a:${star(4, 54, 10, 8, 3)}`, wi_lasso: 'a:M34 4c16 0 24 8 24 16s-8 16-24 16-24-8-24-16 8-16 24-16Zm0 8c-10 0-15 4-15 8s5 8 15 8 15-4 15-8-5-8-15-8Z;l:M22 34C14 44 28 50 12 60', wi_wall: `a:${[6, 17, 28, 39, 50].map((x, i) => `M${x} 6h7v${40 + i % 2 * 10}l-3.500 8-3.500-8Z`).join('')};k:M2 4h60v5H2Z`,
+    wi_ember: `a:${[[14, 44, 8], [34, 50, 9], [52, 42, 7]].map(q => flame(...q)).join('')};l:M14 6v14M34 4v18M52 6v12;k:M4 56h56v5H4Z`, wi_net: `l:M10 12 54 16 46 54 12 48ZM10 12l36 42M54 16 12 48;a:${disc(10, 12, 7)}${disc(54, 16, 7)}${disc(46, 54, 7)}${disc(12, 48, 7)}`, wi_crown: 'a:M28 4h8c18 4 26 18 26 42l-7 12V38l-6-10v28l-7 6V28l-6-8v42h-8V20l-6 8v34l-7-6V28l-6 10v20L2 46C2 22 10 8 28 4Z',
+    wi_whip: `l:M8 58C2 20 30 2 58 24;w:M8 58C2 20 30 2 58 24;a:${star(8, 54, 26, 10, 5)};k:M4 50l8-2 4 12-8 2Z`, wi_tree: 'k:M29 38h6v24h-6Z;a:M32 4c14 0 24 10 24 28l-6 10V28l-6-6v20l-6 4V22l-6-4-6 4v24l-6-4V22l-6 6v14L8 32C8 14 18 4 32 4Z',
+    // Nixie: eggs
+    cr_splint: `a:${egg(32, 34, 13)};k:M20 34l6-5 5 6 6-6 7 6-6 4-6-5-6 5Z;p:M4 14l12 6-6 5ZM60 14l-12 6 6 5ZM4 56l12-6-4-6ZM60 56l-12-6 4-6ZM32 2l4 10h-8Z`, cr_big: `a:${egg(32, 35, 23)};b:M16 32c2-12 8-20 14-22l-6 22Z;p:${disc(38, 28, 4)}${disc(26, 46, 5)}${disc(44, 44, 3)}`, cr_corn: `p:${[[14, 16], [32, 11], [50, 16], [22, 32], [42, 32], [14, 48], [32, 52], [50, 48]].map(q => egg(...q, 6)).join('')};g:${star(4, 32, 32, 6, 2)}`,
+    cr_slime: `a:M6 24C6 10 58 10 58 24v14l-6 12-5-8-6 18-7-14-6 10-7-16-8 8-7-12Z;p:${disc(22, 26, 5)}${disc(42, 26, 5)};k:${disc(23, 27, 2)}${disc(41, 27, 2)}`, cr_hat: `p:${disc(32, 44, 17)};a:${egg(32, 20, 13)};k:M22 42h6v7h-6ZM36 42h6v7h-6Z`, cr_gold: `l:M32 2v6M8 12l6 6M56 12l-6 6;g:${egg(32, 38, 18)};p:${star(4, 26, 32, 7, 2.6)}`,
+    cr_line: `a:${egg(10, 50, 7)}${egg(25, 38, 8)}${egg(42, 24, 9)};g:${star(8, 55, 9, 9, 4.5)}`, cr_hatch: `p:M10 40l8-6 7 7 7-7 7 7 7-7 8 6c0 14-10 22-22 22S10 54 10 40Z;a:M20 34 16 14l10 6 6-14 6 14 10-6-4 20-7 5-5-6-5 6Z;k:M25 24h4v5h-4ZM35 24h4v5h-4Z`,
+  });
   X.has = n => !!I[n];
   // which sign belongs to which boon, relic and step
   X.SIGNS = {

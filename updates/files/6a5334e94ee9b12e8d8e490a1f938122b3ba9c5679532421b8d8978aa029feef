@@ -1,0 +1,42 @@
+// The 12 temporary powers, picked up from the floor. Exactly 12, each with its own way of firing. Owner: powers and balance thread.
+// Written anew for the rhythm game (the owner, 28 December): every power is part of a THROW: it leaves with it, in the same moment (docs/agency.md, 29 December); on the beat it is stronger, on a PERFECT strongest (BK.force). Nothing goes off by itself.
+// What it makes has kind 'power' and a look of its own (list in docs/balance.md).
+//   { id, name, say, secs, color, bonus, hooks }
+(() => {
+  const [echo, force, pace, playing, on] = ['echo', 'force', 'pace', 'playing', 'on'].map(k => (...a) => BK[k](...a)), fight = sim => sim.S.phase === 'fight';
+  // once for every throw on the ring, held or hit: f(k) with how strong it is now
+  const ring = f => ({ shoot(sim, p) { if (BK.ring(p)) f(sim, p, force(p) * pace(sim) * BK.share(sim, p)); } });
+  // A zone that lives as long as it is fed, kept by id in p.mem.
+  const keep = (sim, p, id, secs, make) => { const k = 'pz_' + id; let z = p.mem[k] ? sim.S.Z.find(q => q.id === p.mem[k]) : null; if (!z) { z = sim.zone({ by: p.k, kind: 'power', proc: .1, ...make() }); p.mem[k] = z ? z.id : 0; } if (z) z.life = z.age + sim.secs(secs); return z; };
+  const from = (sim, p, x, y, a, share) => { const o = [p.x, p.y]; p.x = x; p.y = y; echo(sim, p, a, share); p.x = o[0]; p.y = o[1]; };
+
+  ON['pw.comet'] = (sim, b) => { b.r = Math.min(b.m, b.r + b.m / 110); };
+  ON['pw.beam'] = (sim, z) => { z.a = sim.S.P[z.by].a; };
+  // half a turn with every throw; only while they swing do they cut
+  ON['pw.ribbon'] = (sim, z) => { const s = sim.S.tick - (sim.S.P[z.by].mem.pz_sw || -99), w = u => u * u * (3 - 2 * u), n = 22; if (s < 0 || s >= n) { z.dmg = 0; return; } z.dmg = z.m || 16; z.a += Math.PI * (w((s + 1) / n) - w(s / n)); if (z.age % 4 === 0) sim.clearBullets(z.x + D.cos(z.a) * 110, z.y + D.sin(z.a) * 110, 62); };
+  STATUS.frost = STATUS.frost || { taken: () => 1.35 };
+
+  const L = [
+    { id: 'triple', name: 'Triple Encore', say: 'You throw in three directions', secs: 9, color: '#ffc93c', hooks: ring((sim, p) => { for (const a of [-.3, .3]) BK.again(sim, p, p.a + a); }) },
+    { id: 'tempo', name: 'Double Time', say: 'Every throw goes twice, and sparks fly everywhere', secs: 9, color: '#ff8a3c',
+      hooks: { ...ring((sim, p, k) => { p.mem.pw_two = sim.S.tick + 6; for (let i = 0; i < 6; i++) sim.shot({ by: p.k, look: 'glitter', kind: 'power', x: p.x, y: p.y - 30, a: p.a + sim.range(-.8, .8), v: 700, r: 11, dmg: 5 * k, life: 26, pierce: 1, proc: 0 }); }), tick(sim, p) { if (p.mem.pw_two === sim.S.tick && fight(sim) && p.fg && p.fg.nt) echo(sim, p, p.a + .1, .9); } } },
+    { id: 'hologram', name: 'Hologram', say: 'A copy of you throws with you from the other side', secs: 11, color: '#5ad7ff',
+      hooks: { tick(sim, p) { const z = keep(sim, p, 'holo', .2, () => ({ look: 'hologram', r: 30, dmg: 0, x: 1600 - p.x, y: 900 - p.y })); if (!z) return; z.x = 1600 - p.x; z.y = 900 - p.y; if (Math.abs(z.x - p.x) < 260 && Math.abs(z.y - p.y) < 200) z.x = p.x + (p.x > 800 ? -260 : 260); /* never on top of her */ const t = sim.nearest(z.x, z.y); if (!t) return; z.a = D.atan2(t.y - z.y, t.x - z.x); }, shoot(sim, p) { if (!BK.ring(p)) return; const z = sim.S.Z.find(q => q.id === p.mem.pz_holo), t = z && sim.nearest(z.x, z.y); if (!t) return; if (p.fg) p.fg.nt = p.nt; const o = p.tgt; p.tgt = t.id; from(sim, p, z.x, z.y, D.atan2(t.y - z.y, t.x - z.x), 1); p.tgt = o; } } },
+    { id: 'mirrorball', name: 'Mirror Ball', say: 'Every throw sends four rays of light into the closest foes', secs: 10, color: '#d9e6ff',
+      hooks: ring((sim, p, k) => { const T = []; for (let i = 0; i < 4; i++) { const t = sim.nearest(p.x, p.y, 760, T); if (!t) break; T.push(t.id); } if (!T.length) return; for (let i = 0; i < 4; i++) { const t = sim.foe(T[i % T.length]); if (!t) continue; const x = p.x, y = p.y - 90; sim.zone({ by: p.k, look: 'ballray', shape: 'line', x, y, a: D.atan2(t.y - y, t.x - x), len: D.len(t.x - x, t.y - y), r: 6, life: 12, dmg: 0, m: i }); sim.hurt(t, (i < T.length ? 30 : 13) * k, { by: p.k, kind: 'power', proc: .2 }); } }) },
+    { id: 'comet', name: 'Great Comet', say: 'Slow comets fly out, grow, and go through every foe', secs: 10, color: '#ff6f3c', hooks: ring((sim, p, k) => sim.shot({ by: p.k, look: 'comet', kind: 'power', x: p.x, y: p.y - 20, a: p.a, v: 390, r: 26, m: 92, dmg: 19 * k, life: 170, pierce: 999, again: 16, push: 60, proc: .3, think: 'pw.comet' })) },
+    { id: 'lightsticks', name: 'Lightstick Swarm', say: 'Six lightsticks at a time fly out and find foes by themselves', secs: 10, color: '#7dffb0', hooks: ring((sim, p, k) => { for (let i = 0; i < 6; i++) sim.shot({ by: p.k, look: 'lightstick', kind: 'power', x: p.x, y: p.y - 40, a: p.a + (i - 2.5) * .62, v: 640, r: 12, dmg: 13 * k, life: 120, home: 8, bounce: 2, proc: .3 }); }) },
+    { id: 'spotlight', name: 'Spotlight', say: 'Every throw turns on a beam of light that burns all foes in front of you', secs: 9, color: '#fff3b0', hooks: ring((sim, p, k) => sim.zone({ by: p.k, kind: 'power', proc: .3, look: 'spotlight', shape: 'line', x: p.x, y: p.y, a: p.a, len: 1500, r: 30, every: 7, dmg: 9 * k, life: 34, follow: p.k, think: 'pw.beam' })) },
+    { id: 'goldrain', name: 'Golden Rain', say: 'Every throw calls four golden rockets down on the foes', secs: 11, color: '#ffd76a',
+      hooks: ring((sim, p, k) => { const E = BK.live(sim); if (E.length) for (let i = 0; i < 4; i++) { const e = sim.pick(E), d = 12 + 5 * i; sim.zone({ by: p.k, kind: 'power', look: 'goldrain', x: e.x, y: e.y, r: 92, delay: d, life: d + 12, dmg: 14 * k, push: 70, proc: .3 }); } }) },
+    { id: 'pyro', name: 'Stage Pyro', say: 'Jets of flame race away from you across the floor', secs: 10, color: '#ff4f2e', hooks: ring((sim, p, k) => { for (let i = 0; i < 9; i++) { const d = 80 + i * 92, x = p.x + D.cos(p.a) * d, y = p.y + D.sin(p.a) * d; if (x < 60 || x > 1540 || y < 60 || y > 840) break; sim.zone({ by: p.k, kind: 'power', look: 'pyro', x, y, r: 62, delay: 2 + i * 4, life: 24 + i * 4, every: 9, dmg: 11 * k, proc: .2 }); } }) },
+    { id: 'bass', name: 'Bass Drop', say: 'You throw foes back and wipe the bullets around you', secs: 10, color: '#8f7bff', hooks: ring((sim, p, k) => { sim.clearBullets(p.x, p.y, 210); sim.blast(p.x, p.y, 250, 24 * k, { by: p.k, kind: 'power', look: 'bass', push: 420, proc: .3 }); }) },
+    { id: 'snow', name: 'Silver Snow', say: 'Your throws freeze foes, and frozen foes get hurt more', secs: 11, color: '#a8ecff',
+      hooks: { hit(sim, p, e) { sim.slow(e, .5, 1.6); if (!e.fx.frost) sim.afflict(e, 'frost', 1.6, 1, p.k); else e.fx.frost.till = sim.S.tick + 96; },
+        shoot(sim, p) { if (!BK.ring(p)) return; let n = 0; for (const e of BK.live(sim)) if (e.fx.frost && e.fx.frost.by === p.k && n++ < 7) { sim.hurt(e, 11 * pace(sim), { by: p.k, kind: 'power', proc: 0 }); for (let i = 0; i < 4; i++) sim.shot({ by: p.k, look: 'shard', kind: 'power', x: e.x, y: e.y, a: TAU * i / 4 + e.id % 6, v: 700, r: 13, dmg: 8 * pace(sim), life: 24, pierce: 1, proc: 0, hits: [e.id] }); } } } },
+    { id: 'ribbons', name: 'Ribbon Dance', say: 'Two long ribbons whirl around you with every throw and cut bullets', secs: 10, color: '#ff9ed8',
+      hooks: { shoot(sim, p) { if (BK.ring(p)) p.mem.pz_sw = sim.S.tick; }, tick(sim, p) { if (!fight(sim)) return; for (let i = 0; i < 2; i++) { const z = keep(sim, p, 'rib' + i, .5, () => ({ look: 'ribbons', shape: 'line', x: p.x, y: p.y, a: p.a + Math.PI * i, len: 215, r: 26, every: 4, dmg: 0, m: 16, follow: p.k, think: 'pw.ribbon' })); if (z && i) { const o = sim.S.Z.find(q => q.id === p.mem.pz_rib0); if (o) z.a = o.a + Math.PI; } } } } },
+  ];
+  // a power waits while nobody fights: its time runs only in a fight
+  for (const q of L) { const f = q.hooks.tick; q.hooks.tick = function (sim, p, ...r) { if (!fight(sim) && !sim.S.dance) p.powerT++; if (f) f.call(this, sim, p, ...r); }; POWERS[q.id] = q; }
+})();
