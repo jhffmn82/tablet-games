@@ -119,10 +119,10 @@ class Net {
       else { this.trouble = e.why || 'other'; if (this.state === 'asking') this.state = 'looking'; this.on.change(); } }
   }
 
-  peer(pid, name) { return { pid, name, up: false, sent: [], n: 0, got: 0, q: 0, qGot: 0, qAt: 0, echo: 0, times: new Map(), rtt: 90, heard: performance.now() }; }
-  up(p, id) { p.id = id; p.up = true; p.away = false; p.heard = performance.now(); p.times.clear(); p.echo = p.q; this.raw(p, { y: p.got }); }
+  peer(pid, name) { return { pid, name, up: false, sent: [], n: 0, got: 0, q: 0, qGot: 0, qAt: 0, echo: 0, times: new Map(), rtt: 90, heard: performance.now(), full: 0, alone: 0, box: null, boxAt: 0, gap: 0, said: 0 }; }
+  up(p, id) { p.id = id; p.up = true; p.any = false; this.empty(p); p.fresh = performance.now(); p.away = false; p.heard = performance.now(); p.times.clear(); p.echo = p.q; this.raw(p, { y: p.got }); }
   down(p) {
-    if (!p.up) return; p.up = false; p.lostAt = performance.now();
+    if (!p.up) return; p.up = false; this.empty(p); p.lostAt = performance.now();
     if (this.isHost && !p.spoke) { this.peers = this.peers.filter(q => q !== p); if (!this.peers.length) this.state = 'hosting'; AndroidLink.host(this.advert()); this.on.gone(p, false); return; } // never said a word: it had given up before my yes came. Back to waiting
     if (!this.isHost) { this.state = 'lost'; this.retry(300); } else AndroidLink.host(this.advert()); // stay findable for them
     this.on.lost(p);
@@ -136,7 +136,32 @@ class Net {
 
   // A piece of the run: in order as long as the link is up, lost for good when it isn't (then a whole snapshot follows).
   // to: only for this player (a snapshot).
-  stream(m, to) { for (const p of this.peers) if (to === undefined || p.pid === to) this.raw(p, { k: m }); }
+  // Android hands on one message after the other, and those for a link that has died still take their turn (seen on 29 December: a pile of 2400, and every new link died behind it).
+  // So never much more than 1.5 s of it may be unanswered. Every piece has a number (q) and the other side says which came last (r). A little late: fewer, bigger pieces (gap). Too late (full): nothing more until all has arrived, then a snapshot.
+  // -> false: not sent, a guest tries again with the next
+  stream(m, to) { let sent = true; for (const p of this.peers) if (to === undefined || p.pid === to) sent = this.piece(p, m) && sent; return sent; }
+  empty(p) { Object.assign(p, { full: 0, alone: 0, box: null, boxAt: 0 }); }
+  late(p, now) { const t = p.times.get(p.echo + 1); return t === undefined ? 0 : now - t; }
+  mark(p, m) { const now = performance.now(); p.times.set(++p.q, now); if (p.times.size > 600) p.times.delete(p.times.keys().next().value); p.said = now; this.raw(p, { k: m, q: p.q, r: p.qGot }); return true; }
+  piece(p, m) {
+    if (!p.up) return false; const now = performance.now(), late = this.late(p, now), woke = now - (this.woke || -1e9) < 1000; /* just stood still: the answers have not been read yet */
+    if (!m.c && !m.g) { this.mark(p, m); if (m.s && m.s[1] === m.s[2] - 1) p.alone = p.q; return true; }
+    if (!woke) { const need = late > 800 ? 250 : late > 400 ? 120 : 0; if (need > p.gap) p.gap = need; if (need) p.gapAt = now; else if (p.gap && now - p.gapAt > 15000) { p.gap = p.gap > 120 ? 120 : 0; p.gapAt = now; } }
+    if (m.g) { if (late > 1500 && !woke || now - p.boxAt < p.gap && !m.g[4]) return false; p.boxAt = now; return this.mark(p, m); }
+    if (p.full || p.fresh && now - p.fresh < 10000) return true; // a snapshot follows
+    if (p.box) { p.box.c = p.box.c.concat(m.c); if (m.h) p.box.h = m.h; } else p.box = { ...m };
+    if (p.alone) { if (p.box.c.length > 900) { this.empty(p); p.full = p.q; } return true; } // the steps after the snapshot wait until it has arrived
+    if (late > 1500 && !woke) { p.box = null; p.full = p.q; return true; }
+    if (now - p.boxAt >= p.gap) this.unbox(p, now); return true;
+  }
+  unbox(p, now) { const m = p.box; if (!m) return; p.box = null; p.boxAt = now; this.mark(p, m); }
+  // A snapshot for this player is about to be sent. -> false: not now, one is under way, or old pieces are (then on.free comes)
+  alone(pid) { const p = this.peers.find(q => q.pid === pid), now = performance.now(); if (!p || !p.up) return false; if (p.full || p.alone && now - p.aloneAt < 20000) return false; this.empty(p); p.fresh = 0; p.alone = Infinity; p.aloneAt = now; return true; }
+  arrived(p, r, h = 0) {
+    if (!(r > p.echo)) return; const now = performance.now(), t = p.times.get(r); p.echo = r; for (const k of p.times.keys()) { if (k > r) break; p.times.delete(k); }
+    if (t) { const rtt = Math.max(1, now - t - h); p.rtt += (rtt - p.rtt) * (rtt < p.rtt ? .3 : .08); }
+    if (p.alone && r >= p.alone) { p.alone = 0; this.unbox(p, now); } if (p.full && r >= p.full) { p.full = 0; if (this.on.free) this.on.free(p); }
+  }
   raw(p, m) { if (p.up) AndroidLink.send(p.id, JSON.stringify(m)); }
   say(p, m) { const s = { s: ++p.n, m }; if (!p.sent.length) p.owed = performance.now(); p.sent.push(s); this.raw(p, { ...s, a: p.got }); }
   tell(m, except) { for (const p of this.peers) if (p !== except) this.say(p, m); }
@@ -144,18 +169,19 @@ class Net {
   wave(p, m) {
     const now = performance.now(); if (!p.up) return false;
     const room = Math.max(5, Math.ceil(p.rtt / 50) + 5); if (p.q - p.echo > room && now - (p.lastWave || 0) < 400) return false;
-    p.lastWave = now; p.times.set(++p.q, now); if (p.times.size > 80) p.times.delete(p.times.keys().next().value);
+    p.lastWave = now; p.times.set(++p.q, now); p.said = now;
     this.raw(p, { q: p.q, r: p.qGot, h: Math.round(now - p.qAt), a: p.got, u: m }); return true;
   }
 
   receive(p, m) {
-    const now = performance.now(); p.heard = now; p.spoke = true;
+    const now = performance.now(); p.heard = now; p.spoke = p.any = true;
     if (m.a !== undefined && p.sent.length && p.sent[0].s <= m.a) { p.sent = p.sent.filter(s => s.s > m.a); p.owed = now; }
-    if (m.k !== undefined) return this.on.stream(p, m.k);
+    if (m.k !== undefined) { if (m.q > p.qGot) { p.qGot = m.q; p.qAt = now; } this.arrived(p, m.r); this.on.stream(p, m.k); if (p.up && now - p.said > Math.max(200, p.gap * 2)) { p.said = now; this.raw(p, { r: p.qGot }); } return; } /* the answer mostly goes with my own pieces; if I have none, by itself */
+    if (m.r !== undefined && m.q === undefined) return this.arrived(p, m.r);
     if (m.y !== undefined) { p.sent = p.sent.filter(s => s.s > m.y); for (const s of p.sent) this.raw(p, { ...s, a: p.got }); return; }
     if (m.q !== undefined) {
       if (m.q > p.qGot) { p.qGot = m.q; p.qAt = now; }
-      if (m.r > p.echo) { p.echo = m.r; const t = p.times.get(m.r); if (t) { const rtt = Math.max(1, now - t - m.h); p.rtt += (rtt - p.rtt) * (rtt < p.rtt ? .3 : .08); } }
+      this.arrived(p, m.r, m.h);
       if (m.u && m.q >= p.qGot) this.on.wave(p, m.u);
       return;
     }
@@ -167,8 +193,8 @@ class Net {
 
   // Several times a second: keep quiet links alive, and notice ones that died without saying so.
   tick() {
-    const now = performance.now(), still = now - (this.ticked || now); this.ticked = now;
-    for (const p of this.peers) { if (!p.up) continue; if (still > 1500) p.heard += still; /* this page itself stood still: what came meanwhile has not been read yet, so that is not their silence */ if (now - (p.lastWave || 0) > 700) this.wave(p, null); if (p.sent.length && now - p.owed > 1500 + p.rtt * 3) { p.owed = now; for (const s of p.sent.slice(0, 40)) this.raw(p, { ...s, a: p.got }); } if (now - p.heard > 20000) { AndroidLink.drop(p.id); this.down(p); this.on.change(); } }
+    const now = performance.now(), still = now - (this.ticked || now); this.ticked = now; if (still > 1500) this.woke = now;
+    for (const p of this.peers) { if (!p.up) continue; if (still > 1500) p.heard += still; /* this page itself stood still: what came meanwhile has not been read yet, so that is not their silence */ if (p.box && !p.alone && now - p.boxAt >= p.gap) this.unbox(p, now); if (now - (p.lastWave || 0) > (p.full || this.late(p, now) > 1500 ? 2000 : 700)) this.wave(p, null); if (p.sent.length && !p.full && this.late(p, now) < 1500 && now - p.owed > 1500 + p.rtt * 3) { p.owed = now; for (const s of p.sent.slice(0, 40)) this.raw(p, { ...s, a: p.got }); } if (now - p.heard > (p.any || !p.spoke ? 20000 : 45000) /* linked anew and nothing heard yet: what was meant for the old link may still go first */) { AndroidLink.drop(p.id); this.down(p); this.on.change(); } }
   }
 }
 

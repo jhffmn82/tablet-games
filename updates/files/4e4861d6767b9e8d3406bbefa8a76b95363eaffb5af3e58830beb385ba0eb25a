@@ -121,7 +121,7 @@ const KIT = {};
   ON['snake'] = (sim, f) => { if (f.age === 1) f.m = f.a; f.a = f.m + .75 * D.sin(f.age / 9); };
   ON['note.home'] = (sim, f) => { if (f.age < 150) { const p = sim.closest(f.x, f.y); if (p) f.a = D.turn(f.a, D.atan2(p.y - f.y, p.x - f.x), 1.15 / TICKS); } };
   const ATK = KIT.ATK = {
-    fan(sim, e, d, p) { const n = e.elite ? 7 : 3; sim.fan(e.x, e.y, sim.angleTo(e), n, e.elite ? 1.3 : .5, { v: 215, by: e.id }); },
+    fan(sim, e, d, p) { const big = e.elite && !maiden(sim, e), n = big ? 7 : 3; sim.fan(e.x, e.y, sim.angleTo(e), n, big ? 1.3 : .5, { v: 215, by: e.id }); },
     rings(sim, e, d, p) { const g = sim.angleTo(e) + sim.range(-.5, .5), n = e.elite ? 16 : 10; gapRing(sim, e.x, e.y, n, [g + .5, g + .5 + Math.PI], .95, { v: 135, r: 13, by: e.id }); if (e.elite) gapRing(sim, e.x, e.y, 12, [g - .5, g - .5 + Math.PI], .95, { v: 100, r: 13, by: e.id }); },
     // one shot after another along an arc, like a bow over strings
     sweep(sim, e, d, p, t, n) { if (t === 0) e.a = sim.angleTo(e); const s = e.id % 2 ? 1 : -1; if (t % (e.elite ? 6 : TUNE.grade(sim) < 3 ? 15 : 9) === 0) sim.bullet({ look: 'needle', x: e.x, y: e.y, a: e.a + s * 1.5 * (t / n - .5), v: 150, r: 11, by: e.id }); if (e.elite && t === n - 1) sim.fan(e.x, e.y, e.a, 8, 1.5, { v: 160, look: 'needle', by: e.id }); },
@@ -151,11 +151,13 @@ const KIT = {};
   };
   PRE.across = PRE.burst;
   // other limits on when an attack begins: near = only this close; when = own condition; beat = all of this kind together, every so many seconds
+  // The big lantern of the very first room holds out until it has shot a few times, three at a time and straight at you: whoever only stands there and taps has to move (a cold tester, 29 December)
+  const maiden = (sim, e) => e.elite && !sim.S.room && !sim.S.boss && !TUNE.grade(sim) && !sim.S.cfg.hard;
   const may = (sim, e, d, p) => { if (d.near && dist(e, p) > d.near) return false; if (d.when && !d.when(sim, e, p)) return false; if (d.turns) { const P = sim.pulse(); return P.hit && e.age > 30 && P.n % 8 === (e.id % 2 ? 7 : 3); } /* two that answer each other: one drums on this bar, the other on the next */ if (d.beat) { const P = sim.pulse(); return P.hit && P.n % 8 === 2; } /* all of this kind together, on the same beat of every second bar */ e.cd -= d.eager && sim.S.E.length <= d.eager ? 2 : 1; /* eager: hurries when few are left */ return e.cd <= 0 && e.age > 40 && (d.free || ready(sim, e)); };
   // every blow of an ordinary foe falls on a beat: it gathers itself a little longer (less than one beat) until the next one. after: what comes between the end of the gathering and the blow (a jump)
   const onBeat = (sim, wind, after = 0) => { const P = sim.pulse(), t = P.u * P.len + wind + after; return Math.max(wind, Math.round(Math.ceil(t / P.len - .04) * P.len - P.u * P.len - after)); };
   AI.foe = {
-    start(sim, e, d) { e.wind = 0; e.rush = 0; e.cast = 0; e.rest = 0; if (d.every) e.cd = sim.secs(d.every * sim.range(.3, .8)); if (BEGIN[d.move]) BEGIN[d.move](sim, e, d); },
+    start(sim, e, d) { e.wind = 0; e.rush = 0; e.cast = 0; e.rest = 0; if (d.every) e.cd = sim.secs(d.every * sim.range(.3, .8)); if (maiden(sim, e)) { e.hp = e.max *= 2; e.cd = sim.secs(.7); } if (BEGIN[d.move]) BEGIN[d.move](sim, e, d); },
     tick(sim, e, d, p) {
       if (paused(sim, e)) { e.wind = e.cast = e.rush = 0; e.rest = 0; if (d.atk) e.cd = sim.secs(sim.range(.7, 1.6)); act(sim, e, ''); }
       if (e.guardT && sim.S.tick > e.guardT) { e.guard = 0; e.guardT = 0; } if (d.shut) e.guard = e.wind > 0 || e.cast > 0 || e.rest > 0 || e.rush > 0 ? 0 : d.shut;
@@ -691,7 +693,7 @@ const KIT = {};
   });
   // The 11:55 Express: four tracks and a timetable that nobody keeps, least of all the train
   const TRACKS = [175, 355, 535, 715];
-  HEAD.choochoo = { hp: 2.4, gap: .5, parts: [['timetable:13', 'punch:5.8'], ['timetable:13', 'ring2:1.6', 'punch:5.8'], ['timetable:13', 'punch:5.8', 'ring2:1.6']], say: ['We apologise for the delay. WE DO NOT.', 'ALL trains! ALL tracks! Mind the gap, there is only ONE!'],
+  HEAD.choochoo = { hp: 2.4, gap: .5, parts: [['timetable:13', 'punch:5.8'], ['timetable:13', 'ring2:1.6', 'punch:5.8'], ['timetable:13', 'punch:5.8', 'ring2:1.6']], say: ['We apologize for the delay. WE DO NOT.', 'ALL trains! ALL tracks! Mind the gap, there is only ONE!'],
     begin(sim, e) { e.ghost = 1; }, clean(sim) { for (const z of sim.S.Z) if (z.look === 'track') { z.delay = 1e9; z.life = 0; } }, rest(sim, e) { go(sim, e, 800, 265, 1.6); } };
   Object.assign(STAR, {
     // eight beats a train: the signal goes red, on the third beat the platform may be changed, on the sixth it comes through. The last one never brakes in time
@@ -1050,7 +1052,7 @@ const KIT = {};
     cascade(sim, e, p) { return answer(sim, e, i => i < 2 ? Array.from({ length: 9 }, (_, j) => { const u = j / 8; return { x: 800 + (i ? -1 : 1) * (-560 + 1120 * u * u * .5 + 1120 * u * .5), y: 720 - 520 * D.sin(Math.PI * Math.min(1, u * 1.08)), r: 78, mute: j % 4 ? 1 : 0 }; }) : [-1, 1].flatMap(s => [0, 1, 2, 3].map(j => ({ x: 800 + s * 330, y: 175 + 180 * j, r: 92, mute: j ? 1 : 0 })))); },
   });
   // Moony Loony: the room is in two halves with nothing in between. The half where somebody stands burns after two bars; her two holes lead across
-  HEAD.moony = { hp: 2.2, gap: .5, parts: [['halfmoon:12', 'phases:5.8'], ['halfmoon:16', 'fan5:1.5', 'phases:5.8'], ['halfmoon:20', 'phases:5.8', 'fan5:1.5']], say: ['I bought them by the metre! HALF the metre was hole!', 'I am only FULL once a month! TODAY!'],
+  HEAD.moony = { hp: 2.2, gap: .5, parts: [['halfmoon:12', 'phases:5.8'], ['halfmoon:16', 'fan5:1.5', 'phases:5.8'], ['halfmoon:20', 'phases:5.8', 'fan5:1.5']], say: ['I bought them by the yard! HALF the yard was hole!', 'I am only FULL once a month! TODAY!'],
     begin(sim, e) { e.ghost = 1; }, clean(sim) { drop4(sim, 'half'); }, rest(sim, e) { go(sim, e, 800, 260, 1.4); } };
   Object.assign(STAR, {
     halfmoon(sim, e, p) { const c = clock(sim, e), m = e.mem, S = sim.S, N = 3 + (e.phase > 1); go(sim, e, 800 + (m.s || 0) * 330, 270, 1); if (!c || !c.hit) return; const w = Math.floor(c.b / 8), b = c.b % 8; if (!b && w) { strike(sim, e, 'laugh'); for (const q of S.E.slice()) if (q !== e && !q.dead && q.wait <= 0 && (q.x - 800) * m.s > 0) sim.hurt(q, 70 * TUNE.hp(sim), { by: -1, kind: 'song', proc: 0 }); sim.tell('halved', { d: m.s, x: 800 + m.s * 400, y: 450 }); } if (!b && w >= N) { S.mem.safe = 0; open(sim, e, 3); return true; } if (!b) { m.s = p.x > 800 ? 1 : -1; if (w % 2 === 1 || !S.mem.holes) { S.mem.holes = [[sim.range(340, 500), sim.range(270, 630)], [sim.range(1100, 1260), sim.range(270, 630)]]; sim.tell('holed', { x: 800, y: 450 }); } S.mem.holed = S.tick; const d = Math.round(8 * c.len), h = S.mem.holes[m.s > 0 ? 1 : 0], g = -m.s; sim.zone({ foe: true, look: 'half', shape: 'line', x: m.s > 0 ? 868 : 50, y: 450, a: 0, len: 682, r: 384, delay: d, life: d + 14, m: c.len, n: m.s, by: e.id }); S.mem.safe = [{ x: h[0], y: h[1], r: 40, hide: 1 }, ...[250, 650].map(y => ({ x: 800 + g * 470, y, r: 130, hide: 1 }))]; sim.tell('moonrise', { d: m.s, x: 800 + m.s * 400, y: 450 }); if (S.E.length < 9) for (let i = 0; i < 5; i++) sim.spawn('mite', 800 + m.s * 640, 200 + 125 * i, { wait: .8 }); } if (b === 4) { strike(sim, e, 'fan'); sim.fan(e.x, e.y, sim.angleTo(e), 5, .9, { v: 185, by: e.id }); } },

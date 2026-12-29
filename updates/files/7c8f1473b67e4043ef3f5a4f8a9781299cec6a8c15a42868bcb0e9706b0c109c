@@ -3,21 +3,22 @@
 //     S.songs = [{ h: hero, p: whose, at: tick of beat 0, left: ticks of fight, n: beats so far }], the newest last, never more than two. Two different ones: a DUET, the throws are lifted once, not twice; and once a room the crew dances.
 //   A DANCE: sim.dance({ boss: id }) or sim.dance({ crew: 1, h: hero }). The fight stands still, bullets are gone; marks light up on the floor one after another, two beats apart. Be on yours when its beat comes. Only walking.
 //     S.dance = { boss, h, bpm, at, marks: [{ x, y, t: tick }], off: [[dx, dy] for each performer], got: ['1' | '0' ... for each performer], i: next mark, end: tick }
-//   told: song { p, hero, secs, duet } songbeat { hero, n } songend { hero } | dance { boss, hero, secs (to the first mark), n, bpm } dancestep { p, i, ok, x, y } danced { boss, hero, good: 2 all | 1 half | 0, share }
+//   told: song { p, hero, title, secs, duet } songbeat { hero, n } songend { hero } | dance { boss, hero, secs (to the first mark), n, bpm } dancestep { p, i, ok, x, y } danced { boss, hero, good: 2 all | 1 half | 0, share }
 //   Everything is counted in ticks, so linked tablets and silent ones see the same beat; the sound starts its bar on `at`.
 const SONGS = {}, BOSS_BPM = { harborboss: 134.006, gardenboss: 132, operaboss: 138, refrainboss: 140, echoboss: 140, foundryboss: 147, frostboss: 136, dunesboss: 137.998, gateboss: 140.006, hush: 147, final: 150.003 };
 (() => {
   const live = e => !e.dead && !e.hid && e.wait <= 0, beat = s => 3600 / SONGS[s.h].bpm;
+  // second: the other song of a performer, chosen on her page (docs/wardrobe.md). It has the exact tempo and form of the first one, so the choice is only heard: finale films, dances and rules count the same beats. The choice lies in the number of her outfit (progress.js, WEAR.of(costume).song); SONGS[id].bpm holds for both.
   // ring(sim, s, q, big): what a press ON BEAT (big 1) or PERFECT (2) of q does besides, for three of them. No harm of its own. Told by groove.js.
   Object.assign(SONGS, {
-    sparkler: { bpm: 125.995, title: 'Signed In Fire', name: 'Written in Light', say: 'While it plays, every throw is bigger and hits harder' },
-    cherry: { bpm: 129.995, title: 'Short Fuse', name: 'Drum Kit', say: 'While it plays, every throw is bigger and hits harder' },
-    candle: { bpm: 122.0, title: 'Then Five', name: 'Everybody Count', say: 'While it plays, every throw is bigger and hits harder' },
-    fountain: { bpm: 114.0, title: 'Still Standing There', name: 'Silver Rain', say: 'Bigger, harder throws. Taps on the beat wash away the bullets near you', ring(sim, s, q, big) { sim.clearBullets(q.x, q.y, big > 1 ? 190 : 140); } },
-    wheel: { bpm: 133.995, title: "Can't Stop, Send Help", name: 'Faster, Faster', say: 'Bigger, harder throws. Every tap on the beat makes you faster', ring(sim, s, q) { const n = (q.mem.spin || [])[0] === s.at ? q.mem.spin[1] + 1 : 0; q.mem.spin = [s.at, n]; if (n < 8) sim.buff(q, 'song_spin' + n, s.left / TICKS, { rate: .05 }); } },
-    rocket: { bpm: 129.993, title: 'Up. (Hush.) Boom.', name: 'High Season', say: 'While it plays, every throw is bigger and hits harder' },
-    willow: { bpm: 117.998, title: 'Nobody Gets Away', name: 'Slow Song', say: 'Bigger, harder throws. Taps on the beat slow every foe down', ring(sim) { for (const e of sim.S.E) if (live(e)) sim.slow(e, .3, 1.2); } },
-    crackle: { bpm: 135.0, title: "Don't Blink", name: 'Egg Hunt', say: 'While it plays, every throw is bigger and hits harder' },
+    sparkler: { bpm: 125.995, title: 'Signed In Fire', about: 'Strict strings over a dirty dance bass', second: { title: 'Off Duty', about: 'Sunny disco. The strict one lets her hair down' }, name: 'Written in Light', say: 'While it plays, every throw is bigger and hits harder' },
+    cherry: { bpm: 129.995, title: 'Short Fuse', about: 'A brass band and one very big bang', second: { title: 'Softie', about: 'Bright synth pop. The loudest girl in town has a crush' }, name: 'Drum Kit', say: 'While it plays, every throw is bigger and hits harder' },
+    candle: { bpm: 122.0, title: 'Then Five', about: 'Dry, cool, counted to five', second: { title: 'Five More Minutes', about: 'Smooth funk. He will get up. Soon' }, name: 'Everybody Count', say: 'While it plays, every throw is bigger and hits harder' },
+    fountain: { bpm: 114.0, title: 'Still Standing There', about: 'Deep drums and silver rain', second: { title: 'Splash Zone', about: 'Stomping glam rock. The front rows get wet' }, name: 'Silver Rain', say: 'Bigger, harder throws. Taps on the beat wash away the bullets near you', ring(sim, s, q, big) { sim.clearBullets(q.x, q.y, big > 1 ? 190 : 140); } },
+    wheel: { bpm: 133.995, title: "Can't Stop, Send Help", about: 'Brass and guitars at full speed', second: { title: 'Comes Back to Me', about: 'Robot funk for spinning on your head' }, name: 'Faster, Faster', say: 'Bigger, harder throws. Every tap on the beat makes you faster', ring(sim, s, q) { const n = (q.mem.spin || [])[0] === s.at ? q.mem.spin[1] + 1 : 0; q.mem.spin = [s.at, n]; if (n < 8) sim.buff(q, 'song_spin' + n, s.left / TICKS, { rate: .05 }); } },
+    rocket: { bpm: 129.993, title: 'Up. (Hush.) Boom.', about: 'Piano, organ and one second of silence', second: { title: 'High Heels, High Places', about: 'Sleek garage pop. She takes the outside of the building' }, name: 'High Season', say: 'While it plays, every throw is bigger and hits harder' },
+    willow: { bpm: 117.998, title: 'Nobody Gets Away', about: 'Slow, spooky disco', second: { title: 'The Long Goodbye', about: 'A golden Latin party, and a guest who never leaves' }, name: 'Slow Song', say: 'Bigger, harder throws. Taps on the beat slow every foe down', ring(sim) { for (const e of sim.S.E) if (live(e)) sim.slow(e, .3, 1.2); } },
+    crackle: { bpm: 135.0, title: "Don't Blink", about: 'Dark club pop with a smirk', second: { title: 'Blame the Dragon', about: 'Loud pop-punk. It was not her fault' }, name: 'Egg Hunt', say: 'While it plays, every throw is bigger and hits harder' },
   });
   SONGS.crackle.fell = () => {}; // sim.js still calls it; it laid an egg by itself until 29 December
   // how much stronger (k) and bigger (g) a throw is while a song has taken over. groove.js asks for every throw
@@ -25,11 +26,13 @@ const SONGS = {}, BOSS_BPM = { harborboss: 134.006, gardenboss: 132, operaboss: 
   Sim.prototype.sung = function (p, big) { for (const s of this.S.songs || []) if (SONGS[s.h].ring) SONGS[s.h].ring(this, s, p, big); };
 
   // --- the takeover
+  // which song a performer sings: 0 the first, 1 the second; and what it is called
+  const pick = c => (typeof WEAR !== 'undefined' && WEAR.of(c).song ? 1 : 0); /* progress.js */ Object.defineProperties(SONGS, { pick: { value: pick }, name: { value: (hero, costume) => { const q = SONGS[hero] || {}; return pick(costume) && q.second ? q.second.title : q.title || ''; } } });
   Sim.prototype.singing = function (hero) { return (this.S.songs || []).find(s => !hero || s.h === hero) || null; };
   // p has finished her finale: her song takes the stage.
   Sim.prototype.sing = function (p) {
-    const S = this.S, L = S.songs || (S.songs = []), secs = TUNE.song, was = L.find(s => s.h === p.hero); if (was) { was.left = this.secs(secs); was.p = p.k; L.splice(L.indexOf(was), 1); L.push(was); return this.tell('song', { p: p.k, hero: p.hero, secs, duet: 0, again: 1 }); }
-    if (L.length > 1) this.unsing(L[0]); const duet = L.length > 0; if (duet) L[0].left = Math.max(L[0].left, this.secs(secs)); L.push({ h: p.hero, p: p.k, at: S.tick, left: this.secs(secs), n: -1 }); if (duet && !S.mem.duet) S.mem.duet = 1; this.tell('song', { p: p.k, hero: p.hero, secs, duet: duet ? 1 : 0 });
+    const S = this.S, L = S.songs || (S.songs = []), secs = TUNE.song, was = L.find(s => s.h === p.hero); if (was) { was.left = this.secs(secs); was.p = p.k; L.splice(L.indexOf(was), 1); L.push(was); return this.tell('song', { p: p.k, hero: p.hero, title: SONGS.name(p.hero, p.costume), secs, duet: 0, again: 1 }); }
+    if (L.length > 1) this.unsing(L[0]); const duet = L.length > 0; if (duet) L[0].left = Math.max(L[0].left, this.secs(secs)); L.push({ h: p.hero, p: p.k, at: S.tick, left: this.secs(secs), n: -1 }); if (duet && !S.mem.duet) S.mem.duet = 1; this.tell('song', { p: p.k, hero: p.hero, title: SONGS.name(p.hero, p.costume), secs, duet: duet ? 1 : 0 });
   };
   Sim.prototype.unsing = function (s) { this.S.songs.splice(this.S.songs.indexOf(s), 1); this.tell('songend', { hero: s.h }); };
   Sim.prototype.songs = function () {
