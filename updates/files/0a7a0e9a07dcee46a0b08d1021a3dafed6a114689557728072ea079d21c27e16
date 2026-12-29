@@ -66,7 +66,7 @@ var UIX = window.UIX || {};
       ${go ? X.beatBtn('goon', 'Go on!', { sub: `${X.stageName(go.stage)}, ${go.room >= go.of ? 'the boss' : `room ${go.room + 1} of ${go.of}`}` }) : X.beatBtn('play', 'Play!', { sub: first() ? 'Press when the ring closes' : 'Next: ' + X.stageName(X.newest()) })}
       <div class="nyc" hidden data-keep><i>${X.burst()}</i><small>Midnight in</small><b></b></div>`; }, tick(dt) { nyTick(); logoTick(dt); titleSky(); X.beatBtnTick(); if ((away += dt) > 1.6) heat(dt); }, open() { hop = -1; away = 0; set = null; nyWas = ''; }, back() { /* nowhere to go */ } };
   A.goon = () => X.beatHit(() => { if (!App.goOn()) { X.toast('That show cannot go on. Start a new one'); X.redraw(false, true); } });
-  A.go = a => UI.go(a); A.play = () => X.beatHit(() => UI.go('performer')); // the owner, 29 December (his kids found no way to change): Play always leads to the performers, then to the level, then to the show
+  A.go = a => UI.go(a); A.play = () => X.beatHit(() => UI.go('performer')); // the owner, 29 December: Play always leads to the performers, then to the level, then to the show
   A.change = () => UI.go('performer', { from: UI.name === 'map' || UI.name === 'end' ? 'map' : '' });
   // Into a stage. No scene before it: what it is about stands on the level page (STORY.goal).
   // Who goes on stage, large, with the way to change it: on the level page and on the results.
