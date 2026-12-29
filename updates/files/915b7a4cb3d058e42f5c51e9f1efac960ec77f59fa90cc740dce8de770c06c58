@@ -51,7 +51,7 @@ class Net {
   rest() { this.quiet(); AndroidLink.stop(); this.on.change(); }
   connect(id) { const f = this.found.find(q => q.id === id); if (!f) return; if (!f.same) { AndroidLink.connect(id, this.asking(f.key)); setTimeout(() => { if (this.trouble === 'version') AndroidLink.stop(); }, 3000); return this.fail('version'); } /* knock all the same: then the other one says it too */ this.key = f.key; this.hostPid = f.pid; this.state = 'asking'; AndroidLink.connect(id, this.asking(f.key)); clearTimeout(this.giveUp); this.giveUp = setTimeout(() => { if (this.state === 'asking') this.fail('other'); }, this.want && this.quick ? 15000 : this.auto ? 30000 : 90000); /* invited: nobody has to say yes, so no answer means that game has been closed */ this.on.change(); } // the other one may take a while to see the question and say yes
   answer(id, yes) { const a = this.asks.find(q => q.id === id); if (!a) return; this.asks = this.asks.filter(q => q !== a); if (yes && this.peers.length < MAX_PLAYERS - 1) { this.welcome = this.welcome || {}; this.welcome[id] = { ...a, at: performance.now() }; AndroidLink.accept(id); } else AndroidLink.reject(id); this.on.change(); }
-  quiet() { this.slips = 0; this.guests = new Set(); this.want = null; clearTimeout(this.giveUp); clearTimeout(this.again); clearTimeout(this.turn); this.call = false; this.peers = []; this.found = []; this.asks = []; this.welcome = {}; this.state = 'off'; this.open = this.auto = false; }
+  quiet() { this.slips = this.making = 0; this.guests = new Set(); this.want = null; clearTimeout(this.giveUp); clearTimeout(this.again); clearTimeout(this.turn); this.call = false; this.peers = []; this.found = []; this.asks = []; this.welcome = {}; this.state = 'off'; this.open = this.auto = false; }
   hide() { this.open = this.call = false; if (this.state !== 'off' && this.isHost && AndroidLink.hide && this.peers.every(p => p.up)) AndroidLink.hide(); }
   leave() { if (this.state === 'off') return; for (const p of this.peers) this.say(p, { t: 'bye' }); this.quiet(); const s = this.stopping = {}; setTimeout(() => { if (this.stopping === s && this.state === 'off') AndroidLink.stop(); }, 800); this.on.change(); }
   // Host, outside a show: a guest who has been silent for long (its goodbye was lost, its tablet is empty) gives the place back. Friends still find each other again.
@@ -69,7 +69,7 @@ class Net {
     if (e.e === 'found') {
       if (this.isHost) return;
       if (this.state === 'lost') {
-        if (who.key === this.key) AndroidLink.connect(e.id, this.asking(this.key));
+        if (who.key === this.key) { if (performance.now() < (this.making || 0)) return; this.making = performance.now() + 45000; AndroidLink.connect(e.id, this.asking(this.key)); }
         else if (who.pid === this.hostPid) { const p = this.peers[0]; this.quiet(); AndroidLink.stop(); this.on.gone(p, false, true); this.on.change(); } // the host's game was closed and opened again: that race is gone, so start over
         return;
       }
@@ -82,13 +82,13 @@ class Net {
       const known = this.peers.find(p => p.pid === who.pid), pal = this.pals.guests[who.pid];
       if (!this.isHost || who.key !== this.key) return AndroidLink.reject(e.id);
       if (!who.same) { AndroidLink.reject(e.id); if (!this.peers.length && (!this.auto || this.call)) { this.trouble = 'version'; this.on.change(); } return; } // both tablets say why
-      if (known) { this.welcome[e.id] = { id: e.id, ...who, at: performance.now() }; return AndroidLink.accept(e.id); } // one of ours coming back
+      if (known) { this.making = performance.now() + 45000; this.welcome[e.id] = { id: e.id, ...who, at: performance.now() }; return AndroidLink.accept(e.id); } // one of ours coming back
       for (const k in this.welcome) if (performance.now() - (this.welcome[k].at || 0) > 15000) delete this.welcome[k]; /* that yes never led to a link */ if (this.peers.length + this.asks.length + Object.keys(this.welcome).length >= MAX_PLAYERS - 1 || !this.open) return AndroidLink.reject(e.id);
       if (who.tablet && this.guests.has(who.tablet)) { this.welcome[e.id] = { id: e.id, ...who, at: performance.now() }; return AndroidLink.accept(e.id); } // we invited it
       if (pal && who.pass && pal.pass === who.pass) { this.welcome[e.id] = { id: e.id, ...who, at: performance.now() }; return AndroidLink.accept(e.id); } // played here before
       if (who.auto) return AndroidLink.reject(e.id); // it remembers us but we don't know it: only a person may ask the YES question
       this.asks.push({ id: e.id, ...who }); this.on.change();
-    } else if (e.e === 'linked') {
+    } else if (e.e === 'linked') { this.making = 0;
       if (this.isHost) {
         const w = this.welcome[e.id]; delete this.welcome[e.id]; if (!w) return;
         let p = this.peers.find(q => q.pid === w.pid); const back = !!p;
@@ -104,8 +104,8 @@ class Net {
       const p = this.peers.find(q => q.id === e.id) || (e.id === undefined ? this.peers[0] : null); if (p) this.down(p);
       this.asks = this.asks.filter(q => q.id !== e.id); this.on.change();
     } else if (e.e === 'msg') { const p = this.peers.find(q => q.id === e.id) || this.peers[0]; let m; try { m = JSON.parse(e.d); } catch (x) { return; } if (p) this.receive(p, m); }
-    else if (e.e === 'refused') { if (this.isHost) delete this.welcome[e.id]; if (this.state === 'lost') this.retry(1500); else if (!this.isHost && this.trouble !== 'version') this.fail('refused'); }
-    else if (e.e === 'error') {
+    else if (e.e === 'refused') { this.making = 0; if (this.isHost) delete this.welcome[e.id]; if (this.state === 'lost') this.retry(1500); else if (!this.isHost && this.trouble !== 'version') this.fail('refused'); }
+    else if (e.e === 'error') { this.making = 0;
       if (this.isHost && !this.peers.length) { this.welcome = {}; this.asks = []; } // who had asked has to ask again
       const ours = ['bluetooth', 'permission', 'settings', 'location', 'play'].includes(e.why); // Android asked the player something: don't ask again and again
       if (e.why === 'permission' || e.why === 'settings' || e.why === 'play') { this.pals.ok = false; this.on.save(); }
@@ -130,6 +130,7 @@ class Net {
   // Look for the host again, and start over now and then in case the search got stuck.
   retry(ms) { clearTimeout(this.again); this.again = setTimeout(() => {
     if (document.hidden) return this.retry(1500);
+    const now = performance.now(), wait = (this.making || 0) - now; if (wait > 0 || this.peers.length && now - (this.ticked || now) > 1500) return this.retry(Math.max(1000, wait)); /* looking or calling again ends every connection in Link.java: not while one is being made (making: until then, unless Android says how it ended), nor before this page, having stood still, has read what came */
     if (this.isHost) { if (this.auto || this.peers.some(p => !p.up)) AndroidLink.host(this.advert()); } else if (this.state === 'near') { this.found = []; AndroidLink.join(); } else if (this.state === 'lost') { AndroidLink.join(); this.retry(20000); } else if (this.auto && this.state === 'looking') { this.found = []; AndroidLink.join(); this.retry(45000); }
   }, ms); }
 

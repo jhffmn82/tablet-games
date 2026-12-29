@@ -103,7 +103,7 @@ const App = (() => {
     if (stage && typeof UI !== 'undefined' && UI.name === 'scene' && UI.data && UI.data.id === 'opening' && typeof OPENING !== 'undefined') return OPENING.draw(V, A.cue, dt, stage.cast.map(q => q.h));
     menuT += dt; const s = stage || { cast: [] }, c = typeof s.cam === 'function' ? s.cam(s.cast, dt) : Array.isArray(s.cam) ? s.cam : CAMS[s.cam] || CAMS.full, k = eye ? ease(typeof s.cam === 'function' ? 18 /* it follows somebody and is smooth by itself */ : 5, dt) : 1, want = [...c[0], ...c[1], c[2], ((s.at === undefined ? .5 : s.at) - .5) * 2]; eye = eye ? eye.map((q, i) => q + (want[i] - q) * k) : want;
     V.light({ sun: [-.45, .7, .75], color: '#fff6ec', sky: '#a99cf0', rim: '#ffd9a0', fog: '#140f38', fogFrom: 30, fogTo: 70, top: '#120c34', bottom: '#4a2478', shadow: { x: 0, y: 1, z: 0, size: s.cam === 'wide' || s.cam === 'row' ? 4.5 : 2.4 } }); V.cam({ from: eye.slice(0, 3), at: eye.slice(3, 6), fov: eye[6], shift: eye[7] }); FX.dim = 1;
-    const st = LOOKS.stage[s.set]; if (st && st.draw) { if (!halls[s.set]) { halls[s.set] = new Sim(Progress.cfg(A.save, { stage: s.set, hero: 'sparkler', seed: 505 /* not the seed of the shows warmed up behind the menus: the set piece takes them for one show and goes out */ })); if (st.start) st.start(); } if (s.lit !== undefined) { const S = halls[s.set].S; S.room = Math.round(s.lit * ((S.route || []).length || 12)); } /* lit: 0..1, how much of the stage's set piece burns (UI thread: title, level select) */ if (st.light) V.light({ ...st.light, shadow: { x: 0, y: 1, z: 0, size: 5 } }); st.draw(V, halls[s.set], menuT); } else A.disc(menuT, s.set !== 'dark');
+    const st = LOOKS.stage[s.set]; if (st && st.draw) { if (!halls[s.set]) { halls[s.set] = new Sim(Progress.cfg(A.save, { stage: s.set, hero: 'sparkler', seed: 505 /* not the seed of the shows warmed up behind the menus: the set piece takes them for one show and goes out */ })); halls[s.set].S.hall = 1; /* always on the great floor, the one of the boss: no new painting on the way in or out */ if (st.start) st.start(); } if (s.lit !== undefined) { const S = halls[s.set].S; S.room = Math.round(s.lit * ((S.route || []).length || 12)); } /* lit: 0..1, how much of the stage's set piece burns (UI thread: title, level select) */ if (st.light) V.light({ ...st.light, shadow: { x: 0, y: 1, z: 0, size: 5 } }); st.draw(V, halls[s.set], menuT); } else A.disc(menuT, s.set !== 'dark');
     for (const q of s.cast) { if (q.h) { q.t = (q.t || 0) + dt; const M = typeof Snd !== 'undefined' && Snd.beat > 0 && Snd.bpm ? Snd.beat * Snd.bpm / 60 : 0; q.h.step(dt, M && q.pose !== 'idle' && DANCES.includes(q.pose) ? { act: q.pose, at: q.t, beat: M, x: 0, z: 0, turn: 0, run: 0, eyes: q.eyes /* looks at us, whatever the dance does */ } : null); q.h.draw({ x: q.x, y: q.y || 0, z: q.z, turn: q.turn, size: q.size }); } else other(q, menuT); } FX.step(dt); FX.draw();
   };
   const DANCES = ['dance', 'win'];                                          // these follow the music when there is some
@@ -115,11 +115,11 @@ const App = (() => {
 
   // --- head pictures from the models: the canvas comes back at once and is painted in one of the next pictures
   const faces = {}, todo = [];
-  A.face = (id, costume = 0, mood = '') => { if (!(LOOKS.hero && HEROES[id]) || typeof STARS !== 'undefined' && !STARS[id]) return null; const k = [id, costume, mood].join(); if (!faces[k]) { const c = faces[k] = document.createElement('canvas'); c.width = c.height = 256; todo.push([c, id, costume, mood]); } return faces[k]; };
+  A.face = (id, costume = 0, mood = '') => { costume &= 15; if (!(LOOKS.hero && HEROES[id]) || typeof STARS !== 'undefined' && !STARS[id]) return null; const k = [id, costume, mood].join(); if (!faces[k]) { const c = faces[k] = document.createElement('canvas'); c.width = c.height = 256; c.made = 0; /* 1: painted */ todo.push([c, id, costume, mood]); } return faces[k]; };
   const paintFace = () => {
     let n = 0; if (typeof Forge !== 'undefined') { n = todo.findIndex(q => !Forge.busy(q[1], q[2])); if (n < 0) return; } const [c, id, costume, mood] = todo.splice(n, 1)[0], h = LOOKS.hero(id, costume), H = HEROES[id]; if (!h) return; h.play('idle', { loop: true }); if (mood) h.face(mood); for (let i = 0; i < 40; i++) h.step(1 / 60, null); const head = h.at && h.at('head') || [0, 1.5, 0];
     V.begin(0); V.light({ sun: [-.45, .7, .75], color: '#fff6ec', sky: '#b9b0f0', rim: '#ffd9a0', fog: H.dark || '#241a5c', fogFrom: 40, fogTo: 90, top: H.dark || '#241a5c', bottom: H.color, shadow: { x: 0, y: 1, z: 0, size: 1.5 } }); V.cam({ from: [head[0] + .3, head[1] + .1, head[2] + 2.3], at: [head[0], head[1] + .05, head[2]], fov: 17 }); h.draw({ x: 0, y: 0, z: 0, turn: .12, size: 1 }); V.end();
-    const w = V.canvas.width, t = V.canvas.height, q = Math.min(w, t); c.getContext('2d').drawImage(V.canvas, (w - q) / 2, (t - q) / 2, q, q, 0, 0, 256, 256);
+    const w = V.canvas.width, t = V.canvas.height, q = Math.min(w, t); c.getContext('2d').drawImage(V.canvas, (w - q) / 2, (t - q) / 2, q, q, 0, 0, 256, 256); c.made = 1;
   };
 
   // --- builds what the next show needs, one small piece a call, while a menu is up. false: nothing left
@@ -142,7 +142,7 @@ const App = (() => {
 
   // --- the loading screen (main.js shows it): everything that used to be built and painted while somebody was already pressing buttons is done first, one short piece after the other, so that the bar keeps moving.
   // One call, one picture. Answers how much is done, 0 to 1; exactly 1: come in. Slow computers don't wait for ever: after MUST seconds only what the first minutes need, after MOST seconds in any case; the rest is then built behind the menus, as before.
-  const MUST = 9, MOST = 24; let load = null;
+  const MUST = 6, MOST = 14; let load = null;
   A.prepare = () => {
     const F = typeof Forge !== 'undefined' ? Forge : { left: 0, busy: () => false }, s = A.save, t = performance.now(); if (!load) load = { t, forge: Math.max(1, F.left), at: 0, step: 0, n: 0, hud: 0 };
     const L = load, secs = (t - L.t) / 1000, need = [s.hero, ...(!s.seen.opening && typeof STORY !== 'undefined' ? STORY.scenes.opening.cast : [])], cold = need.some(id => F.busy(id, s.heroes[id] ? s.heroes[id].costume | 0 : 0)); if (UI.name !== 'ticket' || secs > MOST) return 1; // a friend's show came first
