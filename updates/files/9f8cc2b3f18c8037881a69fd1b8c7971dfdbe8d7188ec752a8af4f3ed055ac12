@@ -1,0 +1,62 @@
+// Moving around in menus: one focus, moved by keys, gamepad or finger; the same confirm and back everywhere. Owner: UI thread.
+// Anything with data-do can be focused. data-first: where the focus begins. data-adj="name": left and right call X.adj[name](-1 | 1) instead of moving on. data-skip: only by its key or a tap.
+var UIX = window.UIX || {};
+(() => {
+  const X = UIX; let box = null, at = null, since = 0, down = null, wait = 0; const memory = {}; X.act = X.act || {}; X.adj = X.adj || {};
+  const items = () => box ? X.qa('[data-do]:not([data-skip])', box).filter(e => e.offsetWidth && !e.closest('[hidden]')) : [];
+  const keyOf = e => e ? e.dataset.do + '|' + e.dataset.a : '';
+  X.focused = () => at;
+  X.focus = (e, quiet) => { if (e === at) return; if (at) at.classList.remove('on-focus'); at = e || null; if (at) { at.classList.add('on-focus'); if (box) memory[box.dataset.mem || ''] = keyOf(at); const f = X.onFocus[box.dataset.mem]; if (f) f(at.dataset.do, at.dataset.a, at); if (!quiet) X.fx('move'); } };
+  X.onFocus = {}; // page name -> what a page does when the focus moves: (act, arg, element)
+  // From now on this box has the focus. guard: ms during which nothing is confirmed, for whoever is still hammering.
+  X.take = (el, { guard = 120, fresh = false } = {}) => { box = el; since = performance.now() + guard; down = null; if (at && !(el && el.contains(at))) { at.classList.remove('on-focus'); at = null; } if (!el) return; if (!at) { const L = items(), m = !fresh && memory[el.dataset.mem || '']; X.focus(L.find(e => m && keyOf(e) === m) || L.find(e => e.hasAttribute('data-first')) || L[0] || null, true); } };
+  X.refocus = () => { if (!box) return; const m = memory[box.dataset.mem || ''], L = items(), same = L.find(e => keyOf(e) === m); if (at && box.contains(at) && at.dataset.do && (!same || same === at)) { at.classList.add('on-focus'); return; } if (at) at.classList.remove('on-focus'); at = null; /* a redrawn page may have made another button of the one that had the focus */ X.focus(L.find(e => keyOf(e) === m) || L.find(e => e.hasAttribute('data-first')) || L[0] || null, true); };
+  X.step = (dx, dy) => {
+    if (!box) return; if (X.onStep && X.onStep(dx, dy)) return; if (at && dx && at.dataset.adj) { X.adj[at.dataset.adj](dx, at); return; } const L = items(); if (!at || !L.includes(at)) { X.focus(L[0]); return; }
+    const r = at.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let best = null, bd = 1e9;
+    for (const e of L) { if (e === at) continue; const q = e.getBoundingClientRect(), x = q.left + q.width / 2 - cx, y = q.top + q.height / 2 - cy, on = dx ? x * dx : y * dy; const gap = dx ? (dx > 0 ? q.left - r.right : r.left - q.right) : (dy > 0 ? q.top - r.bottom : r.top - q.bottom); if (on <= 4 || gap < -Math.min(dx ? q.width : q.height, dx ? r.width : r.height) * .55) continue;
+      const over = dx ? Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) : Math.min(r.right, q.right) - Math.max(r.left, q.left), side = over > 0 ? Math.abs(dx ? y : x) * .15 : Math.abs(dx ? y : x) * 2 + 60, d = Math.max(0, gap) + on * .2 + side; if (d < bd) { bd = d; best = e; } }
+    // The big beat button stands alone on the right: up and down lead from it to the next thing as well, no key is dead on the first screen.
+    if (!best && dy && at.classList.contains('bbt')) best = L.filter(e => e !== at && !e.classList.contains('back')).map(e => [e, e.getBoundingClientRect()]).sort((a, b) => Math.hypot(a[1].right - r.left, a[1].top - cy) - Math.hypot(b[1].right - r.left, b[1].top - cy)).map(q => q[0])[0];
+    if (best) X.focus(best);
+  };
+  X.fire = e => { e = e || at; if (!e || !box || performance.now() < since) return; if (e.classList.contains('off')) { X.fx('no'); e.classList.remove('nope'); void e.offsetWidth; e.classList.add('nope'); if (X.act.why) X.act.why(e.dataset.do, e.dataset.a); return; } const f = X.act[e.dataset.do]; e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); const n = X.fxN; if (f) f(e.dataset.a, e); if (X.fxN === n && e.dataset.do !== 'back') X.fx('ok'); }; // what an action says itself (no, bought, chosen) takes the place of the plain press
+  X.back = () => { if (box && performance.now() > since - 60) { X.fx('back'); X.act.back(); } };
+
+  // --- keys. What was pressed is done in the next picture (X.navTick), never inside the key event: input.js must first see the key while the menu is still up.
+  const DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] }, OK = ['Enter', 'NumpadEnter', 'Space', 'KeyJ'], BACK = ['Escape', 'Backspace'], todo = [];
+  X.anyKey = null; // a page that waits for any press sets this: f(true) for back
+  addEventListener('keydown', e => {
+    if (e.target && e.target.tagName === 'INPUT') { if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape') { e.preventDefault(); e.target.blur(); } return; } if (e.ctrlKey && /^[-+=0]$/.test(e.key) || /^(Page|Home|End)/.test(e.code)) e.preventDefault(); if (e.ctrlKey || e.metaKey || e.altKey || /^F\d/.test(e.key) || !UI.busy) return; const c = e.code, d = DIR[c]; if (d || OK.includes(c) || BACK.includes(c) || c === 'Tab') e.preventDefault(); X.setDevice('keys');
+    if (X.anyKey) { if (!e.repeat) todo.push(['any', BACK.includes(c)]); return; } if (d) todo.push(['step', ...d]); else if (e.repeat) return; else if (OK.includes(c)) todo.push(['ok']); else if (BACK.includes(c) || c === 'KeyP') todo.push(['back']); else if (c === 'KeyQ' || c === 'KeyE') todo.push(['tab', c === 'KeyE' ? 1 : -1]); else if (/^(Digit|Numpad)[1-9]$/.test(c)) todo.push(['digit', +c.slice(-1)]);
+  });
+  const DO = { any: b => X.anyKey && X.anyKey(b), step: (x, y) => !X.anyKey && X.step(x, y), ok: () => !X.anyKey && X.fire(), back: () => !X.anyKey && X.back(), tab: n => X.onTab && X.onTab(n), digit: n => X.onDigit && X.onDigit(n) };
+
+  // --- gamepad, looked at in every picture. Only a new press counts, never one held since before a page opened.
+  const was = {}; let held = '', again = 0;
+  X.navTick = dt => {
+    let list = []; try { list = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(p => p && p.connected); } catch (e) { /* not allowed in this frame */ }
+    let dir = null; const now = {}; for (const g of list) { g.buttons.forEach((b, i) => { if (b.pressed) now[i] = 1; }); const x = g.axes[0] || 0, y = g.axes[1] || 0; if (Math.abs(x) > .55 || Math.abs(y) > .55) dir = Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)]; }
+    if (now[12]) dir = [0, -1]; if (now[13]) dir = [0, 1]; if (now[14]) dir = [-1, 0]; if (now[15]) dir = [1, 0]; const hit = i => now[i] && !was[i], any = Object.keys(now).some(i => !was[i]), k = dir ? dir.join() : '';
+    if (UI.busy) { if (any || dir) X.setDevice('pad'); if (dir) { if (k !== held) { todo.push(['step', ...dir]); again = .38; } else if ((again -= dt) <= 0) { todo.push(['step', ...dir]); again = .11; } }
+      if (X.anyKey) { if (any) todo.push(['any', !!hit(1)]); } else if (hit(0)) todo.push(['ok']); else if (hit(1)) todo.push(['back']); else if (hit(9)) todo.push([UI.name === 'pause' ? 'back' : 'ok']); else if (hit(4)) todo.push(['tab', -1]); else if (hit(5)) todo.push(['tab', 1]); }
+    held = k; for (const i in was) delete was[i]; Object.assign(was, now);
+    const q = todo.splice(0), at0 = UI.name; for (const [n, ...a] of q) { if (UI.name !== at0) break; DO[n](...a); }
+  };
+
+  // --- finger and mouse. A press counts when it is lifted inside what it began on.
+  // X.hover: the focus came from a mouse passing by, X.tapped: this action came from a click or a tap. In a strip of pictures (performers, stages) passing by picks nothing, a tap picks, the big button goes on.
+  X.pointers = root => {
+    const of = e => { const t = e.target.closest && e.target.closest('[data-do]'); return t && box && box.contains(t) ? t : null; };
+    root.addEventListener('pointerdown', e => { if (!UI.busy) return; X.setDevice(e.pointerType === 'mouse' ? 'keys' : 'touch'); if (X.anyKey) { todo.push(['any', !!(e.target.closest && e.target.closest('[data-do="skip"]'))]); return; } const t = of(e); down = t; if (t) { X.focus(t, true); t.classList.add('down'); } else if (X.onPress) X.onPress(e); });
+    root.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && UI.busy && !X.anyKey && !e.buttons) { const t = of(e); if (t && !t.hasAttribute('data-skip')) { X.hover = true; X.focus(t); X.hover = false; } } if (X.onDrag && UI.busy) X.onDrag(e); });
+    const up = e => { const t = down; down = null; if (t) t.classList.remove('down'); if (X.onLift) X.onLift(e); if (!t || e.type === 'pointercancel' || !UI.busy) return; const r = t.getBoundingClientRect(); if (e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8) { const s = t.dataset.adj && t.querySelector('[data-bar]'); if (s) { const q = s.getBoundingClientRect(); if (e.clientX > q.left - 20) { X.act[t.dataset.do](String(Math.max(0, Math.min(1, (e.clientX - q.left) / q.width))), t, true); return; } } X.tapped = true; X.fire(t); X.tapped = false; } };
+    root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up);
+    // In a frame of another site (itch.io) the keys belong to the page around it until the frame has the focus.
+    const claim = () => { if (!document.hasFocus()) window.focus(); }; for (const n of ['pointerdown', 'pointerup', 'click']) addEventListener(n, claim, true);
+    for (const n of ['contextmenu', 'dragstart', 'selectstart']) addEventListener(n, e => e.preventDefault()); addEventListener('wheel', e => { e.preventDefault(); if (!e.ctrlKey && X.onWheel) X.onWheel(e); }, { passive: false }); for (const n of ['gesturestart', 'gesturechange']) addEventListener(n, e => e.preventDefault()); addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  };
+  // Android's Back arrives as a pretended Escape, and volume keys as keys: neither means that somebody has a keyboard.
+  const noKeyboard = () => { const e = window.event; return X.device === 'touch' && e && /^key/.test(e.type) && (!e.isTrusted || /Escape|Back$|Volume|Power|Media|Unidentified/.test(e.key + ' ' + e.code) && e.code !== 'Backspace'); };
+  X.setDevice = d => { if (d === 'keys' && noKeyboard()) { App.device = X.device; return; } if (d === X.device) return; X.device = App.device = d; if (X.root) { X.root.dataset.device = d; if (X.redraw) X.redraw(); } };
+})();

@@ -1,0 +1,3 @@
+// The other end of forge.js: the same files, without a page and without drawing. Owner: lead.
+importScripts('util.js', 'geo.js', 'body.js', 'heroes-look.js');
+onmessage = e => { const { k, id, co, fine } = e.data; let mesh = null; try { const m = Star.build(id, co, fine).mesh; mesh = { data: m.data, index: m.index, n: m.n, tris: m.tris, r: m.r }; } catch (x) { console.error(x); } postMessage({ k, mesh }, mesh ? [mesh.data, mesh.index.buffer] : []); };

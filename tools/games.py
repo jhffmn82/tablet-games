@@ -12,17 +12,20 @@ GAMES = {   # flavor: (repo, folder in it, what the game loads, name of the fini
     'doodle': ('doodle-heat', '.', ['index.html', 'style.css', 'js', 'fonts'], 'doodle-heat.apk'),
     'trucks': ('monster-trucks', 'www', ['index.html', 'ui.css', 'js', 'img', 'fonts'], 'rumble-trucks.apk'),
     'ninjas': ('ninja-survivors', 'www', ['index.html', 'ui.css', 'js', 'img', 'fonts'], 'spirit-ninjas.apk'),
+    'fireworks': ('fireworks-game', 'www', ['index.html', 'ui.css', 'js', 'snd', 'art', 'fonts'], 'fireworks-extravaganza.apk'),
 }
-OWN = {'trucks', 'ninjas'}    # have their own Android project and version number, in their own folder. The others share android/ here.
+OWN = {'trucks', 'ninjas', 'fireworks'}    # have their own Android project and version number, in their own folder. The others share android/ here.
                     # They are published from inside a finished app, because their folder may be half-changed
 UNPACKED = {}       # game: (folder with the files from inside that app, the app's version number)
 # Goes on the install page the first time the game is published. A game that isn't here is written on the page by hand first
-CARD = {'doodle': '''  <div class="game"><div class="pic"><img src="icons/doodle.png" alt=""></div><div><h3>Doodle Heat</h3><p>One draws, the other guesses out loud. Flames mean close, ice means way off. For two tablets.</p></div>
+CARD = {'fireworks': '''  <div class="game"><div class="pic"><img src="icons/fireworks.png" alt=""></div><div><h3>Fireworks Extravaganza</h3><p>Dance, dodge and set off fireworks on the beat. Eight performers, eight stages. One to four tablets.</p></div>
+    <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/fireworks-extravaganza.apk">Install <small>39 MB</small></a></div>
+''', 'doodle': '''  <div class="game"><div class="pic"><img src="icons/doodle.png" alt=""></div><div><h3>Doodle Heat</h3><p>One draws, the other guesses out loud. Flames mean close, ice means way off. For two tablets.</p></div>
     <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/doodle-heat.apk">Install <small>1 MB</small></a></div>
 ''', 'trucks': '''  <div class="game"><div class="pic"><img src="icons/trucks.png" alt=""></div><div><h3>Rumble Trucks</h3><p>Monster truck racing with tomato cannons, a giant duck and a dragon. One to four tablets.</p></div>
     <a class="get" href="https://github.com/jhffmn82/tablet-games/releases/latest/download/rumble-trucks.apk">Install <small>1 MB</small></a></div>
 '''}
-HOW = {'doodle': '<p>In Doodle Heat, one taps <b>Start a game</b> and the other taps <b>Join a game</b>. Open it once on Wi-Fi first, so the tablet can fetch what it needs to hear guesses.</p>\n', 'trucks': '<p>In Rumble Trucks, tap <b>TOGETHER</b> on every tablet. One taps <b>HOST</b>. The others tap <b>JOIN</b> and pick the host\'s name, then the host taps <b>YES</b>.</p>\n'}
+HOW = {'fireworks': '<p>In Fireworks Extravaganza, tap <b>Play together</b>, then <b>Invite</b>, and tap the name of the other tablet. It pops up there, even if the game is closed. The game must have been opened once on both tablets, and Bluetooth must be on.</p>\n', 'doodle': '<p>In Doodle Heat, one taps <b>Start a game</b> and the other taps <b>Join a game</b>. Open it once on Wi-Fi first, so the tablet can fetch what it needs to hear guesses.</p>\n', 'trucks': '<p>In Rumble Trucks, tap <b>TOGETHER</b> on every tablet. One taps <b>HOST</b>. The others tap <b>JOIN</b> and pick the host\'s name, then the host taps <b>YES</b>.</p>\n'}
 
 
 def unpack(game, apk):

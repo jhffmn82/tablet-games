@@ -1,0 +1,13 @@
+// Starts everything. Owner: lead.
+(() => {
+  const fail = m => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#120c34;color:#fff;font:600 18px sans-serif;text-align:center;padding:30px;z-index:99'; d.textContent = m; document.body.append(d); };
+  // a moment later, so that the page can show its first words before the shaders are translated
+  const go = () => {
+  if (/[?&]test/.test(location.search)) V.keep = 1; try { const t0 = performance.now(); V.start(document.getElementById('view')); window.startTimes = [['shaders', performance.now() - t0]]; } catch (e) { fail('This game needs WebGL2. Please try a current Chrome, Edge or Firefox with hardware acceleration switched on.'); throw e; }
+  const T = window.startTimes, lap = (n, f) => { const a = performance.now(); f(); T.push([n, performance.now() - a]); }; for (const k in LOOKS.setup || {}) lap(k, () => LOOKS.setup[k](V)); lap('save', () => { App.load(); App.forge(); }); lap('ui', () => { UI.start(); UI.go('title'); }); let last = performance.now(), hand = false, wrong = 0, work = 0;
+  const loop = now => { requestAnimationFrame(loop); if (hand) return; const ms = now - last; last = now; const dt = clamp(ms / 1000, 0, .15); if (ms < 250) App.sharpen(ms, Math.min(dt, .05), work); const w0 = performance.now(); try { App.frame(dt, 1); } catch (e) { if (++wrong < 6) console.error(e); try { V.end(); } catch (q) { /* the next picture starts afresh */ } } work = performance.now() - w0; }; requestAnimationFrame(loop);
+  window.Test = { hand(on = true) { hand = on; }, frames(n, dt = 1 / 60) { for (let i = 0; i < n; i++) App.frame(dt); } }; // tests turn the clock by hand
+  };
+  let gone = 0; const once = () => { if (!gone++) go(); }; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(once, 0))); setTimeout(once, 600); // hidden pages get no pictures
+  document.addEventListener('visibilitychange', () => { if (document.hidden && App.save) App.pause(); });
+})();

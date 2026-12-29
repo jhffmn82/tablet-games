@@ -1,0 +1,49 @@
+// Rooms that go by the beat. Owner: lead. Rules only; pictures in songs-look.js (S0.draw), words in ui. Loaded after stages.js.
+//   sim.pulse() = { n: number of the beat, hit: true on its first tick, u: 0..1 inside the beat, bpm, len: ticks of a beat }. It follows the newest performer's song while one is on, otherwise the stage's own music.
+//   Hazards for a room (stages.js):
+//   { do: 'steps', cols: 8, rows: 4, set: ['check', 'cols', 'rows', 'ring', 'halves', 'cross'], rest: 1 }  every fourth beat squares light up, count 3, 2, 1 and strike on the next bar: performers lose a heart, foes burn. Every pattern leaves a free square next to each bad one.
+//   { do: 'salute', list: [[x, y], ..], bars: 2, need: 6 }  mortars. One calls, its ring closes on the last beat of `bars` bars; whoever stands beside it then sets it off: a large bang that hurts foes and clears bullets. `need` of them: the grand salute empties the room. Nothing happens to somebody who does not come.
+//   { do: 'hop' }  foes' bullets move only in the first part of each beat, a jump at a time, and hang still in between. The way they cover is the same.
+//   S.beat = { at, bpm, n: how often it began, off } the beat of the stage; it runs on from room to room, a boss brings its own. S.mem.call = [{ i, x, y, from, t }], S.mem.lit = how many mortars have gone off, S.mem.need.
+//   told: beatroom { bpm } when the stage's own beat begins or comes back (sound: start a bar on this tick) | salute { ok, x, y, n, need } | grand { x, y } | count { n: 3 2 1 0 }
+const STAGE_BPM = { harbor: 125.006, garden: 128, grotto: 128.998, foundry: 131, frost: 132.994, dunes: 135.001, opera: 135.992, gate: 138 };
+// ONE CURVE FOR ALL THAT MOVES TO THE BEAT (the owner, 28 December: the rhythm thread takes over how environment, display and light react). Pictures only, no rule reads it. b = beats (V.beat); the ring closes on every second one (beats 1 and 3 of a bar), and everything big lands exactly there; on 2 and 4 only a hint.
+//   BEAT.n(b) which ring   BEAT.u(b) 0..1 from one ring to the next   BEAT.hit(b) 1 when it closes, then falling: light, squash, push   BEAT.come(b) 0..1 on the way to the next one, there when it closes: whatever moves   BEAT.soft(b) as hit, with the hint on 2 and 4
+const BEAT = { EVERY: 2, n: b => Math.floor(b / 2), u: b => b / 2 - Math.floor(b / 2), hit: b => Math.exp(-5.2 * BEAT.u(b)), come: b => { const q = Math.max(0, (BEAT.u(b) - .5) / .5); return q * q * (3 - 2 * q); }, soft: b => Math.max(BEAT.hit(b), .22 * Math.exp(-5 * (b - Math.floor(b)))) };
+(() => {
+  Sim.prototype.pulse = function () {
+    const S = this.S, L = S.songs || [], s = L[L.length - 1], B = S.beat, big = !!S.boss, H = big && S.cfg.stage === 'gate' && S.E.find(e => e.kind === 'hush' && !e.dead), who = H ? (H.phase >= 3 ? 'final' : 'hush') : [].concat(this.stage.boss)[0], want = big ? BOSS_BPM[who] || 128 : STAGE_BPM[S.cfg.stage] || 126; /* the last night has three songs: the gate's boss 140, The Hush 147, and 150 when the crew takes over */ if (!s && (!B || B.off || B.big !== big || B.bpm !== want)) { const bpm = want; S.beat = { at: S.tick, bpm, n: B ? B.n + 1 : 1, big, off: 0 }; this.tell('beatroom', { bpm, boss: big ? 1 : 0 }); } else if (s && B && !B.off) { B.off = 1; B.n++; }
+    const bpm = s ? SONGS[s.h].bpm : S.beat.bpm, at = s ? s.at : S.beat.at, len = 3600 / bpm, key = (s ? 1e6 : 0) + at; if (!S.turn || S.turn.key !== key) S.turn = { key, at, len, from: S.tick + 4 * len - 1, on: S.onRing === S.tick && at === S.tick ? 1 : 0 }; const q = Math.max(0, S.tick - at) / len, n = Math.floor(q); return { n, hit: S.tick === at || n !== Math.floor((S.tick - 1 - at) / len), u: q - n, bpm, len };
+  };
+  // THE TEMPO CHANGES when a performer's song takes the stage and when it leaves (the owner, 28 December: "i think tamsin can take over the tempo of the level"): the whole level goes at the song's own speed. So that nobody stumbles: a song leaves exactly on a ring (songs.js); after every change one bar (four beats) is free, no ring closes and no press is judged, it throws plainly and lamps, run and finale stay as they are.
+  //   S.turn = { at, len: of the clock that runs now, from: tick from which rings count, on: 1 the change itself lay on a ring, which still counts }.   sim.ringAt(n): does the ring on beat n (even) count?   sim.turning(): is this moment free?
+  // pulse() writes down a new clock the first time it is asked. The picture asks too, and linked tablets draw at different moments: so the rules always ask first, before and after each tick, and every tablet has the same clock
+  const step = Sim.prototype.step; Sim.prototype.step = function (c) { const n = this.out.length; this.pulse(); const told = this.out.slice(n), r = step.call(this, c); this.out.unshift(...told.filter(o => !this.out.includes(o))); this.pulse(); return r; };
+  Sim.prototype.ringAt = function (n) { const T = (this.pulse(), this.S.turn); return n % 2 === 0 && (T.at + n * T.len >= T.from || T.on === 1 && n === 0); };
+  Sim.prototype.turning = function () { const P = this.pulse(), T = this.S.turn, n = 2 * Math.round((P.n + P.u) / 2); return this.S.tick < T.from + 2 * T.len && !this.ringAt(n); };
+  // which squares are bad: (column, row, turn, columns, rows)
+  const SET = {
+    check: (i, j, k) => (i + j + k) % 2 === 0, cols: (i, j, k) => (i + k) % 2 === 0, rows: (i, j, k) => (j + k) % 2 === 0,
+    ring: (i, j, k, C, R) => { const d = Math.min(i, j, C - 1 - i, R - 1 - j); return (d + k) % 2 === 0; }, halves: (i, j, k, C) => (k % 2 ? i < C / 2 - 1 : i >= C / 2 + 1), cross: (i, j, k, C, R) => (k % 2 ? Math.abs(i - (C - 1) / 2) < 1 || Math.abs(j - (R - 1) / 2) < 1 : (i < 2 || i > C - 3) && (j < 1 || j > R - 2)),
+  };
+  Object.assign(HAZARD, {
+    steps(sim, h, m, on) {
+      if (!on) { m.b = 0; m.at = 0; return; } const P = sim.pulse(); if (m.at && sim.S.tick === m.at) { const f = SET[m.f[0]], C = m.f[2], R = m.f[3]; for (const e of sim.S.E.slice()) { const i = Math.floor((e.x - 50) / 1500 * C), j = Math.floor((e.y - 72) / 760 * R); if (!e.dead && !e.hid && e.wait <= 0 && !e.boss && i >= 0 && j >= 0 && i < C && j < R && f(i, j, m.f[1], C, R)) sim.hurt(e, e.elite ? e.max * .02 : 13 * TUNE.hp(sim), { by: -1, kind: 'song', proc: 0 }); } } if (!P.hit) return; const b = m.b = (m.b || 0) + 1, bar = 4 * (1 + (h.rest || 0)); if (b < 5) return; const at = (b - 5) % bar; if (at < 4) sim.tell('count', { n: 3 - at }); if (at) return;
+      const C = h.cols || 8, R = h.rows || 4, L = h.set || ['check', 'cols', 'rows', 'ring'], k = m.k = (m.k || 0) + 1, f = SET[L[(k - 1) % L.length]], w = 1500 / C, t = 760 / R, d = Math.round(3 * P.len);
+      for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) if (f(i, j, k, C, R)) { const o = { shape: 'line', x: 50 + w * i + 5, y: 72 + t * (j + .5), a: 0, len: w - 10, r: t / 2 - 5, delay: d, life: d + 9, keep: 1 }; sim.zone({ ...o, foe: true, look: 'step', m: P.len, n: k }); }
+      m.at = sim.S.tick + d; m.f = [L[(k - 1) % L.length], k, C, R];
+    },
+    salute(sim, h, m, on) {
+      const S = sim.S, M = S.mem; M.need = h.need || 6; M.lit = M.lit || 0; if (!on) { M.call = []; return; } const P = sim.pulse(), L = h.list;
+      if (P.hit) m.b = (m.b === undefined ? -1 : m.b) + 1; const calls = M.call || (M.call = []);
+      for (const c of calls) if (S.tick >= c.t) {
+        c.end = 1; const near = sim.standing.filter(p => p.rise <= 0 && (p.x - c.x) * (p.x - c.x) + (p.y - c.y) * (p.y - c.y) < 135 * 135), ok = near.length > 0; if (ok) { M.lit++; sim.clearBullets(c.x, c.y, 330); sim.blast(c.x, c.y, 330, 46 * TUNE.hp(sim), { by: near[0].k, kind: 'song', look: near[0].hero, proc: 0, push: 340 }); for (const p of near) { sim.limit(p, 5); p.st.steps = (p.st.steps || 0) + 1; } }
+        sim.tell('salute', { ok: ok ? 1 : 0, x: c.x, y: c.y, p: ok ? near[0].k : -1, n: M.lit, need: M.need });
+        if (ok && M.lit >= M.need && !M.grand) { M.grand = S.tick; m.rest = 1; sim.tell('grand', { x: c.x, y: c.y }); for (const e of S.E.slice()) sim.hurt(e, e.elite || e.boss ? e.max * .25 : 1e5, { by: near[0].k, kind: 'finale', proc: 0 }); S.F.length = 0; for (const p of sim.standing) { sim.limit(p, 30); sim.heal(p, 1); } }
+      }
+      if (calls.some(c => c.end)) M.call = calls.filter(c => !c.end); const beats = 4 * (h.bars || 2);
+      if (P.hit && !M.grand && m.b % beats === 0 && !M.call.length) { const n = Math.min(L.length - 1, sim.standing.length > 2 ? 2 : 1), used = [m.last]; for (let q = 0; q < n; q++) { const near = i => sim.standing.some(p => D.len(p.x - L[i][0], p.y - L[i][1]) < 760), F = L.map((_, i) => i).filter(i => !used.includes(i)), N = F.filter(near), free = N.length ? N : F, i = free.length ? sim.pick(free) : sim.int(L.length); used.push(i); m.last = i; M.call.push({ i, x: L[i][0], y: L[i][1], from: S.tick, t: S.tick + Math.round((beats - 1) * P.len) }); } }
+    },
+    hop(sim, h, m, on) { const P = sim.pulse(), v = on && P.u < .4 ? 2.5 : on ? 0 : 1; for (const f of sim.S.F) f.pace = v; },
+  });
+})();

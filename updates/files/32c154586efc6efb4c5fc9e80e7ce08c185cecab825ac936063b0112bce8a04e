@@ -1,0 +1,101 @@
+// The story: every scene and every spoken line of it. Owner: UI thread (words with the sound thread).
+// STORY.scenes[id] = { set, cast: [who, ...] left to right, lines: [{ id, who, text, pose }] }. A line's id is also the name of its recording: Snd.say(id).
+// STORY.tips: said by the stage manager over the headset while the fight goes on.
+// who: a performer id, a boss id, or 'wick'. Wick is the stage manager: only ever a voice in the headset, never seen. Old, dry, warm; has run this show for sixty years.
+// The thread that runs through it: the creatures of the Shadow Court are performers whose audience went home. Each beaten boss gets a ticket for the show at midnight.
+const STORY = (() => {
+  const L = (id, who, text, pose) => ({ id, who, text, pose: pose || '' });
+  const scenes = {
+    opening: { set: 'gate', cast: ['sparkler', 'cherry', 'candle', 'fountain'], lines: [] }, // a film without a spoken word: opening.js
+
+    'harbor.before': { set: 'harbor', cast: ['cherry'], lines: [
+      L('harbor.b1', 'wick', 'Lantern Harbor. The first lights went out here.'),
+      L('harbor.b2', 'cherry', 'Who switches off a harbor? Boats need that!'),
+      L('harbor.b3', 'wick', 'A singer in black. Be polite. Then be loud.') ] },
+    'harbor.after': { set: 'harbor', cast: ['fountain', 'harborboss'], lines: [
+      L('harbor.a1', 'harborboss', 'Nobody has clapped for me in forty years.', 'sad'),
+      L('harbor.a2', 'fountain', 'Then come at midnight, love. Front row.'),
+      L('harbor.a3', 'wick', 'Are we giving tickets to monsters now?'),
+      L('harbor.a4', 'fountain', 'Only to the good ones.', 'win') ] },
+
+    'garden.before': { set: 'garden', cast: ['candle'], lines: [
+      L('garden.b1', 'candle', 'A garden in the sky. Who waters it?'),
+      L('garden.b2', 'wick', 'The clouds. Mind the flowers. They bite.'),
+      L('garden.b3', 'candle', 'On two and four, I hope.', 'dance') ] },
+    'garden.after': { set: 'garden', cast: ['sparkler', 'gardenboss'], lines: [
+      L('garden.a1', 'gardenboss', 'My petals are everywhere. How embarrassing.', 'sad'),
+      L('garden.a2', 'sparkler', 'It looks like confetti. Again, please. On the beat.'),
+      L('garden.a3', 'gardenboss', 'Front row?'),
+      L('garden.a4', 'sparkler', "Front row. Don't tell anyone.", 'win') ] },
+
+    'grotto.before': { set: 'grotto', cast: ['cherry'], lines: [
+      L('grotto.b1', 'wick', 'Crystal Grotto. Whatever you say comes back.'),
+      L('grotto.b2', 'cherry', 'HELLO!', 'sing'),
+      L('grotto.b3', 'wick', 'I did say.') ] },
+    'grotto.after': { set: 'grotto', cast: ['candle', 'echoboss', 'refrainboss'], lines: [
+      L('grotto.a1', 'echoboss', 'We only wanted to be heard.', 'sad'),
+      L('grotto.a2', 'refrainboss', 'To be heard.', 'sad'),
+      L('grotto.a3', 'candle', 'Then you need two tickets.'),
+      L('grotto.a4', 'refrainboss', 'Together, please.') ] },
+
+    'foundry.before': { set: 'foundry', cast: ['rocket'], lines: [
+      L('foundry.b1', 'rocket', 'Smoke. Terrible for the voice.'),
+      L('foundry.b2', 'wick', 'The chimneys go up forty floors.'),
+      L('foundry.b3', 'rocket', 'Higher is fine. I was never worried. Much.', 'ready') ] },
+    'foundry.after': { set: 'foundry', cast: ['cherry', 'foundryboss'], lines: [
+      L('foundry.a1', 'foundryboss', 'You were late. You were loud. You were... good.', 'sad'),
+      L('foundry.a2', 'cherry', 'Say that again. Into the microphone.', 'win'),
+      L('foundry.a3', 'foundryboss', 'Never.') ] },
+
+    'frost.before': { set: 'frost', cast: ['willow', 'fountain'], lines: [
+      L('frost.b1', 'willow', 'So quiet. Somebody should hum.'),
+      L('frost.b2', 'wick', 'The choir froze in the middle of a song.'),
+      L('frost.b3', 'fountain', 'Then we help them finish it.', 'ready') ] },
+    'frost.after': { set: 'frost', cast: ['fountain', 'frostboss'], lines: [
+      L('frost.a1', 'frostboss', 'I am warm. My hat is dripping.', 'sad'),
+      L('frost.a2', 'fountain', 'Songs do that.'),
+      L('frost.a3', 'frostboss', 'Do you know one with bells?') ] },
+
+    'dunes.before': { set: 'dunes', cast: ['crackle'], lines: [
+      L('dunes.b1', 'wick', 'Mirage Dunes. Do not believe your eyes.'),
+      L('dunes.b2', 'crackle', 'I brought cake. Or did I?'),
+      L('dunes.b3', 'wick', 'You did not. I checked.') ] },
+    'dunes.after': { set: 'dunes', cast: ['crackle', 'dunesboss'], lines: [
+      L('dunes.a1', 'dunesboss', 'I saw every ending. You were in none of them.', 'sad'),
+      L('dunes.a2', 'crackle', 'We came in late. I always do.', 'win'),
+      L('dunes.a3', 'dunesboss', 'Then keep me a seat. I will be early.') ] },
+
+    'opera.before': { set: 'opera', cast: ['wheel'], lines: [
+      L('opera.b1', 'wheel', 'An opera under water. How do they clap?'),
+      L('opera.b2', 'wick', 'Slowly.'),
+      L('opera.b3', 'wheel', 'Not tonight.', 'ready') ] },
+    'opera.after': { set: 'opera', cast: ['willow', 'operaboss'], lines: [
+      L('opera.a1', 'operaboss', 'Ninety years, one note. May I stop now?', 'sad'),
+      L('opera.a2', 'willow', 'Rest. We will hold it for you.', 'sing'),
+      L('opera.a3', 'wick', 'The front row is getting full.') ] },
+
+    'gate.before': { set: 'gate', cast: ['cherry', 'sparkler', 'candle', 'fountain'], lines: [
+      L('gate.b1', 'wick', "The Midnight Gate. New Year's Eve. This is the one."),
+      L('gate.b2', 'sparkler', 'Places, everyone. Cleaner than ever.'),
+      L('gate.b3', 'cherry', 'LOUDER than ever!', 'win'),
+      L('gate.b4', 'wick', 'Both. Give them the finale.') ] },
+    'gate.after': { set: 'gate', cast: ['sparkler', 'hush', 'fountain'], ending: true, lines: [
+      L('end.1', 'hush', 'I took every song there is. None of them was for me.', 'sad'),
+      L('end.2', 'sparkler', 'This one is.', 'sing'),
+      L('end.3', 'wick', 'The gate is shut. And there is nobody behind it.'),
+      L('end.4', 'fountain', 'They are all in the front row!', 'win'),
+      L('end.5', 'wick', 'Happy New Year, everybody. Same time next year?'),
+      L('end.6', 'hush', 'Louder.') ] },
+  };
+  const tips = {
+    fire: L('tip.fire', 'wick', 'Hold fire down. You never need to hammer it.'),
+    special: L('tip.special', 'wick', 'Your special is back. Use it!'),
+    power: L('tip.power', 'wick', 'Grab that! It does not last.'),
+    finale: L('tip.finale', 'wick', 'Your bar is full. Give them the finale!'),
+    doors: L('tip.doors', 'wick', 'Well earned. Now out through that door, please.'),
+    boss: L('tip.boss', 'wick', 'Last act. Break a leg. Not yours.'),
+  };
+  // Every line once, for the sound thread and the tests.
+  const all = () => [...Object.values(scenes).flatMap(s => s.lines), ...Object.values(tips)];
+  return { scenes, tips, all };
+})();

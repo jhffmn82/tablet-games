@@ -1,0 +1,65 @@
+// Every number for difficulty, number of players and pay. Owner: powers and balance thread. What each knob did when it was turned: docs/balance.md
+const HARM = 60; // about what one performer does in a second at the start of a career
+const TUNE = {
+  grade: sim => sim.S.cfg.grade || 0,                                                       // 0 for the first stage .. 7 for the last
+// Found by test/balance/tune.cjs; run it again when stages or performers change. Stage by stage, first to last: life of foes, life of bosses, how many foes, how fast their shots. The dunes hurt by themselves and frost hardly at all, hence the uneven rows (docs/balance.md, danger table).
+  steps: [1.181, 1.883, 2.359, 2.482, 3.452, 4.455, 5.177, 7.12], bossSteps: [0.804, 1.725, 2.081, 2.155, 2.803, 3.056, 3.835, 2.926], crowd: [1, 1.03, 1.08, 1.28, 1.55, 1.05, 1.45, 1.48], fly: [1.529, 1.165, 1.212, 1.22, 1.511, 1.72, 1.76, 1.86],
+  hearts: [.024, .023, .02, .017, .015, .013, .011, .010],                                   // how often a fallen foe leaves a heart, stage by stage
+  mercy: [2, 2, 2, 2, 2, 2, 2, 2],                                                           // when half of the performers are on their last life the next room gives a life, so many times a show; never in the hard modes
+  rooms: 12, eliteOdds: .3,                                                                  // rooms before the boss; how often a room between has one of the stage's elites (the middle one always has)
+  far: sim => Math.min(1, sim.S.room / TUNE.rooms), grow: 1.5,                               // 0 in the first room .. 1 at the boss; foes have (1 + grow) times as much life at the end of a show as at its start, because she gathers a boon almost every room
+  up: sim => (sim.S.cfg.hard || 0) * [2.1, 1.8, 1.6, 1.35, 1.2, 1.15, 1.1, 1][TUNE.grade(sim)],                         // the hard modes: much harder in the first stages, which a grown performer would walk through, a little in the last
+  more: sim => { const n = sim.crew - 1; return n + .4 * n * (n - 1); },                    // 0 alone, 1, 2.8, 5.4 with two, three, four: friends who bring each other back are worth more than their harm
+  crew: [2.3, 4, .26],                                                                      // for TUNE.more: life of foes, life of bosses; and how much faster bullets fly for each further player
+  fresh: [7, 3, 3, 3, 3, 3, 3, 3], aid: [3, 1, 1, 1, 1, 1, 1, 1], last: [7, 3, 3, 2, 2, 2, 2, 2], // a fair start (lead, 28 December), stage by stage: up to which room hearts come back at the door, how many, and how much more often a foe leaves a heart for somebody who has one left in those rooms. Later rooms and the boss know nothing of it
+  few: [[.84, .62, .70, .66, .60, .55, .72], [.84, .72, .84]],                                     // how many foes the first rooms have: harbor, all others
+  // every show begins gently: foes of the first four rooms (harbor, where people start: eight) have less life and shoot slower (not in the hard modes)
+  soft: (sim, a) => { const g = TUNE.grade(sim), n = g ? 4 : 8; return sim.S.room < n && !sim.S.boss && !sim.S.cfg.hard ? 1 - (a * (g ? 1 : 1.2) * (n - sim.S.room)) / n : 1; },
+  // lives lost so far for each performer, three at most (never in the hard modes): bullets get slower and foes weaker by it
+  lost: sim => { if (sim.S.cfg.hard) return 0; const f = sim.S.team.falls || {}; let n = 0; for (const k in f) n += f[k]; return Math.min(3, n / sim.crew); },
+  hp: sim => TUNE.soft(sim, .5) * (1 - .16 * TUNE.lost(sim)) * 2.15 * TUNE.steps[TUNE.grade(sim)] * (1 + TUNE.grow * TUNE.far(sim)) * (1 + TUNE.crew[0] * TUNE.more(sim)) * (1 + .9 * TUNE.up(sim)),
+  bossHp: sim => (1 - .16 * TUNE.lost(sim)) * 4.2 * TUNE.bossSteps[TUNE.grade(sim)] * (1 + TUNE.crew[1] * TUNE.more(sim)) * (1 + .9 * TUNE.up(sim)),
+  speed: sim => 1 + .035 * TUNE.grade(sim) + .12 * TUNE.up(sim),
+  // a quiet hand: every life lost makes bullets 27% slower for the rest of that show
+  kind: sim => 1 - .27 * TUNE.lost(sim),
+  bullet: sim => TUNE.kind(sim) * TUNE.soft(sim, .35) * (1 + TUNE.crew[2] * (sim.crew - 1) + .04 * (sim.crew - 1) * (sim.crew - 2)) * TUNE.fly[TUNE.grade(sim)] * (TUNE.calm + (1 - TUNE.calm) * Math.min(1, TUNE.far(sim) * 1.5)) * (sim.S.boss && !TUNE.grade(sim) && !sim.S.cfg.hard ? .74 : 1) + .24 * TUNE.up(sim), calm: .46, // every show begins with slower shots; full speed from room 8 on; harbor's boss, the first anybody meets, shoots slower still
+  many: sim => (1 + .5 * (sim.crew - 1)) * TUNE.crowd[TUNE.grade(sim)] * (sim.showLevel ? [1, 1, 1, 1.12, 1.22, 1.3][sim.showLevel()] : 1) * (!sim.S.cfg.hard && TUNE.few[TUNE.grade(sim) ? 1 : 0][sim.S.room] || 1) * (1 + .35 * TUNE.up(sim)),
+  touch: .75,                                                // how much of a foe's size hurts when she runs into it (sim.js)
+  grace: 12,                                                 // ticks a foe that walks must stay on her before it hurts (a dash or a jump hurts at once)
+  waveMost: 14, enter: 48, enterBig: 108, song: 20, /* song: seconds of fight a performer's song stays after a finale */                          // seconds until the next wave comes whatever is left
+  limitPerHarm: () => 0, limitPerKill: 0, limitPerRoom: 0, // the finale bar holds 100 and is filled by the beat alone (ONEBUTTON.md):
+  fill: { bar: [1, 1.83, 2.08], first: [6.25, 7.9, 8.75] },    // points for each second of music: button held, ON BEAT, PERFECT; first: until the first finale of a save's very first show, so that everybody sees one in room 1
+  play: [1, 1.25, 1.6],                                      // how hard somebody hits who holds, taps every ring ON BEAT, taps every ring PERFECT
+  again: 1.5,                                               // seconds a special runs before the next can start; the lamps fill meanwhile, three perfects every time (groove.js)
+  show: 1.5, encore: 200, dustDoor: 4,                                                       // dustDoor: stardust with every reward; three times as much is the reward 'dust'
+  // What a foe leaves behind. team.dry counts foes since the last temporary power, so that nobody waits long for one: about one a room.
+  loot(sim, e) {
+    const S = sim.S, T = S.team, k = 1 + sim.stat(S.P[0], 'luck'), power = () => { T.dry = 0; T.lastPower = TUNE.power(sim); sim.drop('power', e.x, e.y, T.lastPower); },
+      left = S.E.filter(q => !q.dead && q !== e).length, late = !S.boss && S.wave >= S.plan.waves.length && left < 4, full = sim.standing.every(p => p.power) || S.G.some(g => g.kind === 'power'); // a power is never wasted: none for an empty room, none while one is running or lying there
+    for (const p of S.P) { const f = T.falls || (T.falls = {}), l = T.had || (T.had = {}); if (l[p.k] !== undefined && p.lives < l[p.k]) f[p.k] = (f[p.k] || 0) + 1; l[p.k] = p.lives; } if (ENEMIES[e.kind].named) (T.stars || (T.stars = [])).push(e.kind); // for what good play opens (progress.js)
+    if (e.boss) { sim.drop('dust', e.x, e.y, 20); return; } T.dry = (T.dry || 0) + 1; if (e.elite) { if (late || full) T.dry = 999; else power(); sim.drop('dust', e.x + 30, e.y, 4); return; } // 999: the next foe that can will bring it
+    const need = S.cfg.first && !T.lastPower ? 8 : 60, low = sim.standing.some(p => p.hearts <= 1) ? (S.room < TUNE.fresh[TUNE.grade(sim)] && !S.cfg.hard ? TUNE.last[TUNE.grade(sim)] : TUNE.grade(sim) < 3 ? 3 : 2) : 1, r = sim.rand();
+    if (T.dry > need && !late && !full && sim.rand() < (.04 + .004 * (T.dry - need)) * k) power(); else if (r < TUNE.hearts[TUNE.grade(sim)] * (sim.S.room < 3 && !sim.S.cfg.hard ? 1.8 : 1) * k * low) sim.drop('heart', e.x, e.y); else if (r < .115) sim.drop('dust', e.x, e.y, 1); else if (r < .235) sim.drop('cheer', e.x, e.y, 2);
+  },
+  // The next temporary power: like a bag of twelve, none comes again before most of the others have been there.
+  power(sim) {
+    const T = sim.S.team, all = Object.keys(POWERS), had = T.powers || (T.powers = []); if (had.length > all.length - 4) had.splice(0, 5);
+    const id = sim.pick(all.filter(q => !had.includes(q) && !sim.S.P.some(p => p.power === q))); had.push(id); return id;
+  },
+  // What a room gives, known when it begins and given to everybody: elites guard relics, the last room before the boss gives all hearts, most others a boon.
+  prize(sim) {
+    const S = sim.S, T = S.team; if (S.room < TUNE.fresh[TUNE.grade(sim)] && !S.cfg.hard) for (const p of sim.standing) sim.heal(p, TUNE.aid[TUNE.grade(sim)]); /* hearts come back on the way into the first rooms */ if (S.guest && TUNE.canRelic(sim)) return 'relic'; const last = sim.standing.filter(p => p.lives < 2).length * 2 >= sim.crew; if (last && (T.lifeDoor || 0) < TUNE.mercy[TUNE.grade(sim)] && !S.cfg.hard) { T.lifeDoor = (T.lifeDoor || 0) + 1; return 'life'; } if (S.room > 1 && !T.relics.length && TUNE.canRelic(sim)) return 'relic'; /* nobody waits longer than room 3 for the first one */ if (S.room === S.route.length - 1) return 'heart'; if (S.room < 2 || (T.plain || 0) < 2) { T.plain = (T.plain || 0) + 1; return 'boon'; }
+    const hurt = sim.standing.some(p => p.lives < 2 || p.hearts <= p.max / 2), r = sim.rand(); let k = 'boon'; if (!T.lifeDoor && S.room > 2 && r < .1) { k = 'life'; T.lifeDoor = 1; } else if (hurt && r < .4) k = 'heart'; else if (r > .9) k = 'dust'; T.plain = k === 'boon' ? T.plain + 1 : 0; return k;
+  },
+  // The first boon and the first relic of a show are ones that anybody sees at once.
+  plain: ['drumfill', 'backing', 'jumper', 'bigger', 'embers', 'cluster', 'static'], loud: ['megaphone', 'boombox', 'gueststar', 'rocketbox', 'dancefloor', 'snowglobe', 'mirror', 'jukebox'],
+  // How somebody plays decides what the rooms give (28 December): p.mem.taps = [off, on beat, perfect, rings held] (groove.js). Who mostly holds gets more of what works while holding, who hits PERFECTs more of what lives on them.
+  suits(p, f) { const t = p.mem.taps || [0, 0, 0, 0], n = t[0] + t[1] + t[2] + t[3]; if (n < 12) return 1; const held = (t[3] + t[0]) / n /* who presses beside the ring needs the same cards as somebody who holds */, hit = (t[1] + t[2]) / n, perf = Math.max(0, t[2] / n - .25) * 1.33 /* a quarter comes by luck */; return f === 'spark' ? .15 + 2.4 * perf : f === 'beat' || f === 'glow' ? .15 + 1.5 * hit : f === 'star' ? .3 + 2 * perf : f === 'boom' || f === 'ice' ? .7 + 1.5 * Math.min(1, held * 1.6) : 1; },
+  // The boon she gets: no second level in the first three rooms, then drawn by weight; families she already has come more often, so that they grow together. A list of one, empty when nothing is left.
+  offer(sim, p) {
+    const open = sim.S.cfg.boons, solo = sim.S.P.length < 2, L = Object.keys(BOONS).filter(id => { const b = BOONS[id]; return (!b.hero || b.hero === p.hero) && !(b.crew && solo) && (p.boons[id] || 0) < (b.max || 1) && (!b.needs || b.needs.every(n => p.boons[n])) && (!open || open.includes(id)) && (sim.S.room > 2 || !p.boons[id]) && (Object.keys(p.boons).length || b.hero || TUNE.plain.includes(id)); }), own = {}; for (const id in p.boons) own[BOONS[id].family] = (own[BOONS[id].family] || 0) + p.boons[id]; if (!L.length) return [];
+    const w = L.map(id => { const b = BOONS[id]; return (b.rare ? .45 : 1) * (1 + 2.5 * Math.min(4, own[b.family] || 0)) * (b.needs ? 5 : 1) * (b.hero ? 9 : 1) * TUNE.suits(p, b.family); }); let r = sim.rand() * w.reduce((a, b) => a + b, 0), i = 0; while (i < L.length - 1 && (r -= w[i]) > 0) i++; return [L[i]];
+  },
+  relic(sim) { const S = sim.S, solo = S.P.length < 2, L = Object.keys(RELICS).filter(id => !S.team.relics.includes(id) && !(RELICS[id].crew && solo) && (!S.cfg.relics || S.cfg.relics.includes(id))), M = S.team.relics.length ? L : L.filter(id => TUNE.loud.includes(id)); return L.length ? sim.pick(M.length ? M : L) : ''; },
+  canRelic: sim => sim.S.team.relics.length < 5 && Object.keys(RELICS).some(id => !sim.S.team.relics.includes(id) && (!sim.S.cfg.relics || sim.S.cfg.relics.includes(id))),
+};

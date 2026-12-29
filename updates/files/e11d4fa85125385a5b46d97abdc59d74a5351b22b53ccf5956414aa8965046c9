@@ -1,0 +1,222 @@
+// The rules. No graphics, no sound, no clock: same cfg and same commands give the same run, always. See CONTRACTS.md for what may be used in here.
+//   const sim = new Sim(cfg); sim.step([cmd0, cmd1, ...]); sim.out   // what happened in that step
+// S is the whole state (plain values only). Lists: P performers, E foes, B friendly shots, F foe bullets, Z zones, G pickups.
+const TICKS = 60, ROOM = { w: 1600, h: 900, wall: 46 }, MAXS = { foes: 160, bullets: 700, shots: 400, zones: 60, drops: 80 }, ON = {};
+const HEROES = {}, ENEMIES = {}, AI = {}, STAGES = {}, POWERS = {}, BOONS = {}, RELICS = {}, MASTERY = {}, STATUS = {};
+// base value, and whether a bonus is a share (pct) or is added
+const STATS = { dmg: [1, 1], rate: [1, 1], size: [1, 1], speed: [1, 1], move: [330, 1], hearts: [4, 0], lives: [3, 0], luck: [0, 0], limit: [1, 1], cool: [1, 1], magnet: [120, 1], crit: [.05, 0], count: [0, 0], pierce: [0, 0], life: [1, 1], safe: [1.2, 1], finale: [1, 1], special: [1, 1] };
+const CELL = 100, GW = 16, GH = 9;
+
+class Sim {
+  constructor(cfg, S) {
+    this.out = []; this.H = []; this.byId = new Map(); this.cells = Array.from({ length: GW * GH }, () => []); this.stage = STAGES[(cfg || S.cfg).stage];
+    if (S) { this.S = S; for (const e of S.E) this.byId.set(e.id, e); for (const p of S.P) this.restat(p, true); this.grid(); return; }
+    this.S = { cfg, tick: 0, rng: cfg.seed | 0, id: 1, phase: 'enter', at: 0, freeze: 0, room: 0, plan: null, reward: '', wave: 0, waveAt: 0, doors: [], boss: 0, P: [], E: [], B: [], F: [], Z: [], G: [], mem: {},
+      team: { relics: [], dust: 0, score: 0, kills: 0, finales: 0, lastFinale: -9999, lastBy: -1, hits: 0 } };
+    cfg.players.forEach(c => this.join(c)); this.S.route = this.draw(); this.enter();
+  }
+  // A performer comes in: at the start, or between rooms.
+  join(c) {
+    const k = this.S.P.length, p = { k, hero: c.hero, costume: c.costume || 0, perks: c.perks || [], bonus: c.bonus || {}, x: 640 + (k % 4) * 107, y: 640, ox: 0, oy: 0, a: -Math.PI / 2, face: 1, mv: 0, vx: 0, vy: 0, hearts: 1, max: 1, lives: 1, inv: 0, out: 0, rise: 0, up: 0, revived: 0, cd: 0, n: 0, spec: 0, lim: this.S.cfg.first ? 35 : 0, show: 0, showAll: 0, power: '', powerT: 0, buffs: [], boons: {}, offers: null, shield: 0, gone: 0, hitAt: -999, act: '', actAt: -999, mem: {}, st: { dmg: 0, kills: 0, hits: 0, finales: 0, specials: 0, revives: 0, powers: {} } };
+    this.S.P.push(p); this.restat(p, true); p.max = p.hearts = this.stat(p, 'hearts'); p.lives = this.stat(p, 'lives'); this.hook(p, 'start'); return p;
+  }
+
+  // --- small helpers
+  rand() { const S = this.S; S.rng = (S.rng + 0x6d2b79f5) | 0; let t = Math.imul(S.rng ^ (S.rng >>> 15), 1 | S.rng); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  range(a, b) { return a + (b - a) * this.rand(); }
+  int(n) { return Math.floor(this.rand() * n); }
+  pick(list) { return list[Math.floor(this.rand() * list.length)]; }
+  secs(s) { return Math.max(1, Math.round(s * TICKS)); }
+  tell(k, o = {}) { o.k = k; this.out.push(o); }
+  foe(id) { return this.byId.get(id) || null; }
+  get standing() { return this.S.P.filter(p => !p.out && !p.gone); }
+  get crew() { let n = 0; for (const p of this.S.P) if (!p.gone) n++; return Math.max(1, n); }
+  closest(x, y) { let b = null, bd = 1e12; for (const p of this.S.P) { if (p.out || p.gone || p.rise > 0) continue; const d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y); if (d < bd) { bd = d; b = p; } } return b; }
+  // Where a foe should aim: its closest performer, or the middle when nobody stands.
+  angleTo(e) { const p = this.closest(e.x, e.y); return p ? D.atan2(p.y - e.y, p.x - e.x) : Math.PI / 2; }
+
+  // --- a performer's numbers: hero, mastery, boons, relics, the power held, buffs
+  restat(p, quiet) {
+    const s = {}, add = {}, hooks = {}, take = (d, k = 1) => { if (!d) return; if (d.bonus) for (const n in d.bonus) add[n] = (add[n] || 0) + d.bonus[n] * k; if (d.hooks) for (const n in d.hooks) (hooks[n] || (hooks[n] = [])).push([d.hooks[n], k]); };
+    const h = HEROES[p.hero]; take(h); take(h.passive); take({ bonus: p.bonus }); for (const id of p.perks) take((MASTERY[p.hero] || []).find(q => q.id === id)); for (const id in p.boons) take(BOONS[id], p.boons[id]); for (const id of this.S.team.relics) take(RELICS[id]); if (p.power) take(POWERS[p.power]); for (const b of p.buffs) take(b);
+    for (const n in STATS) { const [base, pct] = STATS[n], a = add[n] || 0; s[n] = pct ? base * Math.max(.2, 1 + a) : base + a; } this.H[p.k] = { s, hooks };
+    if (!quiet) { const m = Math.max(1, Math.round(s.hearts)); if (m > p.max) p.hearts += m - p.max; p.max = m; p.hearts = Math.min(p.hearts, m); }
+  }
+  stat(p, n) { return this.H[p.k].s[n]; }
+  hook(p, n, a, b) { const L = this.H[p.k].hooks[n]; if (L) for (const [f, lv] of L.slice()) f(this, p, a, b, lv); } // the last argument is the boon's level
+  buff(p, id, secs, bonus) { const till = this.S.tick + this.secs(secs), b = p.buffs.find(q => q.id === id); if (b) { b.till = Math.max(b.till, till); return; } p.buffs.push({ id, till, bonus }); this.restat(p); }
+  boon(p, id) { p.boons[id] = (p.boons[id] || 0) + 1; const b = BOONS[id]; this.restat(p); if (b.got) b.got(this, p); this.tell('boon', { p: p.k, id }); }
+  relic(id) { if (this.S.team.relics.includes(id)) return; this.S.team.relics.push(id); for (const p of this.S.P) { const l = this.stat(p, 'lives'); this.restat(p); p.lives += Math.max(0, Math.round(this.stat(p, 'lives') - l)); } if (RELICS[id].got) RELICS[id].got(this); this.tell('relic', { id }); }
+  power(p, id) { p.power = id; p.powerT = this.secs(POWERS[id].secs); p.st.powers[id] = (p.st.powers[id] || 0) + 1; this.restat(p); if (POWERS[id].got) POWERS[id].got(this, p); this.tell('power', { p: p.k, id }); }
+  shield(p, n = 1) { p.shield += n; this.tell('shielded', { p: p.k, x: p.x, y: p.y, n: p.shield }); }
+  limit(p, n) { if (p.out || p.show > 0) return; if (this.singing()) n *= .5; /* one song at a time: while it plays the bar fills half as fast */ const was = p.lim; p.lim = Math.min(100, p.lim + n * this.stat(p, 'limit')); if (was < 100 && p.lim >= 100) this.tell('ready', { p: p.k }); }
+
+  // --- making things; everything left out gets a sensible value
+  // friendly shot: pierce = how many more foes it passes, bounce = walls, home = radians a second towards the nearest foe. on / end / think are ON names: (sim, shot, foe)
+  shot(o) { const S = this.S; if (S.B.length >= MAXS.shots) return null; const by = o.by === undefined ? -1 : o.by, b = { id: S.id++, by, look: 'spark', x: 0, y: 0, ox: 0, oy: 0, a: 0, v: 900, r: 10, dmg: 1, life: 60, age: 0, pierce: 0, bounce: 0, home: 0, push: 0, on: '', end: '', think: '', kind: 'fire', hits: [], again: 0, m: 0, n: 0, ...o }; b.ox = b.x; b.oy = b.y; S.B.push(b); return b; }
+  // foe bullet: turn radians a second, accel units a second squared, heavy = takes two hearts
+  bullet(o) { const S = this.S; if (S.F.length >= MAXS.bullets) return null; const f = { id: S.id++, look: 'orb', x: 0, y: 0, ox: 0, oy: 0, a: 0, v: 230, r: 9, turn: 0, accel: 0, life: 600, age: 0, heavy: 0, think: '', m: 0, n: 0, by: 0, ...o }; f.v *= TUNE.bullet(this); f.ox = f.x; f.oy = f.y; S.F.push(f); return f; }
+  ring(x, y, n, o = {}) { const a0 = o.a || 0; for (let i = 0; i < n; i++) this.bullet({ ...o, x, y, a: a0 + TAU * i / n }); }
+  fan(x, y, a, n, spread, o = {}) { for (let i = 0; i < n; i++) this.bullet({ ...o, x, y, a: n < 2 ? a : a + spread * (i / (n - 1) - .5) }); }
+  aimed(e, o = {}) { return this.bullet({ x: e.x, y: e.y, a: this.angleTo(e), by: e.id, ...o }); }
+  // circle: r. cone: r long, arc wide, towards a. line: len long, r to each side, towards a. delay = warning before the first hit, every = ticks between hits (0: once)
+  zone(o) { const S = this.S; if (S.Z.length >= MAXS.zones) { const i = S.Z.findIndex(z => !z.foe && !z.keep); if (i < 0) return null; S.Z.splice(i, 1); } const z = { id: S.id++, by: -1, foe: false, look: 'glow', shape: 'circle', x: 0, y: 0, r: 80, a: 0, arc: 1, len: 400, delay: 0, life: 30, every: 0, dmg: 1, age: 0, on: '', think: '', end: '', follow: -1, ride: 0, kind: 'zone', push: 0, heavy: 0, m: 0, n: 0, ...o }; if (z.foe) z.delay = Math.max(z.delay, 36); else if (!z.delay && !z.every) z.delay = 1; z.life = Math.max(z.life, z.delay + 1); S.Z.push(z); return z; }
+  drop(kind, x, y, v = 1) { const S = this.S; if (S.G.length >= MAXS.drops && kind === 'dust') { S.team.dust += v; return null; } const g = { id: S.id++, kind, x: clamp(x, 80, ROOM.w - 80), y: clamp(y, 80, ROOM.h - 80), v, age: 0, to: -1 }; S.G.push(g); return g; }
+  spawn(kind, x, y, o = {}) {
+    const S = this.S, d = ENEMIES[kind]; if (!d || S.E.length >= MAXS.foes && !d.boss) return null; const hp = Math.max(1, d.hp * (d.boss ? TUNE.bossHp(this) : TUNE.hp(this)) * (o.elite && !d.named ? 5 : 1) * (o.hp || 1));
+    const e = { id: S.id++, kind, x, y, ox: x, oy: y, a: 0, face: 1, r: d.r * (o.elite && !d.named ? 1.4 : 1), hp, max: hp, v: d.speed * TUNE.speed(this), elite: o.elite || d.named ? 1 : 0, boss: d.boss ? 1 : 0, age: 0, wait: this.secs(o.wait === undefined ? .7 : o.wait), stun: 0, slow: 0, slowT: 0, px: 0, py: 0, hitAt: -99, act: '', actAt: -99, cd: this.secs(this.range(.6, 1.8)), phase: 0, step: 0, m: 0, n: 0, fx: {}, mem: {}, hid: 0, dead: 0 };
+    S.E.push(e); this.byId.set(e.id, e); if (AI[d.ai] && AI[d.ai].start) AI[d.ai].start(this, e, d); this.tell('spawn', { id: e.id, x, y, kind, elite: e.elite, boss: e.boss }); return e;
+  }
+
+  // --- finding
+  grid() { for (const c of this.cells) if (c.length) c.length = 0; for (const e of this.S.E) this.cells[clamp(Math.floor(e.y / CELL), 0, GH - 1) * GW + clamp(Math.floor(e.x / CELL), 0, GW - 1)].push(e); }
+  // Foes touching a circle. Big ones (bosses) are always looked at.
+  near(x, y, r) {
+    const L = [], m = r + 60, x0 = clamp(Math.floor((x - m) / CELL), 0, GW - 1), x1 = clamp(Math.floor((x + m) / CELL), 0, GW - 1), y0 = clamp(Math.floor((y - m) / CELL), 0, GH - 1), y1 = clamp(Math.floor((y + m) / CELL), 0, GH - 1);
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) for (const e of this.cells[j * GW + i]) if (!e.dead && !e.hid && e.wait <= 0 && e.r <= 60) { const d = r + e.r; if ((e.x - x) * (e.x - x) + (e.y - y) * (e.y - y) < d * d) L.push(e); }
+    for (const e of this.S.E) if (e.r > 60 && !e.dead && !e.hid && e.wait <= 0) { const d = r + e.r; if ((e.x - x) * (e.x - x) + (e.y - y) * (e.y - y) < d * d) L.push(e); } return L;
+  }
+  nearest(x, y, r = 2000, not) { let b = null, bd = r * r; for (const e of this.S.E) { if (e.dead || e.hid || e.wait > 0 || not && not.includes(e.id)) continue; const d = (e.x - x) * (e.x - x) + (e.y - y) * (e.y - y); if (d < bd) { bd = d; b = e; } } return b; }
+
+  // --- harm and help
+  hurt(e, dmg, o = {}) {
+    if (e.dead || e.hid || e.wait > 0) return 0; const S = this.S, p = o.by >= 0 ? S.P[o.by] : null; let n = dmg; if (p && o.kind !== 'raw') n *= this.stat(p, 'dmg');
+    const crit = p && o.crit !== 0 && this.rand() < this.stat(p, 'crit') + (o.crit || 0); if (crit) n *= 2; for (const id in e.fx) if (STATUS[id] && STATUS[id].taken) n *= STATUS[id].taken(e.fx[id], o, e); if (e.guard) n *= 1 - e.guard;
+    const h = { n, crit: !!crit, kind: o.kind || 'fire', x: o.x === undefined ? e.x : o.x, y: o.y === undefined ? e.y : o.y, proc: o.proc === undefined ? 1 : o.proc }; if (p && h.proc > 0) this.hook(p, 'hit', e, h); n = h.n;
+    const real = Math.min(e.hp, n); e.hp -= n; e.hitAt = S.tick; if (o.push && !e.boss) { e.px += D.cos(o.a || 0) * o.push; e.py += D.sin(o.a || 0) * o.push; }
+    if (p) { p.st.dmg += real; if (h.kind !== 'finale') this.limit(p, real * TUNE.limitPerHarm(this)); } this.tell('hurt', { id: e.id, x: h.x, y: h.y, n, crit: h.crit, kind: h.kind, p: o.by }); if (e.hp <= 0) this.kill(e, p, h); return real;
+  }
+  kill(e, p, h) {
+    if (e.dead) return; const S = this.S, d = ENEMIES[e.kind], g = p && this.singing('crackle'); if (g && !e.boss) SONGS.crackle.fell(this, g, e); e.dead = 1; if (e.elite) S.mem.starFell = S.tick; S.team.kills++; S.team.score += (d.score || 10) * (e.elite ? 5 : 1); if (AI[d.ai] && AI[d.ai].death) AI[d.ai].death(this, e, d); if (p) { p.st.kills++; this.hook(p, 'kill', e, h); this.limit(p, e.boss ? 0 : TUNE.limitPerKill * (e.elite ? 6 : 1)); }
+    this.tell('kill', { id: e.id, x: e.x, y: e.y, kind: e.kind, elite: e.elite, boss: e.boss, p: p ? p.k : -1 }); TUNE.loot(this, e, d); if (e.boss && !S.E.some(q => q.boss && !q.dead)) { S.F.length = 0; for (const q of S.E) if (!q.dead) { q.dead = 1; this.tell('kill', { id: q.id, x: q.x, y: q.y, kind: q.kind, elite: q.elite, boss: 0, p: -1 }); } }
+  }
+  // A performer is hit. Whoever is safe, rising, on show or shielded loses nothing.
+  hit(p, n = 1, from) {
+    if (p.own && !p.told) return false; if (p.out || p.gone || p.inv > 0 || p.rise > 0 || p.show > 0 || this.S.phase !== 'fight' || this.S.dance) return false; const S = this.S; p.inv = this.secs(this.stat(p, 'safe')); if (p.shield > 0) { p.shield--; this.tell('shield', { p: p.k, x: p.x, y: p.y }); this.hook(p, 'block', from); return false; }
+    p.hearts -= n; p.hitAt = S.tick; p.st.hits++; S.team.hits++; this.tell('hit', { p: p.k, x: p.x, y: p.y, n, ...(from && from.x !== undefined ? { fx: from.x - (from.vx || 0) * 4, fy: from.y - (from.vy || 0) * 4 } : {}) }); /* fx, fy: where it came from, for the looks */ this.hook(p, 'hurt', from, n); this.clearBullets(p.x, p.y, 130); if (p.hearts <= 0) this.fall(p); return true;
+  }
+  fall(p) { p.hearts = 0; p.lives--; this.hook(p, 'fall'); this.tell('fall', { p: p.k, x: p.x, y: p.y, lives: p.lives }); if (p.lives > 0) { p.rise = this.secs(1.5); } else { p.out = 1; p.up = 0; p.lim = 0; if (!this.standing.length) this.phase('lost'); } }
+  heal(p, n = 1) { if (p.out) return; const was = p.hearts; p.hearts = Math.min(p.max, p.hearts + n); if (p.hearts > was) this.tell('heal', { p: p.k, x: p.x, y: p.y }); }
+  safe(p, secs) { p.inv = Math.max(p.inv, this.secs(secs)); }
+  clearBullets(x, y, r) { let n = 0; for (const f of this.S.F) if ((f.x - x) * (f.x - x) + (f.y - y) * (f.y - y) < r * r) { f.life = 0; n++; this.tell('pop', { x: f.x, y: f.y }); } return n; }
+  blast(x, y, r, dmg, o = {}) { const L = this.near(x, y, r); for (const e of L) this.hurt(e, dmg, { kind: 'blast', push: 120, ...o, a: D.atan2(e.y - y, e.x - x) }); this.tell('blast', { x, y, r, look: o.look || '', p: o.by === undefined ? -1 : o.by }); return L.length; }
+  afflict(e, id, secs, pow = 1, by = -1) { if (e.dead) return; const f = e.fx[id], till = this.S.tick + this.secs(secs * (e.boss ? .5 : 1)); if (f) { f.pow = Math.min((STATUS[id] || {}).most || 99, f.pow + pow); f.till = Math.max(f.till, till); f.by = by; } else e.fx[id] = { pow, till, by }; }
+  slow(e, share, secs) { if (e.boss) share *= .4; e.slow = Math.max(e.slowT > 0 ? e.slow : 0, share); e.slowT = Math.max(e.slowT, this.secs(secs)); }
+  stun(e, secs) { e.stun = Math.max(e.stun, this.secs(e.boss ? secs * .15 : secs)); }
+
+  // --- the run: rooms, waves, rewards, doors
+  phase(name) { this.S.phase = name; this.S.at = this.S.tick; this.tell('phase', { name }); }
+  // The show of this run: TUNE.rooms rooms drawn from everything the stage has (early ones early, none twice while others are left), and who of the stage's elites turns up where.
+  // One is always there in the middle; the others may come or not. route[n] = { i, j: rooms[i] or rooms[i].any[j], elite: foe id or '' }
+  draw() {
+    const S = this.S, st = this.stage, N = TUNE.rooms || 12, L = st.rooms.length, pool = [], out = [], used = {}; st.rooms.forEach((q, i) => (q.any || [q]).forEach((v, j) => pool.push({ i, j, at: v.at === undefined ? L > 1 ? i / (L - 1) : 0 : v.at })));
+    for (let n = 0; n < N; n++) { const want = n / Math.max(1, N - 1), prev = out[n - 1], W = pool.map((q, k) => prev && prev.i === q.i && prev.j === q.j ? 0 : Math.max(.01, 1 - 2.4 * Math.abs(q.at - want)) * (used[k] ? used[k] > 1 ? .001 : .04 : 1)); let r = this.rand() * W.reduce((a, b) => a + b, 0), k = 0; while (k < pool.length - 1 && (r -= W[k]) > 0) k++; if (!n) k = 0; used[k] = (used[k] || 0) + 1; out.push({ i: pool[k].i, j: pool[k].j, elite: '' }); }
+    const E = (st.elites || st.foes).slice(), mid = Math.floor((N - 1) / 2), odds = TUNE.eliteOdds === undefined ? .3 : TUNE.eliteOdds, guest = n => { out[n].elite = E.splice(this.int(E.length), 1)[0]; }; guest(mid); for (let n = 2; n < N; n++) if (E.length && !out[n].elite && !out[n - 1].elite && !(out[n + 1] || {}).elite && this.rand() < odds) guest(n); return out;
+  }
+  get last() { return this.S.room + 1 >= this.S.route.length; }
+  enter() {
+    const S = this.S, last = S.room >= S.route.length, at = S.route[S.room]; S.boss = last ? 1 : 0; S.plan = last ? (this.stage.bossRoom || { waves: [], solids: [] }) : this.stage.rooms[at.i]; if (S.plan.any) S.plan = S.plan.any[at.j]; S.guest = last ? '' : at.elite;
+    S.wave = 0; S.waveAt = 0; S.E = []; S.B = []; S.F = []; S.Z = []; S.G = []; S.doors = []; S.mem = {}; this.byId.clear(); S.P.forEach((p, i) => { p.x = 800 + (i - (S.P.length - 1) / 2) * 110; p.y = 720; p.a = -Math.PI / 2; p.inv = this.secs(1.2); p.revived = 0; }); S.reward = S.boss ? '' : this.prize(); this.phase('enter'); this.tell('room', { n: S.room, boss: S.boss }); if (S.plan.start) ON[S.plan.start](this);
+  }
+  waves() {
+    const S = this.S, W = S.plan.waves; if (S.boss && !S.mem.boss) { S.mem.boss = 1; for (const k of [].concat(this.stage.boss)) this.spawn(k, 800, 250, { wait: 1.6 }); return; }
+    const alive = S.E.length, w = W[S.wave]; if (w && (S.wave === 0 || S.tick - S.waveAt > this.secs(w.at || TUNE.waveMost) || alive <= (w.left === undefined ? 2 : w.left))) { for (const g of [].concat(w.foes)) this.pour(g); S.wave++; if (S.guest && !S.mem.guest && S.wave >= Math.ceil(W.length / 2)) { S.mem.guest = 1; this.spawn(S.guest, 800, 220, { elite: 1, wait: 1.4 }); this.tell('guest', { kind: S.guest }); } S.waveAt = S.tick; this.tell('wave', { n: S.wave, of: W.length }); return; }
+    if (!w && !alive && S.tick - S.waveAt > 30 && S.tick - (S.mem.starFell || -99) > 36) this.cleared(); // a fallen elite has its moment first
+  }
+  // g: { kind, n, how: 'edges' | 'ring' | 'side' | 'rain', elite, side: 0..3 }: where a group comes in. More performers, more foes.
+  pour(g) {
+    const n = Math.max(1, Math.round(g.n * (g.elite ? 1 : TUNE.many(this)))), side = g.side === undefined ? this.int(4) : g.side, spot = i => { const how = g.how || 'edges', t = (i + .5) / n; if (how === 'ring') { const a = TAU * t; return [800 + 560 * D.cos(a), 450 + 300 * D.sin(a)]; }
+      const s = how === 'side' ? side : how === 'rain' ? -1 : this.int(4), u = how === 'side' ? t : this.rand(); return s < 0 ? [this.range(140, 1460), this.range(130, 560)] : s === 0 ? [120 + 1360 * u, 100] : s === 1 ? [1500, 110 + 680 * u] : s === 2 ? [120 + 1360 * u, 800] : [100, 110 + 680 * u]; };
+    for (let i = 0; i < n; i++) { let [x, y] = spot(i); for (let t = 0; t < 6; t++) { const p = this.closest(x, y); if (!p || (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) > 220 * 220) break; x = this.range(120, 1480); y = this.range(110, 790); } this.spawn(g.kind, x, y, { elite: g.elite, wait: .7 + (g.how === 'rain' ? i * .08 : 0) }); }
+  }
+  cleared() { const S = this.S; S.F.length = 0; if (S.boss) { S.Z.length = 0; S.B.length = 0; } for (const p of S.P) { if (p.gone) continue; this.limit(p, TUNE.limitPerRoom); this.hook(p, 'clear'); if (p.out && !S.boss) { p.out = 0; p.lives = 1; p.hearts = Math.min(p.max, 2); this.safe(p, 2); this.tell('back', { p: p.k, x: p.x, y: p.y }); } } this.phase(S.boss ? 'won' : 'clear'); }
+  // Every room has one reward, known from the start of the room (S.reward) and given to everybody when it is cleared. Nothing to choose (the owner, 27 December).
+  prize() { const S = this.S; return TUNE.prize ? TUNE.prize(this) : S.guest ? 'relic' : S.room === S.route.length - 2 ? 'heart' : 'boon'; }
+  reward() {
+    const S = this.S, dust = n => { S.team.dust += n; }; let kind = S.reward; S.team.dust += TUNE.dustDoor;
+    if (kind === 'relic') { const id = TUNE.relic(this); if (id) this.relic(id); else kind = 'boon'; }
+    if (kind === 'boon') for (const p of S.P) { if (p.gone) continue; const id = TUNE.offer(this, p, kind)[0]; if (id) this.boon(p, id); else dust(TUNE.dustDoor); }
+    if (kind === 'dust') dust(TUNE.dustDoor * 2); if (kind === 'heart') for (const p of S.P) this.heal(p, 99); if (kind === 'life') for (const p of S.P) { p.lives++; this.tell('life', { p: p.k }); }
+    this.tell('prize', { kind }); this.open();
+  }
+  open() { const S = this.S, last = this.last; S.doors = [{ x: 800, y: 70, to: last ? 'boss' : 'next' }]; S.mem.door = -1; S.mem.doorT = 0; this.phase('doors'); }
+  flow(cmds) {
+    const S = this.S, t = S.tick - S.at;
+    if (S.phase === 'enter') { if (t >= (S.room === 0 || S.guest || S.boss ? TUNE.enterBig : TUNE.enter)) { this.phase('fight'); } /* longer where a big card is shown: the stage, a guest, the boss */ } else if (S.phase === 'fight') this.waves(); else if (S.phase === 'clear') { if (t >= 100) this.reward(); }
+    else if (S.phase === 'doors') { let at = -1; S.doors.forEach((d, i) => { for (const p of this.standing) if (Math.abs(p.x - d.x) < 95 && p.y < 165) at = i; }); if (at !== S.mem.door) { S.mem.door = at; S.mem.doorT = 0; } else if (at >= 0 && ++S.mem.doorT >= 14) { S.room++; this.enter(); } }
+  }
+
+  // --- one step
+  step(cmds = []) {
+    const S = this.S; this.out = []; if (S.phase === 'won' || S.phase === 'lost') return; S.tick++;
+    if (S.freeze > 0) { S.freeze--; for (const p of S.P) { if (p.show > 0) p.show--; if (cmds[p.k] && cmds[p.k].leave) this.leave(p.k); } return; } // a finale is being shown: nothing else moves
+    if (S.dance) return this.dancing(cmds); // songs.js: the fight stands still, everybody walks
+    this.grid(); this.flow(cmds); if (S.phase === 'won' || S.phase === 'lost') return; this.songs(); this.bossDance(); if (S.dance) return;
+    for (const p of S.P) this.player(p, cmds[p.k] || null); if (this.grooves) this.grooves(cmds); this.grid(); this.foes(); this.shots(); this.bullets(); this.zones(); this.pickups();
+    if (this.stage.tick) this.stage.tick(this); if (S.plan.tick) ON[S.plan.tick](this);
+    if (S.E.some(e => e.dead)) { for (const e of S.E) if (e.dead) this.byId.delete(e.id); S.E = S.E.filter(e => !e.dead); }
+  }
+  walls(o, r) { const w = ROOM.wall + r; o.x = clamp(o.x, w, ROOM.w - w); o.y = clamp(o.y, w + 24, ROOM.h - w); for (const s of this.S.plan.solids || []) { if (s.r) { const dx = o.x - s.x, dy = o.y - s.y, m = s.r + r, q = dx * dx + dy * dy; if (q < m * m) { const l = Math.sqrt(q) || 1; o.x = s.x + dx / l * m; o.y = s.y + dy / l * m; } } else { const ax = Math.abs(o.x - s.x), ay = Math.abs(o.y - s.y), mx = s.w / 2 + r, my = s.h / 2 + r; if (ax < mx && ay < my) { if (mx - ax < my - ay) o.x = s.x + (o.x < s.x ? -mx : mx); else o.y = s.y + (o.y < s.y ? -my : my); } } } }
+  // fly: for shots, which pass over water and lava (solids with low: 1)
+  solid(x, y, r = 0, fly = 0) { for (const s of this.S.plan.solids || []) if (fly && s.low) continue; else if (s.r ? (x - s.x) * (x - s.x) + (y - s.y) * (y - s.y) < (s.r + r) * (s.r + r) : Math.abs(x - s.x) < s.w / 2 + r && Math.abs(y - s.y) < s.h / 2 + r) return s; return null; }
+  player(p, c) {
+    const S = this.S, H = HEROES[p.hero]; p.ox = p.x; p.oy = p.y; if (p.gone) return; if (c && c.leave) return this.leave(p.k);
+    // Linked tablets: a performer who is played on another tablet (own) runs there at once and tells where she is; hits count when that tablet has seen them. dx, dy: how far the rules have moved her by themselves (doors, leaps, wind).
+    if (c && c.own !== undefined && (p.own || 0) !== c.own) { p.own = c.own; p.dx = p.dy = 0; p.ex = p.tx = p.x; p.ey = p.ty = p.y; }
+    if (p.own && c && c.hurt && c.hurt[2] === S.room) { const f = S.F.find(q => q.id === c.hurt[1]); if (f) f.life = 0; p.told = 1; this.hit(p, c.hurt[0], f || this.foe(c.hurt[1]) || S.Z.find(q => q.id === c.hurt[1]) || { x: p.x, y: p.y }); p.told = 0; }
+    if (p.out) { let by = null; if (S.phase === 'fight' && !p.revived) for (const q of this.standing) if ((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) < 90 * 90) by = q; p.up = by ? p.up + 1 : Math.max(0, p.up - 2); if (p.up >= this.secs(3)) { p.out = 0; p.up = 0; p.revived = 1; p.lives = 1; p.hearts = Math.min(2, p.max); this.safe(p, 2); by.st.revives++; this.tell('back', { p: p.k, x: p.x, y: p.y, by: by.k }); } return; }
+    if (p.rise > 0) { if (--p.rise <= 0) { p.hearts = p.max; this.safe(p, 2.2); this.clearBullets(p.x, p.y, 420); this.blast(p.x, p.y, 260, 12, { by: p.k, kind: 'rise', proc: 0 }); this.tell('rise', { p: p.k, x: p.x, y: p.y }); } return; }
+    if (p.inv > 0) p.inv--; if (p.spec > 0) p.spec -= this.stat(p, 'cool'); if (p.power && !S.dance && --p.powerT <= 0) { this.tell('powerEnd', { p: p.k, id: p.power }); p.power = ''; this.restat(p); } if (p.buffs.some(b => b.till <= S.tick)) { p.buffs = p.buffs.filter(b => b.till > S.tick); this.restat(p); }
+    let x = c ? c.x || 0 : 0, y = c ? c.y || 0 : 0; const l = D.len(x, y); if (l > 1) { x /= l; y /= l; } p.mv = Math.min(1, l); const v = this.stat(p, 'move') / TICKS * (p.pace || 1); p.vx = x * v; p.vy = y * v; if (p.own) { p.dx += p.x - p.ex + (p.windX || 0); p.dy += p.y - p.ey + (p.windY || 0); if (c && c.p) { p.tx = c.p[0] - c.p[2]; p.ty = c.p[1] - c.p[3]; } p.x = p.tx + p.dx; p.y = p.ty + p.dy; } else { p.x += p.vx + (p.windX || 0); p.y += p.vy + (p.windY || 0); } this.walls(p, 16); p.ex = p.x; p.ey = p.y;
+    const fight = S.phase === 'fight' && !S.dance; let t = null; if (fight) { let bd = 1e12; for (const e of S.E) { if (e.dead || e.hid || e.wait > 0) continue; const dx = e.x - p.x, dy = e.y - p.y, d = D.len(dx, dy); let q = d - e.r; if (l > .3 && d > 1) q *= 1.25 - .25 * (dx * x + dy * y) / d; if (q < bd) { bd = q; t = e; } } } p.tgt = t ? t.id : 0;
+    if (t) p.a = D.turn(p.a, D.atan2(t.y - p.y, t.x - p.x), .35); else if (l > .2) p.a = D.turn(p.a, D.atan2(y, x), .3); if (Math.abs(D.cos(p.a)) > .15) p.face = D.cos(p.a) > 0 ? 1 : -1;
+    this.hook(p, 'tick'); if (!fight) return; const rate = this.stat(p, 'rate'), every = H.fire.every * TICKS, grid = this.grid_ ? this.grid_(every / rate) : 0; if (p.cd > 0) p.cd -= rate; else if (grid && c && c.fire && p.cd > -grid * rate) p.cd -= rate; // what waiting for the beat costs is owed (groove.js)
+    if (c && c.fire && p.cd <= 0 && (!grid || S.tick - p.actAt > every * 1.7 || this.onGrid(grid))) { p.cd += every; if (p.cd < 0) p.cd = 0; p.n++; p.act = 'fire'; p.actAt = S.tick; H.fire.shoot(this, p, H.fire); this.hook(p, 'shoot'); this.tell('fire', { p: p.k, x: p.x, y: p.y, a: p.a, n: p.n }); }
+    if (c && c.special && p.spec <= 0) this.special(p); // only tests and tools send this: in the game three perfects in a row do it (groove.js)
+    if (c && c.finale && p.lim >= 100) this.finale(p); if (p.fin > 0) { p.fin--; if (H.finale.tick) H.finale.tick(this, p, p.fin); }
+  }
+  finale(p) {
+    const S = this.S, T = S.team, H = HEROES[p.hero].finale, encore = T.lastBy >= 0 && T.lastBy !== p.k && S.tick - T.lastFinale < this.secs(4); p.lim = 0; p.st.finales++; T.finales++; T.lastFinale = S.tick; T.lastBy = p.k; p.act = 'finale'; p.actAt = S.tick; p.fin = this.secs(H.secs); S.F.length = 0; for (const q of S.P) this.safe(q, 2); this.safe(p, H.secs);
+    S.freeze = this.secs(TUNE.show); this.tell('finale', { p: p.k, x: p.x, y: p.y, encore }); H.start(this, p); this.hook(p, 'finale'); this.sing(p); if (encore) { for (const e of S.E.slice()) this.hurt(e, TUNE.encore * TUNE.hp(this), { by: p.k, kind: 'finale', proc: 0 }); for (const q of S.P) this.heal(q, 1); this.tell('encore', { p: p.k }); }
+  }
+  foes() {
+    const S = this.S; for (const e of S.E) {
+      e.ox = e.x; e.oy = e.y; if (e.dead) continue; e.age++; if (e.wait > 0) { if (--e.wait <= 0) this.tell('arrive', { id: e.id, x: e.x, y: e.y, kind: e.kind }); continue; } const d = ENEMIES[e.kind];
+      for (const id in e.fx) { const f = e.fx[id], s = STATUS[id]; if (s && s.tick && (S.tick + e.id) % (s.every || 30) === 0) s.tick(this, e, f); if (e.dead) break; if (S.tick >= f.till) { if (s && s.end) s.end(this, e, f); delete e.fx[id]; } } if (e.dead) continue;
+      if (e.slowT > 0 && --e.slowT <= 0) e.slow = 0; e.x += e.px / TICKS; e.y += e.py / TICKS; e.px *= .88; e.py *= .88; if (e.stun > 0) e.stun--; else if (AI[d.ai]) AI[d.ai].tick(this, e, d, this.closest(e.x, e.y)); if (e.dead) continue;
+      if (e.r <= 60 && !e.ghost) for (const q of this.cells[clamp(Math.floor(e.y / CELL), 0, GH - 1) * GW + clamp(Math.floor(e.x / CELL), 0, GW - 1)]) { if (q.id <= e.id || q.dead || q.wait > 0) continue; const dx = e.x - q.x, dy = e.y - q.y, m = (e.r + q.r) * .9, s = dx * dx + dy * dy; if (s < m * m && s > .01) { const l = Math.sqrt(s), k = (m - l) / l * .25; e.x += dx * k; e.y += dy * k; q.x -= dx * k; q.y -= dy * k; } }
+      if (!e.ghost) this.walls(e, e.r * .7); else { e.x = clamp(e.x, 40, ROOM.w - 40); e.y = clamp(e.y, 40, ROOM.h - 40); } if (Math.abs(e.x - e.ox) > .3) e.face = e.x > e.ox ? 1 : -1; if (!e.soft && !e.hid) for (const p of S.P) { const m = e.r * TUNE.touch + 9; if ((p.x - e.x) * (p.x - e.x) + (p.y - e.y) * (p.y - e.y) >= m * m) { if (e.on && e.on[p.k]) e.on[p.k] = 0; continue; } if (e.trod === S.tick && !e.boss) { const o = e.on || (e.on = [0, 0, 0, 0]); if (++o[p.k] <= TUNE.grace) continue; } this.hit(p, 1, e); }
+    }
+  }
+  // Walk towards an angle; share of its speed.
+  // Foes step on the beat (the owner, 27 December: "the enemies and the world need to move to the beat too, so it's visible in the world"): still for the first third of a beat, then one quick step that lands on the next; the long step lands on 1 and 3, exactly when the ring closes, a small one in between (the owner, 28 December: "we could go every other beat"). Over a bar it is the same way as gliding. Flyers and bosses only swing. The picture hops with it (view.js).
+  gait() { if (this.stepT !== this.S.tick) { const P = this.pulse ? this.pulse() : null; this.stepT = this.S.tick; this.stepK = P ? Sim.stride(P.n, P.u) : 1; } return this.stepK; }
+  static stride(n, u) { const w = (u - .3) / .7, s = w > 0 ? D.sin(Math.PI * Math.min(1, w)) : 0; return (.1 + 2.571 * s * s) * (((n % 2) + 2) % 2 ? 1.4 : .6); }
+  walk(e, a, share = 1) { e.trod = this.S.tick; const K = this.gait(), v = e.v * share * (e.boss || e.fly || ENEMIES[e.kind].fly || ENEMIES[e.kind].boss ? .6 + .4 * K : K) * (1 - e.slow) / TICKS; e.x += D.cos(a) * v; e.y += D.sin(a) * v; }
+  shots() {
+    const S = this.S; for (const b of S.B) {
+      if (b.life <= 0) continue; b.age++; b.ox = b.x; b.oy = b.y; if (b.think) ON[b.think](this, b); if (b.home) { const t = this.nearest(b.x, b.y, 700, b.hits); if (t) b.a = D.turn(b.a, D.atan2(t.y - b.y, t.x - b.x), b.home / TICKS); } b.x += D.cos(b.a) * b.v / TICKS; b.y += D.sin(b.a) * b.v / TICKS;
+      if (b.dmg > 0) for (const e of this.near(b.x, b.y, b.r)) { if (b.hits.includes(e.id)) continue; b.hits.push(e.id); this.hurt(e, b.dmg, { by: b.by, kind: b.kind, push: b.push, a: b.a, x: b.x, y: b.y, proc: b.proc }); if (b.on) ON[b.on](this, b, e); if (b.pierce-- <= 0) { b.life = 0; break; } } if (b.again && b.age % b.again === 0) b.hits.length = 0;
+      if (b.life > 0 && !b.through) { const w = ROOM.wall; let h = 0; if (b.x < w || b.x > ROOM.w - w) { b.a = Math.PI - b.a; h = 1; } if (b.y < w || b.y > ROOM.h - w) { b.a = -b.a; h = 1; } if (!h && this.solid(b.x, b.y, 0, 1)) { b.a += Math.PI; h = 1; } if (h) { b.x = clamp(b.x, w, ROOM.w - w); b.y = clamp(b.y, w, ROOM.h - w); if (b.bounce-- <= 0) b.life = 0; else { b.hits.length = 0; b.x += D.cos(b.a) * b.v / TICKS; b.y += D.sin(b.a) * b.v / TICKS; } } }
+      if (b.life > 0) b.life--; if (b.life <= 0 && b.end) ON[b.end](this, b);
+    } if (S.B.some(b => b.life <= 0)) S.B = S.B.filter(b => b.life > 0);
+  }
+  bullets() {
+    const S = this.S; for (const f of S.F) { if (f.life <= 0) continue; if (f.wait > 0) { f.wait--; f.ox = f.x; f.oy = f.y; continue; } /* hangs until the beat (groove.js) */ f.age++; f.life--; f.ox = f.x; f.oy = f.y; if (f.think) ON[f.think](this, f); if (f.turn) f.a += f.turn / TICKS; if (f.accel) f.v = Math.max(20, f.v + f.accel / TICKS); const v = f.v * (f.pace === undefined ? 1 : f.pace) / TICKS; f.x += D.cos(f.a) * v; f.y += D.sin(f.a) * v; if (f.x < 20 || f.x > ROOM.w - 20 || f.y < 20 || f.y > ROOM.h - 20 || this.solid(f.x, f.y, 0, 1)) { f.life = 0; continue; }
+      for (const p of S.P) { if (p.own) continue; const m = f.r + 9, q = (p.x - f.x) * (p.x - f.x) + (p.y - f.y) * (p.y - f.y); if (q < m * m && !p.out) { if (p.inv <= 0 && p.show <= 0 && p.rise <= 0) { f.life = 0; this.hit(p, f.heavy ? 2 : 1, f); break; } } } } if (S.F.some(f => f.life <= 0)) S.F = S.F.filter(f => f.life > 0);
+  }
+  inZone(z, x, y, r) { const dx = x - z.x, dy = y - z.y; if (z.shape === 'circle') { const m = z.r + r; return dx * dx + dy * dy < m * m; } const c = D.cos(z.a), s = D.sin(z.a), u = dx * c + dy * s, v = -dx * s + dy * c; if (z.shape === 'line') return u > -r && u < z.len + r && Math.abs(v) < z.r + r; const d = D.len(dx, dy); return d < z.r + r && (d < r || Math.abs(D.wrap(D.atan2(dy, dx) - z.a)) < z.arc / 2 + r / Math.max(d, 1)); }
+  zones() {
+    const S = this.S; for (const z of S.Z) { z.age++; if (z.follow >= 0) { const p = S.P[z.follow]; z.x = p.x; z.y = p.y; } else if (z.ride) { const e = this.foe(z.ride); if (e) { z.x = e.x; z.y = e.y; } else if (z.foe) z.life = 0; } if (z.think) ON[z.think](this, z); const t = z.age - z.delay;
+      if (t === 0 || t > 0 && z.every && t % z.every === 0) { if (t === 0) this.tell('zone', { x: z.x, y: z.y, r: z.r, look: z.look, foe: z.foe, p: z.by }); if (z.foe) { for (const p of S.P) if (this.inZone(z, p.x, p.y, 6)) this.hit(p, z.heavy ? 2 : 1, z); } else for (const e of S.E) if (!e.dead && this.inZone(z, e.x, e.y, e.r)) { if (z.dmg > 0) this.hurt(e, z.dmg, { by: z.by, kind: z.kind, push: z.push, a: D.atan2(e.y - z.y, e.x - z.x), proc: z.proc === undefined ? .3 : z.proc }); if (z.on) ON[z.on](this, z, e); } }
+      if (z.age >= z.life) { z.life = 0; if (z.end) ON[z.end](this, z); } } if (S.Z.some(z => z.life <= 0)) S.Z = S.Z.filter(z => z.life > 0);
+  }
+  pickups() {
+    const S = this.S, all = S.phase !== 'fight'; for (const g of S.G) { g.age++; if (g.age < 18) continue; let p = null, bd = 1e12; for (const q of S.P) { if (q.out || q.gone || q.rise > 0) continue; if (g.kind === 'heart' && q.hearts >= q.max && !all) continue; const d = D.len(q.x - g.x, q.y - g.y); if (d < bd) { bd = d; p = q; } } if (!p) continue;
+      if (g.kind !== 'power' || all ? bd < (all ? 4000 : this.stat(p, 'magnet')) : bd < 70) { const v = Math.min(bd, (all ? 26 : 13)); if (bd > 1) { g.x += (p.x - g.x) / bd * v; g.y += (p.y - g.y) / bd * v; } } if (bd < 40) { g.gone = 1; this.take(p, g); } if (g.kind === 'power' && g.age > this.secs(14)) g.gone = 1; } if (S.G.some(g => g.gone)) S.G = S.G.filter(g => !g.gone);
+  }
+  take(p, g) { const S = this.S; if (g.kind === 'dust') S.team.dust += g.v; else if (g.kind === 'cheer') this.limit(p, g.v); else if (g.kind === 'heart') this.heal(p, 1); else if (g.kind === 'life') p.lives++; else if (g.kind === 'power') this.power(p, g.v); this.tell('take', { p: p.k, kind: g.kind, v: g.v, x: g.x, y: g.y }); this.hook(p, 'take', g.kind, g); }
+  // A number for the state of the show: two linked tablets compare it once a second.
+  hash() { const S = this.S; let h = S.tick ^ S.rng; const add = v => { h = Math.imul(h ^ Math.round(v * 16), 16777619); }; add(S.E.length); add(S.F.length); add(S.B.length); add(S.G.length); add(S.room); add(S.team.dust); for (const p of S.P) { add(p.x); add(p.y); add(p.hearts); add(p.lives); add(p.lim); } for (const e of S.E) { add(e.x); add(e.y); add(e.hp); } return h >>> 0; }
+  leave(k) { const p = this.S.P[k]; if (!p || p.gone) return; p.gone = 1; p.offers = null; this.tell('leave', { p: k }); if (!this.standing.length) this.phase('lost'); }
+}

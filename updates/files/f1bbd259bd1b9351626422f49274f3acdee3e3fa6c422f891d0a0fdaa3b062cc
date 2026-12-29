@@ -1,0 +1,62 @@
+// Every spoken line of the performers and the bosses, and its subtitle. Owner: sound thread. The story's lines are in story.js.
+// LINES[who][moment] = [text, ...]: several are several takes; the recording is called 'who.moment.number'. How a line is said: dev/sound/say.py. Change a text here and record it again (dev/sound/record.py), or voice and subtitle differ: test/sound-lines.cjs tells.
+// Moments: pick (chosen in the menu) start (first room) special finale ready (finale can be used) power (picked up) hurt low (one heart left) down back (helped up, or a life used) life clear (room empty) boss (last act) win lost takeover (the finale is over, the song stays as the stage's music). Bosses: dance (an order) danced (you did it well: annoyed) stumbled (you did not: gloating)
+const LINES = {
+  sparkler: { // Solenne: the dance captain nobody can please
+    pick: ['Good. A professional.', 'We start on time.'], start: ['Five, six, seven, eight!', 'Shoulders back. Destroy them.'], special: ['And turn!', 'Sharper!', 'Watch and learn!'], finale: ['Everybody, from the top!', 'This is how you finish!'],
+    takeover: ['My song! Nobody miss a step!'], ready: ["I'm ready. Are you?"], power: ["I'll allow it.", 'Good. We needed that.'], hurt: ['Sloppy!', 'My hair!', 'That was off beat!'], low: ["I don't faint. I pose."],
+    down: ['Did I... stick... the landing?'], back: ['Again. With feeling.'], life: ['A second take. Good.'], clear: ['Flawless. Obviously.', 'Water break. Ten seconds.'], boss: ['You call that an entrance?', "I've fired better dancers than you."],
+    win: ['And hold the pose!', "I'd give us a nine."], lost: ['Nobody post that.'] },
+  cherry: { // Tamsin: the loudest person at any party
+    pick: ["Let's get LOUD!", 'The neighbors are gonna hate this!'], start: ['Cover your ears!', 'Who wants to hear a big noise?'], special: ['Boom! Boom! Boom!', 'Take that!', 'Everybody gets one!'], finale: ["This one's gonna set off car alarms!", 'Big! Badda! BOOM!'],
+    takeover: ['This is my song! Turn it UP!'], ready: ['Let me do the big one! Please!'], power: ['Ha! Gimme!', 'Does it explode? Tell me it explodes!'], hurt: ["Ow! Okay, now I'm mad!", 'Hey! Not cool!', 'Ow, ow, ow!'], low: ["I'm fine! Stop staring!"],
+    down: ['Just... five... minutes...'], back: ["I'm up! I'm up! Who hit me?"], life: ['For me? Aw!'], clear: ["What? I can't hear anything!", "Is that all you've got?"], boss: ["Oh, you're big! I love big!", "I'm gonna hit you like a drum!"],
+    win: ["We're so good at this!", 'Did you SEE that?'], lost: ['Best of three! Come on!'] },
+  candle: { // Lucan: nothing impresses him
+    pick: ['Cool.', 'Yeah, alright.'], start: ['I was napping.', "Let's get this over with. Beautifully."], special: ['One, two, three, four... five.', 'Catch.', 'You dropped this.'], finale: ["Okay. Now I'm trying.", 'Phones out.'],
+    takeover: ["Oh. This one's about me."], ready: ["I've got something for you."], power: ['Neat.', "I'll take it."], hurt: ['Rude.', 'Ow. Anyway.', 'Hey. New shoes.'], low: ['This is my relaxed face.'],
+    down: ['Lying down now. Good night.'], back: ['Good nap.'], life: ['Huh. Lucky.'], clear: ['Easy.', "Who's hungry?"], boss: ['You seem stressed.', 'Is this your mixtape? Yikes.'],
+    win: ["That's a wrap.", "I'm screaming on the inside."], lost: ["We don't talk about this."] },
+  fountain: { // Ondine: everybody's mom
+    pick: ['Hello, my darlings! Did you eat?', "Stick with me. You'll be fine."], start: ['Stay behind me, sweeties!', 'Everybody drink some water!'], special: ['Get behind me!', 'Leave my kids alone!', 'Here comes the water!'], finale: ["Mama's got this!", 'Everybody in the pool!'],
+    takeover: ["Oh, I love this song! It's mine!"], ready: ["Somebody's about to get soaked!"], power: ["For me? You shouldn't have!", "That's going in my purse."], hurt: ['Excuse me!', "I'm telling your mother!", 'Oh, you are SO grounded!'], low: ["I'm fine, sweetheart. Keep going!"],
+    down: ['I just... need... a minute...'], back: ["Mama's back!"], life: ['Oh, what a lovely surprise!'], clear: ['There. All clean!', 'Did everybody say thank you?'], boss: ['Who raised you?', 'Somebody needs a nap.'],
+    win: ["I'm so proud of you!", 'Group hug! Now!'], lost: ["It's okay. We'll get ice cream."] },
+  wheel: { // Turo: anything for the video
+    pick: ['Oh yeah! You got the best one!', 'Watch this, watch this, watch this!'], start: ['Make a circle! Make a circle!', 'Somebody film me!'], special: ['Round and round!', "Can't touch me!", 'Wheeee!'], finale: ["I've never tried this before!", 'Everybody SPIN!'],
+    takeover: ["That's my song! Go, go, go!"], ready: ['Wanna see something amazing?'], power: ['Ooh, shiny!', 'Does it come in gold?'], hurt: ['Not the face!', 'I meant to do that!', 'Ow! My good side!'], low: ["Everything's spinning! Oh wait, that's me!"],
+    down: ['Did... anybody... film that?'], back: ['Take two!'], life: ["Ha! Can't get rid of me!"], clear: ["Thank you! I'm here all week!", 'Who got that on video?'], boss: ['Dance battle! Right now!', "You're big. Can you spin?"],
+    win: ['Did you get my good side?', "I'm so dizzy and so happy!"], lost: ["Don't post that one!"] },
+  rocket: { // Vesper: the diva
+    pick: ['Of course you picked me.', 'You may carry my bag.'], start: ['Where is my spotlight?', "I don't do warm-ups."], special: ['Laaaaa!', 'Cover your glasses!', 'Out of my light!'], finale: ['And now, the high note!', 'Look at me! Look at ME!'],
+    takeover: ['Finally. My song.'], ready: ['My voice is warm. Run.'], power: ['About time.', 'Is this real gold?'], hurt: ['Do you know who I am?', 'Not the dress!', 'Security!'], low: ["I'm not scared. It's vibrato."],
+    down: ['My public... needs me...'], back: ["You didn't see that."], life: ['They want an encore. Naturally.'], clear: ["You're welcome.", 'No autographs.'], boss: ["There's only room for one diva.", 'Who did your makeup? The floor?'],
+    win: ['Flowers go over there.', "I'd like to thank me."], lost: ["I'm calling my manager."] },
+  willow: { // Linden: sings cumbia, never in a hurry, knows you will wait
+    pick: ['I knew you would come back.', 'Good choice. Relax.'], start: ['No hurry. They will wait for me.', 'Listen. Good music tonight.'], special: ['Nobody leaves early!', 'Come closer.', "Where are you going? We're dancing!"], finale: ['Now everybody dances!', 'One more! ¡Otra!'],
+    takeover: ['Ah. They are playing my song.'], ready: ['I saved you the last dance.'], power: ['For me? I blush.', 'Pretty. It suits me.'], hurt: ['Careful, this shirt is silk!', 'You could just ask me to dance.', 'Ay! So impatient.'], low: ['I look good even now, no?'],
+    down: ['Keep... my place... in line...'], back: ['Did you miss me?'], life: ['See? The night likes me.'], clear: ['That was only the warm-up.', 'So early, and they go home?'], boss: ['Relax. You are stepping on my toes.', 'So much shouting. Dance with me.'],
+    win: ['Same time tomorrow?', 'What a night. What a night!'], lost: ['The night is long. We go again.'] },
+  crackle: { // Nixie: it was her
+    pick: ['Hee hee! Big mistake!', 'This is gonna be so much trouble!'], start: ['What does this button do?', 'Nobody look behind you!'], special: ['Tick, tick, tick...', "Don't step there! Or there!", 'Oops!'], finale: ['I put them EVERYWHERE!', 'Three, two, one... hee hee!'],
+    takeover: ["I hacked the music! It's me!"], ready: ['Can I? Can I? Can I?'], power: ['Mine! Finders keepers!', "Ooh, what's it do?"], hurt: ['Ow! Who put that there?', "Hey! That's my trick!", 'Cheater!'], low: ["I'm fine! Pffft! I'm so fine!"],
+    down: ['Worth... it...'], back: ['Got you! I was faking!'], life: ['I stole an extra life!'], clear: ['Boom! ...Sorry. One left.', "It wasn't me! ...It was me!"], boss: ['Look behind you! Made you look!', "Ooh, you're gonna be fun!"],
+    win: ['Again! Again! Again!', 'We broke everything! Yay!'], lost: ['It was like that when I got here!'] },
+};
+// What a boss says before, after a good and after a bad dance; and in the encore (the same words as encore.say in enemies.js).
+const DANCES = {
+  harborboss: ['Dance! Behind me. BEHIND me!', 'Stop being good at this!', 'Ha! Two left feet!'],
+  gardenboss: ['Dance! And mind the tulips!', 'Hmph. You may smell one.', 'You dance like a potted plant!'],
+  echoboss: ['Do what I do!', 'Hey! They copied us!', 'That was so bad!'],
+  refrainboss: ['What I do!', 'Copied us!', 'So bad!'],
+  foundryboss: ['On my beat! MINE!', 'Acceptable. I hate it.', 'Was that a dance or an accident?'],
+  frostboss: ['You may dance. Slowly.', 'I felt joy. Disgusting.', "Slippery, isn't it?"],
+  dunesboss: ['You will trip. I have seen it.', "That's not how it went!", 'Told you.'],
+  operaboss: ['And now, the ballet!', 'Look at ME! Not them!', 'Get off my stage!'],
+  gateboss: ['Prove you belong here. Dance.', 'Hm. You may stand in line.', 'Not in those shoes.'],
+  hush: ['Dance. But quietly.', 'Stop having fun!', 'Ha. Finally quiet.'],
+};
+const ENCORES = { harborboss: "I'm not done! I'm NEVER done!", gardenboss: 'Fine! Everyone gets thorns!', foundryboss: 'Everything! At once! NOW!', frostboss: 'Everybody FREEZE!', dunesboss: 'Wait. I skipped a page!', operaboss: 'One more song! A LONG one!' };
+for (const h of ['sparkler', 'cherry', 'candle', 'fountain', 'wheel', 'rocket', 'willow', 'crackle']) LINES[h].newyear = ['Happy New Year!']; // all eight at once, at the player's own midnight: Snd.midnight(0)
+// The bosses speak what enemies.js says: in (entrance), act0 ... (each act), encore, last (beaten).
+if (typeof ENEMIES !== 'undefined') for (const id in ENEMIES) { const e = ENEMIES[id]; if (e.boss) { const L = LINES[id] = { in: [e.say], last: [e.last] }; (e.acts || []).forEach((a, i) => { if (a.say) L['act' + i] = [a.say]; }); if (ENCORES[id]) L.encore = [ENCORES[id]]; if (DANCES[id]) ['dance', 'danced', 'stumbled'].forEach((m, i) => { L[m] = [DANCES[id][i]]; }); } }

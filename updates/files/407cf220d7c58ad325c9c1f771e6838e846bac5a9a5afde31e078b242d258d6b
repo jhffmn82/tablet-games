@@ -1,0 +1,4 @@
+finale.woff2   Finale, the display lettering of this game. Drawn by our own code (dev/ui-font.py). No other font was used for it.
+text.woff2     Nunito, weight 900, cut down to Latin. Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito).
+               Licensed under the SIL Open Font License, Version 1.1: https://scripts.sil.org/OFL
+               The cut-down file calls itself "Rumble Text", so it does not use the original's name.

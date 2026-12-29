@@ -1,0 +1,29 @@
+// Keyboard, mouse, gamepad and touch while playing. Owner: lead. Menus are the UI's own business: while UI.busy, or without a run, nothing here acts.
+// One beat button (ONEBUTTON.md). Input.read() -> { x, y, fire: the button is held, tap: how many fresh presses since the last read, age: ms since the newest one, special: always false, finale }. Every press is counted with its own time, even a very short one or one while another key is still down (I.hit). Touch: the UI fills UI.pad = { x, y, fire, finale } and calls Input.hit.
+const Input = (() => {
+  const down = new Set(), eaten = new Set(), mouse = [0, 0, 0], I = { device: 'keys' }, MOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+  const FIRE = ['KeyJ', 'Space', 'KeyZ'], FIN = ['KeyL', 'KeyE', 'KeyC', 'Enter'], PADFIRE = [0, 1, 2, 4, 5, 6, 7]; let start = false, padEaten = new Set(), padWas = new Set(), taps = 0, tapAt = 0;
+  const clockNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()); I.hit = t => { const n = clockNow(); taps++; tapAt = t > 0 && t <= n && n - t < 400 ? t : n; };
+  const playing = () => typeof App !== 'undefined' && App.playing(), wake = () => { if (typeof Snd !== 'undefined' && Snd.wake) Snd.wake(); };
+  const use = d => { if (I.device !== d) { I.device = d; if (typeof App !== 'undefined') App.device = d; if (typeof UI !== 'undefined' && UI.device) UI.device(d); } };
+  addEventListener('keydown', e => {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return; const c = e.code; wake(); use('keys'); if (MOVE[c] || c === 'Space' || c === 'Tab') e.preventDefault();
+    if (!down.has(c) && !playing() && !(App.run && App.run.scene)) eaten.add(c); if (!e.repeat && playing() && !down.has(c) && FIRE.includes(c)) I.hit(e.timeStamp); down.add(c); if (playing() && !e.repeat && (c === 'Escape' || c === 'KeyP')) { e.stopImmediatePropagation(); App.pause(); }
+  });
+  addEventListener('keyup', e => { if (e.key === 'Meta') down.clear(); /* a Mac swallows the others */ down.delete(e.code); eaten.delete(e.code); }); addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('blur', () => { down.clear(); eaten.clear(); mouse.fill(0); if (typeof App !== 'undefined' && !App.debug) App.pause(); });
+  addEventListener('pointerdown', e => { wake(); if (e.pointerType === 'touch') return use('touch'); if (I.device !== 'pad' || playing()) use('keys'); }, true);
+  // A second mouse button comes as a move, not as a press, so the buttons are read from every event.
+  const held = e => { if (e.pointerType !== 'touch') [1, 4, 2].forEach((bit, i) => { if (!(e.buttons & bit)) mouse[i] = 0; else if (playing() && (e.type === 'pointerdown' || e.button === i)) { if (!i && !mouse[0]) I.hit(e.timeStamp); mouse[i] = 1; } }); }; for (const n of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) addEventListener(n, held, true);
+  const pads = () => { try { return navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : []; } catch (e) { return []; } }, pad = () => { const L = pads(); return L.find(p => p.buttons.some(b => b.pressed) || Math.hypot(p.axes[0], p.axes[1]) > .2) || L[0]; }; // whoever holds one plays; a page inside another page may forbid them
+  addEventListener('gamepaddisconnected', () => { if (I.device === 'pad' && typeof App !== 'undefined') App.pause(); }); if (typeof document !== 'undefined') document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && playing()) App.pause(); }); // Escape leaves the full screen and never reaches the game
+  // Once a picture: what was pressed in a menu stays without effect until it is let go; Start pauses.
+  I.poll = () => { const p = pad(); if (!p) return; if (p.buttons.some(b => b.pressed) || Math.hypot(p.axes[0], p.axes[1]) > .35) use('pad'); const go = playing(); p.buttons.forEach((b, i) => { if (!b.pressed) padEaten.delete(i); else if (!go && !(App.run && App.run.scene)) padEaten.add(i); if (b.pressed && !padWas.has(i) && go && !padEaten.has(i) && PADFIRE.includes(i)) I.hit(); if (b.pressed) padWas.add(i); else padWas.delete(i); }); const s = !!(p.buttons[9] && p.buttons[9].pressed); if (s && !start && go && !padEaten.has(9)) { padEaten.add(9); App.pause(); } start = s; };
+  I.read = () => {
+    const on = k => down.has(k) && !eaten.has(k); let x = 0, y = 0; for (const c in MOVE) if (down.has(c)) { x += MOVE[c][0]; y += MOVE[c][1]; } x = clamp(x, -1, 1); y = clamp(y, -1, 1);
+    let fire = FIRE.some(on) || !!mouse[0], finale = FIN.some(on) || !!mouse[1] || !!mouse[2]; const p = pad();
+    if (p) { const b = i => p.buttons[i] && p.buttons[i].pressed && !padEaten.has(i); if (Math.hypot(p.axes[0], p.axes[1]) > .2) { x = p.axes[0]; y = p.axes[1]; } if (b(12)) y = -1; if (b(13)) y = 1; if (b(14)) x = -1; if (b(15)) x = 1; fire = fire || PADFIRE.some(b); finale = finale || b(3); }
+    const t = typeof UI !== 'undefined' && UI.pad; if (t) { x = t.x || x; y = t.y || y; fire = fire || t.fire; finale = finale || t.finale; } const age = clockNow() - tapAt, tap = age < 250 ? taps : 0; taps = 0; I.held = !!fire; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } return { x, y, fire: !!fire || tap > 0, tap, age: tap ? age : 0, special: false, finale: !!finale };
+  };
+  I.buzz = (n = .4, ms = 90) => { const p = pad(); try { if (p && I.device === 'pad' && p.vibrationActuator) p.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: n, weakMagnitude: n }); } catch (e) { /* no rumble */ } }; return I;
+})();

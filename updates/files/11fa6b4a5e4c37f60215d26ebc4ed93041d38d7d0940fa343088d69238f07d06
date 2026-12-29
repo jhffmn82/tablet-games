@@ -1,0 +1,67 @@
+// Music as a part of play (the owner, 27 December: "with the player songs changing the level music and having lasting effects, and the [boss] forcing the players into a dance and it having an effect"). Owner: lead. Rules only; pictures in songs-look.js.
+//   A TAKEOVER: after a grand finale the performer's song stays as the stage's music for TUNE.song seconds of fight. On its beats something happens for everybody on stage, whoever sang it.
+//     S.songs = [{ h: hero, p: whose, at: tick of beat 0, left: ticks of fight, n: beats so far }], the newest last, never more than two. Two different ones: a DUET, both work, and once a room the crew dances.
+//   A DANCE: sim.dance({ boss: id }) or sim.dance({ crew: 1, h: hero }). The fight stands still, bullets are gone; marks light up on the floor one after another, two beats apart. Be on yours when its beat comes. Only walking.
+//     S.dance = { boss, h, bpm, at, marks: [{ x, y, t: tick }], off: [[dx, dy] for each performer], got: ['1' | '0' ... for each performer], i: next mark, end: tick }
+//   told: song { p, hero, secs, duet } songbeat { hero, n } songend { hero } | dance { boss, hero, secs (to the first mark), n, bpm } dancestep { p, i, ok, x, y } danced { boss, hero, good: 2 all | 1 half | 0, share }
+//   Everything is counted in ticks, so linked tablets and silent ones see the same beat; the sound starts its bar on `at`.
+const SONGS = {}, BOSS_BPM = { harborboss: 134.006, gardenboss: 132, operaboss: 138, refrainboss: 140, echoboss: 140, foundryboss: 147, frostboss: 136, dunesboss: 137.998, gateboss: 140.006, hush: 147, final: 150.003 };
+(() => {
+  const live = e => !e.dead && !e.hid && e.wait <= 0, all = (sim, f) => { for (const q of sim.standing) if (q.rise <= 0) f(q); }, power = (sim, s) => sim.stat(sim.S.P[s.p], 'finale') * TUNE.hp(sim) / 1.6 /* keeps up with the foes' life through a show */, beat = s => 3600 / SONGS[s.h].bpm;
+  const zone = (sim, q, o) => sim.zone({ by: q.k, kind: 'song', proc: 0, x: q.x, y: q.y, ...o });
+  // beat(sim, s, n, k): n counts from 0, k = how strong her finales are. end: when the song is over.
+  Object.assign(SONGS, {
+    sparkler: { bpm: 125.995, title: 'Signed In Fire', name: 'Written in Light', say: 'Everybody writes with fire: where you walk, light stays and burns', beat(sim, s, n, k) { all(sim, q => zone(sim, q, { look: 'songlight', r: 60, life: 170, every: 17, dmg: 8 * k, m: n % 5 })); } },
+    cherry: { bpm: 129.995, title: 'Short Fuse', name: 'Drum Kit', say: 'Every fourth beat a big bang goes off around each of you', beat(sim, s, n, k) { if (n % 4 === 1) all(sim, q => { const d = Math.round(2 * beat(s)); zone(sim, q, { look: 'songfuse', follow: q.k, r: 215, delay: d, life: d + 1, dmg: 0, end: 'song.bang', m: 62 * k }); }); } },
+    candle: { bpm: 122.0, title: 'Then Five', name: 'Everybody Count', say: 'On every beat each of you fires a star. The fifth is huge', beat(sim, s, n, k) { const five = n % 5 === 4; all(sim, q => { const t = sim.nearest(q.x, q.y, 1100); if (t) sim.shot({ by: q.k, look: five ? 'starfive' : 'candlestar', kind: 'song', proc: 0, m: n % 5, x: q.x, y: q.y - 60, a: D.atan2(t.y - q.y, t.x - q.x), v: 900, r: five ? 36 : 15, dmg: (five ? 34 : 11) * k, life: 75, pierce: five ? 4 : 0, home: 2 }); }); } },
+    fountain: { bpm: 114.0, title: 'Still Standing There', name: 'Silver Rain', say: 'Silver rain keeps bullets off all of you, and mends a heart at the end', beat(sim, s, n, k) { all(sim, q => { sim.clearBullets(q.x, q.y, 118); if (n % 2 === 0) zone(sim, q, { look: 'songrain', follow: q.k, r: 150, life: Math.round(2 * beat(s)), every: 14, dmg: 8 * k }); }); }, end(sim) { all(sim, q => sim.heal(q, 1)); } },
+    wheel: { bpm: 133.995, title: "Can't Stop, Send Help", name: 'Faster, Faster', say: 'Wheels circle all of you, wider and wider, and everybody fires faster and faster', beat(sim, s, n, k) { const d = Math.ceil(4 * beat(s)); if (n % 4 === 0) all(sim, q => { for (let i = 0; i < 2; i++) sim.shot({ by: q.k, look: 'disc', kind: 'song', proc: 0, x: q.x, y: q.y, m: s.at % 6 + i * Math.PI + d * .125 * (n / 4), n: 105 + 13 * Math.min(10, n / 4), r: 28, dmg: (9 + 2 * Math.min(10, n / 4)) * k, life: d + 1, age: n ? 14 : 0, pierce: 999, again: 13, through: 1, push: 70, think: 'wheel.orbit' }); }); if (n % 8 === 4) all(sim, q => sim.buff(q, 'song_spin' + n, s.left / TICKS, { rate: .08 })); } },
+    rocket: { bpm: 129.993, title: 'Up. (Hush.) Boom.', name: 'High Season', say: 'Every four beats rockets drop on the strongest foes', beat(sim, s, n, k) { if (n % 4) return; const L = sim.S.E.filter(live).sort((a, b) => b.hp - a.hp || a.id - b.id), d = Math.round(2 * beat(s)); for (let i = 0; i < Math.min(L.length, 1 + sim.standing.length); i++) zone(sim, sim.S.P[s.p], { look: 'songrocket', ride: L[i].id, x: L[i].x, y: L[i].y, r: 125, delay: d, life: d + 1, dmg: 0, end: 'song.shell', m: 40 * k }); } },
+    willow: { bpm: 117.998, title: 'Nobody Gets Away', name: 'Slow Song', say: 'Golden strands hang down on every beat and burn on, and everything is slow', beat(sim, s, n, k) { const L = sim.S.E.filter(live); for (const e of L) sim.slow(e, .3, 1.1); for (const f of sim.S.F) if (!f.slowed) { f.slowed = 1; f.v *= .75; } for (let i = 0; i < Math.min(1, L.length); i++) { const e = L[(n * 7 + i * 5) % L.length]; sim.zone({ by: s.p, look: 'strand', kind: 'song', proc: 0, x: e.x, y: e.y, r: 84, delay: 12, life: 190, every: 29, dmg: 2.6 * k, on: 'willow.tie', m: n % 7 }); } } },
+    crackle: { bpm: 135.0, title: "Don't Blink", name: 'Egg Hunt', say: 'Every foe that falls leaves an egg. Every eighth beat they all crack, one after another', beat(sim, s, n, k) { const L = sim.S.E.filter(live); if (n % 2 === 0 && L.length) { const e = L[(n * 5) % L.length]; song.egg(sim, s, e.x, e.y, k, e.id); } let i = 0; if (n % 8 === 7) for (const z of sim.S.Z) if (z.look === 'egg' && z.kind === 'song' && z.age < z.delay) { z.delay = z.age + 1 + 4 * i++; z.life = z.delay + 2; } } },
+  });
+  const song = { egg: (sim, s, x, y, k, ride = 0) => sim.zone({ by: s.p, look: 'egg', kind: 'song', proc: 0, x, y, ride, r: 95, dmg: 15 * k, push: 70, delay: 260, life: 262, think: 'crackle.egg' }) };
+  SONGS.crackle.fell = (sim, s, e) => song.egg(sim, s, e.x, e.y, power(sim, s));
+  ON['song.bang'] = (sim, z) => { sim.blast(z.x, z.y, z.r, z.m, { by: z.by, kind: 'song', look: 'cherry', proc: 0, push: 320 }); sim.clearBullets(z.x, z.y, 120); };
+  ON['song.shell'] = (sim, z) => sim.blast(z.x, z.y, z.r, z.m, { by: z.by, kind: 'song', look: 'rocket', proc: 0 });
+
+  // --- the takeover
+  Sim.prototype.singing = function (hero) { return (this.S.songs || []).find(s => !hero || s.h === hero) || null; };
+  // p has finished her finale: her song takes the stage.
+  Sim.prototype.sing = function (p) {
+    const S = this.S, L = S.songs || (S.songs = []), secs = TUNE.song, was = L.find(s => s.h === p.hero); if (was) { was.left = this.secs(secs); was.p = p.k; L.splice(L.indexOf(was), 1); L.push(was); return this.tell('song', { p: p.k, hero: p.hero, secs, duet: 0, again: 1 }); }
+    if (L.length > 1) this.unsing(L[0]); const duet = L.length > 0; if (duet) L[0].left = Math.max(L[0].left, this.secs(secs)); L.push({ h: p.hero, p: p.k, at: S.tick, left: this.secs(secs), n: -1 }); if (duet && !S.mem.duet) S.mem.duet = 1; this.tell('song', { p: p.k, hero: p.hero, secs, duet: duet ? 1 : 0 });
+  };
+  Sim.prototype.unsing = function (s) { this.S.songs.splice(this.S.songs.indexOf(s), 1); if (SONGS[s.h].end) SONGS[s.h].end(this, s); this.tell('songend', { hero: s.h }); };
+  Sim.prototype.songs = function () {
+    const S = this.S, L = S.songs; if (!L || !L.length) return; const fight = S.phase === 'fight';
+    if (L.length && S.tick - (S.live || 0) > 1) { const P = this.pulse(); S.turn.from = Math.max(S.turn.from, S.tick + 4 * P.len - 1); } S.live = S.tick; // the film of a finale stops the rules (S.freeze) while the song goes on: the free bar counts from when one can play again
+    for (const s of L.slice()) { const q = (S.tick - s.at) / beat(s), n = Math.floor(q);
+      if (fight && --s.left <= 0) { const last = s === L[L.length - 1]; if (!last || n % 2 === 0 && q - n < 1 / beat(s)) { if (last) S.onRing = S.tick; this.unsing(s); continue; } } /* it leaves exactly when the ring closes, at most two beats late (rhythm.js, S.turn); that beat already belongs to the stage's own music: no songbeat for it */
+      if (n > s.n) { s.n = n; if (fight) { SONGS[s.h].beat(this, s, n, power(this, s)); this.tell('songbeat', { hero: s.h, p: s.p, n }); } } }
+    if (S.mem.duet === 1 && L.length > 1 && fight && S.tick - L[1].at > 90 && S.E.some(live)) { S.mem.duet = 2; this.dance({ crew: 1, h: L[1].h }); }
+  };
+
+  // --- the dance
+  Sim.prototype.dance = function (o) {
+    const S = this.S, B = o.boss ? this.foe(o.boss) : null, T = this.standing.filter(p => p.rise <= 0); if (S.dance || !T.length || S.phase !== 'fight') return false;
+    const bpm = B ? BOSS_BPM[B.kind === 'hush' && B.phase >= 3 ? 'final' : B.kind] || 128 : SONGS[o.h].bpm, b = 3600 / bpm, n = B ? 4 + Math.min(3, Math.floor(TUNE.grade(this) / 2)) : 4, off = S.P.map(() => [0, 0]); T.forEach((p, i) => { off[p.k] = [(i - (T.length - 1) / 2) * 116, T.length > 2 && i % 2 ? 62 : 0]; });
+    let x = 0, y = 0; for (const p of T) { x += (p.x - off[p.k][0]) / T.length; y += (p.y - off[p.k][1]) / T.length; } const wide = 90 + 58 * (T.length - 1), far = Math.min(235, .55 * 2 * b / TICKS * 330), marks = [];
+    const free = (X, Y) => T.every(p => !this.solid(X + off[p.k][0], Y + off[p.k][1], 44)), fits = (X, Y, x0, y0) => X > wide + 60 && X < ROOM.w - wide - 60 && Y > 190 && Y < 760 && free(X, Y) && free((X + x0) / 2, (Y + y0) / 2);
+    x = clamp(x, wide + 70, ROOM.w - wide - 70); y = clamp(y, 230, 730); for (let i = 0; i < n; i++) { let X = x, Y = y, a0 = this.rand() * TAU; for (let t = 0; t < 16; t++) { const a = a0 + t * 2.4, d = far * (t < 10 ? 1 : .6); X = x + D.cos(a) * d; Y = y + D.sin(a) * d * .85; if (fits(X, Y, x, y)) break; X = x; Y = y; } marks.push({ x: X, y: Y, t: S.tick + Math.round((4 + 2 * (i + 1)) * b) }); x = X; y = Y; }
+    for (const f of S.F) this.tell('pop', { x: f.x, y: f.y }); S.F.length = 0; for (const z of S.Z) if (z.foe) { z.delay = 1e9; z.life = 0; z.end = ''; } S.Z = S.Z.filter(z => !z.foe && z.kind !== 'song'); S.B = S.B.filter(q => q.pierce > 900);
+    S.dance = { boss: B ? B.id : 0, kind: B ? B.kind : '', h: o.h || '', bpm, at: S.tick, marks, off, got: S.P.map(() => ''), i: 0, end: marks[n - 1].t + Math.round(b) }; this.tell('dance', { boss: S.dance.boss, kind: S.dance.kind, hero: S.dance.h, secs: (marks[0].t - S.tick) / TICKS, n, bpm }); return true;
+  };
+  Sim.prototype.dancing = function (cmds) {
+    const S = this.S, d = S.dance; for (const p of S.P) this.player(p, cmds[p.k] || null); if (!S.dance || S.phase !== 'fight') return; for (const e of S.E) { e.ox = e.x; e.oy = e.y; } for (const b of S.B) { b.ox = b.x; b.oy = b.y; } for (const s of S.songs || []) s.n = Math.floor((S.tick - s.at) / beat(s));
+    const m = d.marks[d.i]; if (m && S.tick >= m.t) { for (const p of S.P) { if (p.gone || p.out || p.rise > 0) continue; const X = m.x + d.off[p.k][0], Y = m.y + d.off[p.k][1], ok = (p.x - X) * (p.x - X) + (p.y - Y) * (p.y - Y) < 86 * 86; d.got[p.k] += ok ? '1' : '0'; if (ok) { p.st.steps = (p.st.steps || 0) + 1; if (!d.boss) this.blast(X, Y, 210, 26 * this.stat(p, 'finale') * TUNE.hp(this) / 2, { by: p.k, kind: 'finale', look: '', proc: 0 }); } this.tell('dancestep', { p: p.k, i: d.i, ok: ok ? 1 : 0, x: X, y: Y }); } d.i++; }
+    if (S.tick < d.end) return; S.dance = null; const got = d.got.join(''), share = got ? got.split('1').length - 1 : 0, u = share / Math.max(1, got.length), good = u > .99 ? 2 : u >= .5 ? 1 : 0; for (const p of S.P) { this.safe(p, 1); if (good === 2) p.st.perfect = (p.st.perfect || 0) + 1; }
+    for (const e of S.E.slice()) { if (e.dead || e.wait > 0) continue; if (good) e.stun = Math.max(e.stun, this.secs(good === 2 ? 3.6 : 2)); if (d.boss && (e.boss || e.id === d.boss)) { if (good) { e.guard = 0; this.hurt(e, e.max * (good === 2 ? .06 : .03) * (e.boss ? 1 : 2), { by: -1, kind: 'raw', proc: 0 }); } else e.hp = Math.min(e.max, e.hp + e.max * .03); } }
+    if (good) for (const p of S.P) this.limit(p, good === 2 ? 25 : 12); if (!d.boss && good === 2) for (const e of S.E.slice()) this.hurt(e, 30 * TUNE.hp(this), { by: -1, kind: 'finale', proc: 0 }); this.tell('danced', { boss: d.boss, kind: d.kind, hero: d.h, good, share: u });
+  };
+  // A boss calls a dance when it changes its mood: once on the first stage, twice later. Never while somebody is on show.
+  Sim.prototype.bossDance = function () {
+    const S = this.S, M = S.mem; if (!S.boss || S.phase !== 'fight' || S.dance) return; const L = S.E.filter(e => e.boss && live(e)); if (!L.length) return; const ph = Math.max(...L.map(e => e.phase)); if (M.ph === undefined) M.ph = 0; if (ph > M.ph) { M.ph = ph; if ((M.danced || 0) < (TUNE.grade(this) ? 2 : 1)) M.dance = S.tick + 40; }
+    if (M.dance && S.tick >= M.dance && S.P.every(p => !p.fin && p.rise <= 0)) { M.dance = 0; M.danced = (M.danced || 0) + 1; this.dance({ boss: L[0].id }); }
+  };
+})();

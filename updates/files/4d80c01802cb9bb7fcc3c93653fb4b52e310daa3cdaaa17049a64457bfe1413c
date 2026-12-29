@@ -1,0 +1,165 @@
+// The game round the rules: saving, starting and ending runs, finales, live performers behind menus, the clock. Owner: lead. The interface is in CONTRACTS, "App and UI".
+const App = (() => {
+  const KEY = 'midnight-finale', SET = { music: .7, voice: 1, effects: .8, subs: true, calm: false, shake: 1, auto: false, lag: 0 /* ms the music is heard late, for playing on the beat */ };
+  const A = { solo: true, run: null, save: null, debug: false, device: 'keys' };
+  const ui = (f, ...a) => (typeof UI !== 'undefined' && typeof UI[f] === 'function' ? UI[f](...a) : undefined), snd = (f, ...a) => (typeof Snd !== 'undefined' && typeof Snd[f] === 'function' ? Snd[f](...a) : undefined);
+
+  // --- saving; a browser may forbid it, then the game goes on without
+  const sync = () => { const s = A.save; Progress.mend(s); s.v = 1; s.seen = s.seen || {}; s.met = { foes: {}, boons: {}, relics: {}, powers: {}, ...(s.met || {}) }; s.set = { ...SET, ...(s.set || {}) }; s.boons = s.open.boons; s.relics = s.open.relics; for (const id in s.heroes) s.heroes[id].shown = !!s.seen['finale:' + id]; };
+  A.load = () => { let s = null; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { s = null; } A.save = s && typeof s === 'object' && !Array.isArray(s) ? s : {}; try { sync(); } catch (e) { A.save = {}; sync(); } A.apply(); };
+  if (typeof addEventListener !== 'undefined') addEventListener('storage', e => { if (e.key === KEY && e.newValue) A.load(); }); // the game is open twice: take over what the other window has reached
+  A.store = () => { sync(); try { localStorage.setItem(KEY, JSON.stringify(A.save)); } catch (e) { /* forbidden or full */ } };
+  // --- pressed on the beat? (groove.js) Judged here, where the music is heard; once for each fresh press of fire or special
+  // A press counts at the moment it was made (raw.age: ms ago, input.js) against the beat that is heard (Snd.off); without music against the beat of the rules. r.off: ticks beside the beat, minus = too early; the display and the tuning of `lag` read it (ui-hud.js).
+  let held = 0; const beatOf = (r, c, raw) => { const now = (raw.fire ? 1 : 0) | (raw.special ? 2 : 0), fresh = raw.tap === undefined ? now & ~held : raw.tap; held = now; if (fresh && /fight|clear/.test(r.sim.S.phase) && !r.sim.S.freeze) { const late = (A.save.set.lag || 0) + (raw.age || 0), P = r.sim.pulse(), at = (P.u < .5 ? P.u : P.u - 1) * P.len, d = typeof Snd !== 'undefined' && Snd.off ? Snd.off(late / 1000) : null, w = d === null ? at + (r.link ? 0 : r.acc % 1) - late * .06 : d * 60, off = w - Math.round(w / P.len) * P.len; c.on = 1 + r.sim.timing(off - at); c.off = r.off = off; } if (r.show) { c.show = r.show; if (--r.showN <= 0) r.show = 0; } };
+  if (typeof addEventListener !== 'undefined') addEventListener('pointerdown', () => { if (A.run && A.run.scene) A.tapped = 1; }, true);
+  A.apply = () => { const s = A.save.set; V.calm = !!s.calm; V.still = +s.shake === 0; V.jolt = +s.shake; snd('vol', { music: s.music, voice: s.voice, effects: s.effects }); };
+  A.set = (k, v) => { A.save.set[k] = v; A.apply(); A.store(); };
+  A.reset = () => { const set = A.save.set; A.save = { set }; A.store(); };
+  A.seen = id => { A.save.seen[id] = 1; A.store(); };
+  A.meet = (kind, id) => { const m = A.save.met[kind]; m[id] = (m[id] || 0) + 1; };
+  A.pick = o => { const s = A.save; if (o.hero) s.hero = o.hero; if (o.stage) s.stage = o.stage; if (o.costume !== undefined) s.heroes[s.hero].costume = o.costume; A.store(); };
+  A.buy = (hero, perk) => { const why = Progress.buy(A.save, hero, perk); if (!why) A.store(); return !why; };
+  A.forget = hero => { const n = Progress.forget(A.save, hero); A.store(); return n; };
+  A.why = what => Progress.why(A.save, what); A.isOpen = what => Progress.isOpen(A.save, what); A.openHero = hero => Progress.isOpen(A.save, 'hero:' + hero); A.fanNeed = l => Progress.fanNeed(l); A.sfx = n => snd('fx', n);
+
+  // --- a run
+  A.playing = () => !!(A.run && !A.run.paused && !A.run.scene && !A.run.over && !(typeof UI !== 'undefined' && UI.busy));
+  A.start = (o = {}) => {
+    const s = A.save, hero = o.hero || s.hero, opt = { stage: o.stage || s.stage, hard: o.hard || 0, hero, costume: o.costume !== undefined ? o.costume : s.heroes[hero].costume, seed: o.seed || (Date.now() ^ Math.floor(Math.random() * 1e9)) | 0 }; if (o.players) opt.players = o.players;
+    const cfg = Progress.cfg(s, opt); delete s.show; return begin(opt, cfg, new Sim(cfg));
+  };
+  const begin = (opt, cfg, sim, seat = 0) => { A.show(null);
+    A.run = { sim, me: seat, link: null, stage: opt.stage, hard: opt.hard, o: opt, cfg, paused: false, scene: null, acc: 0, t: 0, over: 0, get p() { return this.sim.S.P[this.me]; } };
+    View.run = A.run; View.start(A.run); snd('music', opt.stage, { layer: 'calm' }); A.arrive(A.run); A.tell(sim.out); sim.out = []; ui('go', 'play'); return A.run;
+  };
+  // A show that was not finished (window closed, tablet asleep) goes on at the beginning of its last room. App.unfinished() -> null | { stage, hero, room, of, hard }
+  A.unfinished = () => { const q = A.save.show; try { if (!q || !STAGES[q.S.cfg.stage] || !q.S.P.every(p => HEROES[p.hero] && Object.keys(p.boons).every(b => BOONS[b])) || !q.S.team.relics.every(k => RELICS[k]) || !q.S.E.every(e => ENEMIES[e.kind]) || !q.S.plan || !q.S.route) return null; return { stage: q.S.cfg.stage, hero: q.S.P[0].hero, room: q.S.room, of: q.S.route.length, hard: q.S.cfg.hard || 0 }; } catch (e) { return null; } };
+  A.goOn = () => { const q = A.save.show; if (!A.unfinished()) { delete A.save.show; return null; } const S = JSON.parse(JSON.stringify(q.S)), r = begin(q.o, S.cfg, new Sim(null, S)); r.shown = q.shown; return r; };
+  const keep = r => { if (r.link || r.o.players || r.sim.S.P.length > 1) return; A.save.show = { o: r.o, shown: r.shown || 0, S: JSON.parse(JSON.stringify(r.sim.S)) }; A.store(); };
+  A.again = () => A.run && A.start({ ...A.run.o, seed: 0 });
+  A.pause = () => { const r = A.run; if (r && r.link) return A.linkPause(1); if (r && !r.over && !r.end && !r.paused) { r.paused = true; snd('duck', true); ui('go', 'pause'); } };
+  A.resume = () => { const r = A.run; if (r && r.link) return A.linkPause(0); if (r && r.paused) { r.paused = false; r.acc = 0; snd('duck', false); ui('go', 'play'); } };
+  A.leave = () => { const r = A.run; if (!r) return; if (r.scene) { r.scene = null; ui('show', null); snd('finale', null); } if (r.link) A.linkQuit(); snd('duck', false); if (!r.over) A.finish(true); A.run = null; FX.clear(); ui('go', 'map'); };
+  A.home = (to = 'title') => { A.run = null; FX.clear(); ui('go', to); };
+  A.finish = quit => {
+    const r = A.run, S = r.sim.S; r.over = 1; if (!r.o.players) delete A.save.show; const res = Progress.finish(A.save, S, r.me); A.store();
+    r.result = { won: S.phase === 'won', stage: S.cfg.stage, hard: S.cfg.hard || 0, hero: r.p.hero, score: S.team.score, best: res.best, record: res.record, firstWin: res.firstWin, secs: Math.round(S.tick / TICKS), room: S.room, kills: S.team.kills, finales: r.p.st.finales, dust: res.dust, parts: res.parts, fans: res.fans, from: res.from, to: res.to, opened: res.opened.map(q => ({ t: q.kind, id: q.id, n: q.n, say: q.say })), st: r.p.st };
+    if (!quit) ui('go', 'end', r.result);
+  };
+  A.tell = out => {
+    const r = A.run; View.tell(r, out);
+    for (const o of out) {
+      ui('told', o); snd('event', o, r);
+      if (o.k === 'kill' && o.kind) A.meet('foes', o.kind); else if ((o.k === 'relic' || (o.k === 'power' || o.k === 'boon') && o.p === r.me)) A.meet(o.k + 's', o.id);
+      if (o.k === 'finale') A.finale(o); if (o.k === 'spawn' && o.boss) A.debut(r, o); if (o.k === 'hit' && o.p === r.me) Input.buzz(.7, 160);
+    }
+    if (r.sim.S.room && out.some(o => o.k === 'room')) keep(r);
+  };
+
+  // --- grand finales. The first one of every run is shown whole, afterwards the short one. Hold FINALE to skip.
+  A.finale = o => {
+    const r = A.run, p = r.sim.S.P[o.p], f = LOOKS.finale[p.hero]; if (!f || o.p !== r.me && !r.link) return; const full = f.full && !(r.link ? r.seen[p.k] : r.shown); // linked: everybody watches, the others dance behind her; the first time whole for each of them
+    if (full) { if (r.link) r.seen[p.k] = 1; else r.shown = 1; if (o.p === r.me) A.save.seen['finale:' + p.hero] = 1; A.store(); } A.scene(full ? f.full : f.short, p, full ? 'full' : 'short');
+  };
+  A.scene = (f, p, kind) => { if (!f) return; A.run.scene = { f, p, h: LOOKS.hero ? LOOKS.hero(p.hero, p.costume) : null, kind, t: 0, skip: 0, was: 1, cue: FINALE.beat && FINALE.show ? FINALE.show(p.hero, kind) : null, mates: A.run.sim.S.P.filter(q => q !== p && !q.gone).map(q => LOOKS.hero && LOOKS.hero(q.hero, q.costume)).filter(h => h) }; snd('finale', p.hero, kind); if (kind === 'full') ui('show', p, f.secs); };
+  // --- the entrance: before the first room of a new show the clock of the rules waits three seconds while the performers arrive on their fireworks. A fresh press of fire, special or finale skips it.
+  A.arrive = r => { const S = r.sim.S; if (S.tick || S.room || !LOOKS.entrance) return; r.intro = { t: 0, was: 1, L: S.P.filter(p => !p.gone).map(p => ({ p, h: LOOKS.hero ? LOOKS.hero(p.hero, p.costume) : null, e: LOOKS.entrance[p.hero] })).filter(q => q.h && q.e).sort((a, b) => (b.p.k === r.me) - (a.p.k === r.me)) }; if (!r.intro.L.length) r.intro = null; else if (typeof UIX !== 'undefined' && UIX.aside) UIX.aside(true); };
+  const arrival = (r, dt) => {
+    const q = r.intro, end = () => { r.intro = null; r.acc = 0; const [x, z] = View.spot(r.p); Object.assign(View.cam, { x: clamp(x * .42, -2.4, 2.4), z: clamp(z * .34 + .25, -1.9, 1.5), zoom: 1 }); return false; }; // the card with the stage's name stays at the side until the fight begins
+    if (r.sim.S.tick || A.debug || A.bot && !A.arrivals) return end(); if (r.paused || typeof UI !== 'undefined' && UI.busy) return false; if (!q.t) snd('fx', 'in_' + r.p.hero, {});
+    q.t += dt; const c = Input.read(), now = c.fire || c.special || c.finale; if (q.t >= 3 || now && !q.was && q.t > .3) return end(); q.was = now;
+    V.begin(dt); q.L.forEach((a, i) => { const [x, z] = View.spot(a.p); a.e.draw(V, a.h, q.t, { x, z, calm: V.calm, cam: i ? 0 : 1 }); }); View.place(r, dt); FX.step(dt); FX.draw(); V.end(); ui('hud', r); return true;
+  };
+  // --- a boss comes in: LOOKS.debut[kind] = { secs, draw(V, run, t, o) } (stages thread, AUDIT.md). The rules stand still; a fresh press after .4 s ends it. Never on linked tablets: there the host's clock does not wait.
+  A.debut = (r, o) => { const f = LOOKS.debut && LOOKS.debut[o.kind], e = r.sim.S.E.find(q => q.id === o.id); if (!f || !e || r.debut || r.link || A.debug || A.bot && !A.arrivals) return; if (e.wait > 150) { r.later = [e, o]; return; } /* The Hush: only after the countdown */ r.later = null; r.met = 1; r.debut = { f, e, kind: o.kind, t: 0, prev: -1, was: 1, h: LOOKS.hero ? LOOKS.hero(r.p.hero, r.p.costume) : null }; snd('debut', o.kind, f.secs); ui('debut', o.kind, f.secs); };
+  const debut = (r, dt) => {
+    const q = r.debut, [mx, mz] = View.spot(r.p), [x, z] = View.spot(q.e), cx = clamp(mx * .42, -2.4, 2.4), cz = clamp(mz * .34 - .55, -1.9, 1.5), d = 11.2 * 1.17;
+    if (r.paused || typeof UI !== 'undefined' && UI.busy) return false; q.t += dt; const c = Input.read(), now = c.fire || c.special || c.finale;
+    if (q.t >= q.f.secs || now && !q.was && q.t > .4) { r.debut = null; r.acc = 0; Object.assign(View.cam, { x: cx, z: cz, zoom: 1.17 }); ui('debut', null); snd('debut', null); const a = snd('ahead'), B = r.sim.S.beat; if (a && B) B.at -= Math.round(a * TICKS); /* the song went on during the film: the rules count on from the beat that is heard */ return false; } q.was = now;
+    /* beats of the boss's own song, 0 = its first downbeat. Until it is heard, or if it is not, they run from the film's own clock */ const bps = (typeof BOSS_BPM !== 'undefined' && BOSS_BPM[q.kind] || 128) / 60, own = typeof Snd !== 'undefined' && Snd.beat > 0 && Math.abs(Snd.bpm / 60 - bps) < .02 && Math.abs(Snd.beat - q.t) < .5 ? Snd.beat - q.t : q.off || 0; q.off = q.off === undefined ? own : q.off + (own - q.off) * Math.min(1, dt * 6); const beat = Math.max(0, (q.t + q.off) * bps);
+    V.begin(dt); FX.dim = V.calm ? .5 : 1; q.f.draw(V, r, q.t, { x, z, e: q.e, me: [mx, mz], h: q.h, beat, calm: V.calm, to: { from: [cx, d * .82, cz + d * .62], at: [cx, .35, cz], fov: 38 }, once: (k, at) => q.prev < at && q.t >= at }); q.prev = q.t; FX.step(dt); FX.draw(); V.end(); ui('hud', r); return true;
+  };
+  const scene = (r, dt) => {
+    const s = r.scene, c = Input.read(); s.t += dt; s.skip = s.kind === 'full' && !r.link && c.finale && s.t > .8 ? s.skip + dt : 0;
+    if (s.cue) { const now = c.fire || c.special || c.finale, press = now && !s.was || A.tapped || A.bot && s.cue.bot(A.bot.skill); s.was = now; A.tapped = 0; s.cue.step(s.t, r.paused ? 0 : dt, press); }
+    if (s.t >= s.f.secs || s.skip > .6) { if (s.cue) { r.show = s.cue.end(); r.showN = 90; } r.scene = null; r.acc = 0; View.cam.home = 1; r.sim.S.freeze = Math.min(r.sim.S.freeze, s.kind === 'full' && !r.link ? 40 : 20); ui('show', null); snd('finale', null); return false; }
+    V.begin(dt); FX.dim = 1; s.f.draw(V, s.h, s.t, s.mates); FX.step(dt); FX.draw(); V.end(); return true;
+  };
+
+  // --- live performers behind a menu: null | { set, cast: [{ who, costume, pose, x, z, turn, size, mood }], cam, at }
+  const CAMS = { full: [[0, 1.2, 4.9], [0, .98, 0], 28], close: [[.12, 1.5, 2.1], [0, 1.42, 0], 27], wide: [[0, 1.9, 8.4], [0, 1.25, 0], 34], row: [[0, 1.5, 7.2], [0, 1.0, 0], 30] }; let stage = null, menuT = 0, halls = {}, eye = null;
+  A.show = o => {
+    const old = stage ? stage.cast : []; if (!o) { stage = null; eye = null; return; }
+    stage = { ...o, cast: (o.cast || []).map((c, i) => { const q = { size: 1, x: 0, z: 0, turn: 0, costume: 0, pose: 'idle', ...c }, was = old.find((w, j) => w.who === q.who && w.costume === q.costume && (o.cast.length < 2 || j === i)); q.h = was ? was.h : LOOKS.hero && HEROES[q.who] ? LOOKS.hero(q.who, q.costume) : null; if (q.h && !(was && was.pose === q.pose)) q.h.play(q.pose, { loop: true }); if (q.h && q.mood) q.h.face(q.mood); return q; }) };
+  };
+  const other = (q, t) => { const L = LOOKS.foe[q.who], o = { x: q.x, y: 0, z: q.z, turn: q.turn, size: q.size, flash: 0, squash: .03 * Math.sin(t * 3), arriving: 1 }; if (!L) return; if (L.draw) L.draw(V, q.e || (q.e = { id: 1, kind: q.who, x: 800, y: 450, hp: 1, max: 1, actAt: -999, hitAt: -999, t: 0, m: {}, a: 0 }), o, t); else V.draw(L.m || (L.m = L.mesh()), null, o.x, 0, o.z, { turn: o.turn, size: o.size, squash: o.squash }); };
+  A.cue = -1;                                                             // which line of a scene is being said, set by the scene page; the opening film is cut to it
+  A.menu = dt => {
+    if (stage && typeof UI !== 'undefined' && UI.name === 'scene' && UI.data && UI.data.id === 'opening' && typeof OPENING !== 'undefined') return OPENING.draw(V, A.cue, dt, stage.cast.map(q => q.h));
+    menuT += dt; const s = stage || { cast: [] }, c = typeof s.cam === 'function' ? s.cam(s.cast, dt) : Array.isArray(s.cam) ? s.cam : CAMS[s.cam] || CAMS.full, k = eye ? ease(typeof s.cam === 'function' ? 18 /* it follows somebody and is smooth by itself */ : 5, dt) : 1, want = [...c[0], ...c[1], c[2], ((s.at === undefined ? .5 : s.at) - .5) * 2]; eye = eye ? eye.map((q, i) => q + (want[i] - q) * k) : want;
+    V.light({ sun: [-.45, .7, .75], color: '#fff6ec', sky: '#a99cf0', rim: '#ffd9a0', fog: '#140f38', fogFrom: 30, fogTo: 70, top: '#120c34', bottom: '#4a2478', shadow: { x: 0, y: 1, z: 0, size: s.cam === 'wide' || s.cam === 'row' ? 4.5 : 2.4 } }); V.cam({ from: eye.slice(0, 3), at: eye.slice(3, 6), fov: eye[6], shift: eye[7] }); FX.dim = 1;
+    const st = LOOKS.stage[s.set]; if (st && st.draw) { if (!halls[s.set]) { halls[s.set] = new Sim(Progress.cfg(A.save, { stage: s.set, hero: 'sparkler', seed: 505 /* not the seed of the shows warmed up behind the menus: the set piece takes them for one show and goes out */ })); if (st.start) st.start(); } if (s.lit !== undefined) { const S = halls[s.set].S; S.room = Math.round(s.lit * ((S.route || []).length || 12)); } /* lit: 0..1, how much of the stage's set piece burns (UI thread: title, level select) */ if (st.light) V.light({ ...st.light, shadow: { x: 0, y: 1, z: 0, size: 5 } }); st.draw(V, halls[s.set], menuT); } else A.disc(menuT, s.set !== 'dark');
+    for (const q of s.cast) { if (q.h) { q.t = (q.t || 0) + dt; const M = typeof Snd !== 'undefined' && Snd.beat > 0 && Snd.bpm ? Snd.beat * Snd.bpm / 60 : 0; q.h.step(dt, M && q.pose !== 'idle' && DANCES.includes(q.pose) ? { act: q.pose, at: q.t, beat: M, x: 0, z: 0, turn: 0, run: 0, eyes: q.eyes /* looks at us, whatever the dance does */ } : null); q.h.draw({ x: q.x, y: q.y || 0, z: q.z, turn: q.turn, size: q.size }); } else other(q, menuT); } FX.step(dt); FX.draw();
+  };
+  const DANCES = ['dance', 'win'];                                          // these follow the music when there is some
+  let discMesh, nextShell = 0;
+  A.disc = (t, sky) => {
+    if (!discMesh) { const g = new Geo(); g.mat({ color: '#3b2a7a', dark: '#231a55', line: 0, rim: 0 }).lathe([[.01, 0], [3.4, 0], [3.6, -.05], [3.6, -.4]], { thick: 0, around: 64, smooth: 1 }); g.mat({ color: '#ffd45e', dark: '#c77a1c', glow: .5, line: 0 }).lathe([[3.42, .012], [3.5, .012]], { thick: 0, around: 64, smooth: 1 }); discMesh = g.done(); }
+    V.draw(discMesh, null, 0, 0, -.6, { nocast: 1 }); if (sky && t > nextShell) { nextShell = t + (V.calm ? 2.4 : .9) + Math.random() * 1.1; const s = Math.random() < .5 ? -1 : 1; FX.rocket(s * (2.5 + Math.random() * 5), -9 - Math.random() * 5, 2.8 + Math.random() * 2.6, pick(['peony', 'chrys', 'willow', 'heart', 'ring', 'star', 'palm']), 1.7 + Math.random(), pick(FX.colors), pick(FX.colors)); }
+  };
+
+  // --- head pictures from the models: the canvas comes back at once and is painted in one of the next pictures
+  const faces = {}, todo = [];
+  A.face = (id, costume = 0, mood = '') => { if (!(LOOKS.hero && HEROES[id]) || typeof STARS !== 'undefined' && !STARS[id]) return null; const k = [id, costume, mood].join(); if (!faces[k]) { const c = faces[k] = document.createElement('canvas'); c.width = c.height = 256; todo.push([c, id, costume, mood]); } return faces[k]; };
+  const paintFace = () => {
+    let n = 0; if (typeof Forge !== 'undefined') { n = todo.findIndex(q => !Forge.busy(q[1], q[2])); if (n < 0) return; } const [c, id, costume, mood] = todo.splice(n, 1)[0], h = LOOKS.hero(id, costume), H = HEROES[id]; if (!h) return; h.play('idle', { loop: true }); if (mood) h.face(mood); for (let i = 0; i < 40; i++) h.step(1 / 60, null); const head = h.at && h.at('head') || [0, 1.5, 0];
+    V.begin(0); V.light({ sun: [-.45, .7, .75], color: '#fff6ec', sky: '#b9b0f0', rim: '#ffd9a0', fog: H.dark || '#241a5c', fogFrom: 40, fogTo: 90, top: H.dark || '#241a5c', bottom: H.color, shadow: { x: 0, y: 1, z: 0, size: 1.5 } }); V.cam({ from: [head[0] + .3, head[1] + .1, head[2] + 2.3], at: [head[0], head[1] + .05, head[2]], fov: 17 }); h.draw({ x: 0, y: 0, z: 0, turn: .12, size: 1 }); V.end();
+    const w = V.canvas.width, t = V.canvas.height, q = Math.min(w, t); c.getContext('2d').drawImage(V.canvas, (w - q) / 2, (t - q) / 2, q, q, 0, 0, 256, 256);
+  };
+
+  // --- builds what the next show needs, one small piece a call, while a menu is up. false: nothing left
+  let jobs = null, jobsFor = '', film = []; const heads = {};
+  // While a show runs it is called too, between the rooms: the guests still to come and the boss are built then, not when they walk in.
+  A.warm = () => {
+    if (typeof Forge !== 'undefined' && Forge.left && !A.run) return true; // the performers first, in the background
+    const s = A.save, key = A.run && jobs ? jobsFor : s.stage + s.hero + s.heroes[s.hero].costume;
+    if (key !== jobsFor || !jobs) {
+      jobsFor = key; const hid = f => () => { V.begin(0); f(); V.end(); }; if (!s.seen.opening && typeof OPENING !== 'undefined') film = [...STORY.scenes.opening.cast.flatMap(id => [() => { heads[id] = LOOKS.hero(id, 0); }, hid(() => { const h = heads[id]; h.step(.01, null); h.draw({ x: 0, y: 0, z: 0, turn: 0, size: 1 }); })]), ...OPENING.warm, ...['wisp', 'spitter', 'drummer', 'docker', 'hush'].map(k => hid(() => other({ who: k, x: 0, z: 0, turn: 0, size: 1 }, 0)))]; const st = STAGES[s.stage], kinds = new Set(st.foes), hero = s.hero, look = LOOKS.stage[s.stage]; for (const r of st.rooms.slice(0, 5)) for (const v of r.any || [r]) for (const w of v.waves || []) for (const g of [].concat(w.foes)) kinds.add(g.kind); jobs = [];
+      const foe = k => { jobs.push(() => { const L = LOOKS.foe[k]; if (L && L.mesh && !L.m) L.m = L.mesh(); }); jobs.push(hid(() => other({ who: k, x: 0, z: 0, turn: 0, size: 1 }, 0))); }; for (const k of kinds) foe(k); jobs.push(hid(() => { const h = LOOKS.hero && LOOKS.hero(hero, s.heroes[hero].costume); if (h) { h.step(.01, null); h.draw({ x: 0, y: 0, z: 0, turn: 0, size: 1, ahead: 1 }); } }));
+      jobs.push(hid(() => { if (look && look.draw) { const q = new Sim(Progress.cfg(s, { stage: s.stage, hero, seed: 5 })); if (look.start) look.start(); look.draw(V, q, 0); } })); if (typeof FINALE !== 'undefined' && FINALE.warm) for (let k = 0; k < 4; k++) jobs.push(() => FINALE.warm(hero, k)); for (const k of [...(st.elites || []), ...[].concat(st.boss)]) if (!kinds.has(k)) foe(k);
+    }
+    const f = (film.length && !A.run ? film : jobs).shift(); if (!f) return false; try { f(); } catch (e) { console.error(e); } return true;
+  };
+
+  // Asked for as soon as the page is there: who comes in the opening, then mine, then everybody else for the menus.
+  A.forge = () => { if (typeof Forge === 'undefined') return; const s = A.save, co = id => (s.heroes[id] ? s.heroes[id].costume | 0 : 0); if (!s.seen.opening && typeof STORY !== 'undefined') for (const id of STORY.scenes.opening.cast) Forge.want(id, 0); Forge.want(s.hero, co(s.hero)); for (const id in HEROES) if (s.heroes[id] && s.heroes[id].open) Forge.want(id, co(id)); for (const id in HEROES) Forge.want(id, co(id)); };
+  A.filmReady = () => typeof Forge === 'undefined' || typeof STORY === 'undefined' || !STORY.scenes.opening.cast.some(id => Forge.busy(id, 0));
+
+  let rest = 0; const quietly = (r, dt) => { const u = typeof UI !== 'undefined' ? UI.name : '', p = r && r.sim.S.phase; if (r ? r.scene || !/clear|doors/.test(p) : u !== 'ticket') { rest = r ? .5 : .4; return; } if ((rest -= dt) > 0) return; rest = r ? .35 : .08; A.warm(); };
+
+  // --- one picture
+  const follow = () => { const a = typeof Snd !== 'undefined' && Snd.ahead ? Snd.ahead() : null; return a === null || a === undefined || !isFinite(a) ? 0 : clamp(a * TICKS * .15, -.5, 1.5); };
+  // real: seconds since the last picture (up to .15), for the rules; dt: at most .05, for everything that swings and flies. live: called by the picture loop, not by a test. The rules follow the song that is heard (Snd.ahead: seconds it is in front), a little with every picture, so that a slow computer stays on the beat.
+  A.frame = (real, live) => {
+    const dt = Math.min(real, .05);
+    const r = A.run; Input.poll(); if (typeof NewYear !== 'undefined' && NewYear.frame(dt)) return; ui('tick', dt); if (todo.length && !A.playing()) paintFace(); if (A.run !== r) return A.frame(0); if (r && r.scene && scene(r, r.paused ? 0 : dt)) return; if (r && r.intro && arrival(r, dt)) return; if (r && r.debut && debut(r, dt)) return;
+    quietly(r, dt); V.begin(dt); if (!r) { A.menu(dt); V.end(); return; }
+    const S = r.sim.S, busy = typeof UI !== 'undefined' && UI.busy, still = r.paused || r.over || busy && !r.link; if (r.link) {
+      const c = busy ? { x: 0, y: 0, fire: false, special: false, finale: false } : Input.read(); if (!busy) beatOf(r, c, c); if (A.save.set.auto && !busy) c.fire = true; if (A.bot && r.link.synced) { A.bot.k = r.me; { const mine = c.show; Object.assign(c, A.bot.cmd(r.sim) || {}); if (mine) c.show = mine; } } r.t += still ? 0 : dt; r.link.frame(real, c, still || !!r.end); if (A.run !== r) return A.frame(0); if (r.link) r.acc = r.link.alpha; if (/won|lost/.test(r.sim.S.phase)) r.end = (r.end || .001) + dt; if (r.end > (r.sim.S.phase === 'won' ? 6.6 : 1.8) && !r.over) A.finish();
+    } else if (still) r.acc = 0;
+    else {
+      r.t += dt; if (!r.end) r.acc = Math.max(0, Math.min(r.acc + real * TICKS + (live ? follow() : 0), 12));
+      while (r.acc >= 1 && !r.scene && !r.debut) { r.acc--; const c = busy ? { x: 0, y: 0, fire: false, special: false, finale: false } : Input.read(); if (!busy) beatOf(r, c, c); if (A.save.set.auto && !busy) c.fire = true; if (A.bot) { const mine = c.show; Object.assign(c, A.bot.cmd(r.sim) || {}); if (mine) c.show = mine; } const L = []; L[r.me] = c; r.sim.step(L); A.tell(r.sim.out); if (r.later && r.later[0].wait <= 45) A.debut(r, r.later[1]); if (S.phase === 'won' || S.phase === 'lost') { r.acc = 0; r.end = .001; break; } }
+      if (r.end) { r.end += dt; if (r.end > (S.phase === 'won' ? 6.6 : 1.8)) A.finish(); }
+    }
+    View.draw(r, still || r.end ? 1 : clamp(r.acc, 0, 1), dt); V.end(); ui('hud', r);
+  };
+
+  // Slow computers get a softer picture instead of a slow game; it climbs back when there is room.
+  let sharpT = 0, slow = 0, fast = 0, climb = 0;
+  // Slow pictures: is it the graphics chip (then a coarser picture helps) or the processor (work: ms of our own code; then only fewer sparks help, and the picture stays sharp)?
+  let busy = 0; A.sharpen = (ms, dt, work = 0) => { sharpT += dt; if (ms > 24) { slow += dt; if (work > ms * .45) busy += dt; } else if (ms < 18) fast += dt; if (sharpT < 2) return; const low = busy > slow * .5 ? .85 : .5; if (slow > 1.1) { if (low > .5) V.few = 1; if (V.sharp > low) { V.sharp = Math.max(low, V.sharp - .15); V.samples = V.sharp < .8 ? 2 : 4; } climb = 0; } else if (fast > 1.95 && V.sharp < 1 && ++climb > 6) { V.sharp = Math.min(1, V.sharp + .1); climb = 0; } sharpT = slow = fast = busy = 0; };
+  if (typeof Together !== 'undefined') Together(A, { ui, snd, begin });
+  return A;
+})();

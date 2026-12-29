@@ -1,0 +1,11 @@
+// Builds the performers' models in the background (forge-worker.js), so that nothing stands still while somebody plays or looks. Owner: lead.
+// Forge.want(id, costume): please have it ready. Forge.take(key): the finished mesh, once, or null: then the caller builds it itself, as before.
+// Without workers (a page opened as a file, very old browsers) nothing changes: everything is built when it is needed.
+const Forge = (() => {
+  const F = { left: 0, made: 0 }, here = document.currentScript ? document.currentScript.src : location.href, asked = new Set(), taken = new Set(), got = {}; let w = null, dead = false;
+  const stop = () => { dead = true; F.left = 0; if (w) w.terminate(); w = null; };
+  F.want = (id, co = 0, fine) => { if (fine === undefined) { F.want(id, co, 0); F.want(id, co, 1); return; } const k = id + ':' + co + ':' + fine; if (dead || asked.has(k)) return; asked.add(k); try { if (!w) { w = new Worker(new URL('forge-worker.js', here)); w.onerror = stop; w.onmessage = e => { const m = e.data; F.left--; if (m.mesh) { F.made++; got[m.k] = { ...m.mesh, gl: null }; } if (F.on) F.on(); }; } F.left++; w.postMessage({ k, id, co, fine }); } catch (e) { stop(); } };
+  F.take = k => { const m = got[k]; asked.add(k); taken.add(k); delete got[k]; return m || null; };
+  // Asked for and still being built. Every performer needs both models: 0 for play (her bones too), 1 for menus and films.
+  F.busy = (id, co = 0) => !dead && [0, 1].some(fine => { const k = id + ':' + co + ':' + fine; return asked.has(k) && !got[k] && !taken.has(k); }); return F;
+})();
