@@ -500,3 +500,8 @@ body:has(#ui.long) #cues .cue svg { width: 4em; height: 4em; } body:has(#ui.long
 /* a notice never catches a tap that was meant for the button below it; on this page it also stays clear of the buttons */
 .toast { pointer-events: none; }
 .p-crew ~ .toast { bottom: auto; top: 16.5rem; }
+/* intermission: who stopped the show stands on a strip of its own, and the buttons move down for it */
+.p-pause .byw { position: absolute; left: 0; bottom: calc(100% + 4.6rem); margin: 0 !important; white-space: nowrap; padding: .5rem 1.5rem .6rem; background: #3df2b8; color: var(--ink); font: 800 2.3rem/1.2 Finale, sans-serif; transform: skewX(-7deg); box-shadow: .5rem .5rem 0 #0d0926; }
+.p-pause .paus:has(.byw) { top: 28.5rem; } #ui .p-pause:has(.byw) .bbt { top: 28.4rem; }
+/* a friend who is lost: the card is as wide as its words */
+.mt.away { width: 16.8rem; }
