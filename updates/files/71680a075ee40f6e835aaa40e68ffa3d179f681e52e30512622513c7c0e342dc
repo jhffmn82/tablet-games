@@ -125,8 +125,8 @@ const App = (() => {
   // --- builds what the next show needs, one small piece a call, while a menu is up. false: nothing left
   let jobs = null, jobsFor = '', film = []; const heads = {};
   // While a show runs it is called too, between the rooms: the guests still to come and the boss are built then, not when they walk in.
-  A.warm = () => {
-    if (typeof Forge !== 'undefined' && Forge.left && !A.run) return true; // the performers first, in the background
+  A.warm = now => {
+    if (!now && typeof Forge !== 'undefined' && Forge.left && !A.run) return true; // the performers first, in the background
     const s = A.save, key = A.run && jobs ? jobsFor : s.stage + s.hero + s.heroes[s.hero].costume;
     if (key !== jobsFor || !jobs) {
       jobsFor = key; const hid = f => () => { V.begin(0); f(); V.end(); }; if (!s.seen.opening && typeof OPENING !== 'undefined') film = [...STORY.scenes.opening.cast.flatMap(id => [() => { heads[id] = LOOKS.hero(id, 0); }, hid(() => { const h = heads[id]; h.step(.01, null); h.draw({ x: 0, y: 0, z: 0, turn: 0, size: 1 }); })]), ...OPENING.warm, ...['wisp', 'spitter', 'drummer', 'docker', 'hush'].map(k => hid(() => other({ who: k, x: 0, z: 0, turn: 0, size: 1 }, 0)))]; const st = STAGES[s.stage], kinds = new Set(st.foes), hero = s.hero, look = LOOKS.stage[s.stage]; for (const r of st.rooms.slice(0, 5)) for (const v of r.any || [r]) for (const w of v.waves || []) for (const g of [].concat(w.foes)) kinds.add(g.kind); jobs = [];
@@ -139,6 +139,18 @@ const App = (() => {
   // Asked for as soon as the page is there: who comes in the opening, then mine, then everybody else for the menus.
   A.forge = () => { if (typeof Forge === 'undefined') return; const s = A.save, co = id => (s.heroes[id] ? s.heroes[id].costume | 0 : 0); if (!s.seen.opening && typeof STORY !== 'undefined') for (const id of STORY.scenes.opening.cast) Forge.want(id, 0); Forge.want(s.hero, co(s.hero)); for (const id in HEROES) if (s.heroes[id] && s.heroes[id].open) Forge.want(id, co(id)); for (const id in HEROES) Forge.want(id, co(id)); };
   A.filmReady = () => typeof Forge === 'undefined' || typeof STORY === 'undefined' || !STORY.scenes.opening.cast.some(id => Forge.busy(id, 0));
+
+  // --- the loading screen (main.js shows it): everything that used to be built and painted while somebody was already pressing buttons is done first, one short piece after the other, so that the bar keeps moving.
+  // One call, one picture. Answers how much is done, 0 to 1; exactly 1: come in. Slow computers don't wait for ever: after MUST seconds only what the first minutes need, after MOST seconds in any case; the rest is then built behind the menus, as before.
+  const MUST = 9, MOST = 24; let load = null;
+  A.prepare = () => {
+    const F = typeof Forge !== 'undefined' ? Forge : { left: 0, busy: () => false }, s = A.save, t = performance.now(); if (!load) load = { t, forge: Math.max(1, F.left), at: 0, step: 0, n: 0, hud: 0 };
+    const L = load, secs = (t - L.t) / 1000, need = [s.hero, ...(!s.seen.opening && typeof STORY !== 'undefined' ? STORY.scenes.opening.cast : [])], cold = need.some(id => F.busy(id, s.heroes[id] ? s.heroes[id].costume | 0 : 0)); if (UI.name !== 'ticket' || secs > MOST) return 1; // a friend's show came first
+    ui('tick', .1); ui('tick', .1); L.pics = (L.pics || 0) + 1; if (todo.length) paintFace(); const root = document.getElementById('ui').querySelector('.warm') || document.querySelector('.warm'); if (root) L.hud = 1; else if (L.hud) L.hud = 2;
+    let left = true; if (!cold) { do { L.n++; left = L.step === 0 ? (A.warm(1) || (L.step = 1, true)) : L.step === 1 ? (F.left && secs < MUST ? 'wait' : UIX.loadPiece()) : false; } while (left === true && performance.now() - t < 22); }
+    if (!left && todo.length) left = true; if (left === false && L.hud === 1) left = 'wait'; V.begin(0); A.menu(0); V.end();
+    if (!left) return 1; const made = 1 - F.left / L.forge, own = L.step ? 1 : 1 - Math.exp(-L.n / 40), want = .03 + .35 * made + .22 * own + .4 * Math.min(1, L.pics / 42); return L.at = Math.max(L.at, Math.min(.97, want));
+  };
 
   let rest = 0; const quietly = (r, dt) => { const u = typeof UI !== 'undefined' ? UI.name : '', p = r && r.sim.S.phase; if (r ? r.scene || !/clear|pick|doors/.test(p) : u !== 'ticket') { rest = r ? .5 : .4; return; } if ((rest -= dt) > 0) return; rest = r ? .35 : .08; A.warm(); };
 

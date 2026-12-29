@@ -1,0 +1,14 @@
+// Builds the performers' models in the background (forge-worker.js), so that nothing stands still while somebody plays or looks. Owner: lead.
+// Forge.want(id, costume): please have it ready. Forge.take(key): the finished mesh, once, or null: then the caller builds it itself, as before.
+// Without workers (a page opened as a file, very old browsers) nothing changes: everything is built when it is needed.
+const Forge = (() => {
+  const F = { left: 0, made: 0 }, here = document.currentScript ? document.currentScript.src : location.href, asked = new Set(), taken = new Set(), got = {}, line = [], crew = []; let dead = false;
+  const HANDS = Math.max(1, Math.min(3, ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 2) >> 1)); // builders side by side: half of the processor's cores, three at most
+  const stop = () => { dead = true; F.left = 0; line.length = 0; for (const w of crew) w.terminate(); crew.length = 0; };
+  const hand = w => { const j = line.shift(); w.idle = !j; if (j) w.postMessage(j); };
+  const hire = () => { const w = new Worker(new URL('forge-worker.js', here)); w.onerror = stop; w.onmessage = e => { const m = e.data; F.left--; if (m.mesh) { F.made++; got[m.k] = { ...m.mesh, gl: null }; } hand(w); if (F.on) F.on(); }; crew.push(w); return w; };
+  F.want = (id, co = 0, fine) => { if (fine === undefined) { F.want(id, co, 0); F.want(id, co, 1); return; } const k = id + ':' + co + ':' + fine; if (dead || asked.has(k)) return; asked.add(k); try { F.left++; line.push({ k, id, co, fine }); const w = crew.find(q => q.idle) || (crew.length < HANDS ? hire() : null); if (w) hand(w); } catch (e) { stop(); } };
+  F.take = k => { const m = got[k]; asked.add(k); taken.add(k); delete got[k]; return m || null; };
+  // Asked for and still being built. Every performer needs both models: 0 for play (her bones too), 1 for menus and films.
+  F.busy = (id, co = 0) => !dead && [0, 1].some(fine => { const k = id + ':' + co + ':' + fine; return asked.has(k) && !got[k] && !taken.has(k); }); return F;
+})();

@@ -85,7 +85,7 @@ class Crew {
 if (typeof window !== 'undefined') window.__back = () => { if (typeof App !== 'undefined' && App.link && App.link.call) { App.linkCall(false); return true; } if (typeof UI === 'undefined' || UI.name === 'title' && !(App.run && App.run.scene)) return false; for (const k of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(k, { code: 'Escape', key: 'Escape' })); return true; };
 
 // "The same rules" as a short text: tablets with different ones say so instead of linking. tools/apk.py writes in here a number made of the rules files as they are (the scripts under "rules" in index.html, link.js and net.js), so it changes by itself with any of them.
-const RULES_MARK = '467b6bfb3b';
+const RULES_MARK = 'f7158a7e5c';
 // Run straight from the folder, as in tests: worked out from the text of all rules and tables.
 const rulesMark = () => { if (RULES_MARK) return RULES_MARK; const all = C => Object.getOwnPropertyNames(C).filter(k => typeof C[k] === 'function' && k !== 'prototype').map(k => C[k]).concat(Object.getOwnPropertyNames(C.prototype).map(k => { const d = Object.getOwnPropertyDescriptor(C.prototype, k); return d.value || d.get; })), seen = (v, d = 0) => (typeof v === 'function' ? String(v) : v && typeof v === 'object' ? (d > 9 ? '~' : (Array.isArray(v) ? '[' : '{') + Object.keys(v).map(k => k + ':' + seen(v[k], d + 1)).join()) : String(v)); return hashText([Sim, Crew, Pilot].map(C => all(C).map(String).join()).join() + seen([TICKS, ROOM, TUNE, STATS, HEROES, ENEMIES, AI, ON, STAGES, POWERS, BOONS, RELICS, MASTERY, STATUS, SONGS, BOSS_BPM])).toString(36); };
 

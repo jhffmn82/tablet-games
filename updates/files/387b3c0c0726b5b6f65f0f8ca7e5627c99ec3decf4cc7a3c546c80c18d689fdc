@@ -166,8 +166,8 @@ class Net {
 
   // Several times a second: keep quiet links alive, and notice ones that died without saying so.
   tick() {
-    const now = performance.now();
-    for (const p of this.peers) { if (!p.up) continue; if (now - (p.lastWave || 0) > 700) this.wave(p, null); if (p.sent.length && now - p.owed > 1500 + p.rtt * 3) { p.owed = now; for (const s of p.sent.slice(0, 40)) this.raw(p, { ...s, a: p.got }); } if (now - p.heard > 9000) { AndroidLink.drop(p.id); this.down(p); this.on.change(); } }
+    const now = performance.now(), still = now - (this.ticked || now); this.ticked = now;
+    for (const p of this.peers) { if (!p.up) continue; if (still > 1500) p.heard += still; /* this page itself stood still: what came meanwhile has not been read yet, so that is not their silence */ if (now - (p.lastWave || 0) > 700) this.wave(p, null); if (p.sent.length && now - p.owed > 1500 + p.rtt * 3) { p.owed = now; for (const s of p.sent.slice(0, 40)) this.raw(p, { ...s, a: p.got }); } if (now - p.heard > 20000) { AndroidLink.drop(p.id); this.down(p); this.on.change(); } }
   }
 }
 
