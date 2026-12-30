@@ -18,6 +18,7 @@ const NEST = (() => {
     pet10  cake    fish    belly  back   keep
     pup    cookie  melon   belly  feet   bring
     panda  bamboo  fish    belly  feet   roll
+    pug    cake    bamboo  cheek  belly  nap
     ham    cheese  melon   cheek  belly  keep
     kip    carrot  cake    head   belly  bonk
     meerkat melon  cookie  belly  back   watch
@@ -69,7 +70,7 @@ const NEST = (() => {
   // ---- state
   const s = N.s = { t: 0, id: '', act: 'idle', at: 0, len: 0, love: 0, to: 0, x: 0, z: 0, turn: 0, say: '', ball: null, food: null, crack: 0, wob: 0, tray: '' }; let zone = null, last = null;
   const fx = (n, semis = 0, vol = 1) => { const S_ = typeof SND !== 'undefined' && SND; if (S_ && S_.fx) try { S_.fx(n, { semis, vol }); } catch (e) {} };
-  const PITCH = { panda: -2, whale: -7, turtle: -5, pet3: -4, drake: -3, snail: -2, crab: -2, unicorn: 3, axolotl: 5, redpanda: 2, otter: 3, hedgehog: 6, narwhal: -2, sloth: -5, capybara: -5, hummer: 8, pet6: 6, ham: 5, cater: 4, gecko: 3 }, voice = (n, up = 0) => fx(n, (PITCH[s.id] || 0) + up + (PROGRESS.stage(s.id) < 2 ? 4 : 0));
+  const PITCH = { panda: -2, whale: -7, turtle: -5, pet3: -4, drake: -3, snail: -2, crab: -2, unicorn: 3, axolotl: 5, redpanda: 2, otter: 3, hedgehog: 6, narwhal: -2, sloth: -5, pug: -2, capybara: -5, hummer: 8, pet6: 6, ham: 5, cater: 4, gecko: 3 }, voice = (n, up = 0) => fx(n, (PITCH[s.id] || 0) + up + (PROGRESS.stage(s.id) < 2 ? 4 : 0));
   // its own voice (petsnd.js); as long as that file is not there, the squeak from before
   const PS = () => (typeof PETSND !== 'undefined' && PETSND.ready() ? PETSND : null), say = (what, o) => !!(PS() && s.id && PS().say(s.id, what, o)), thing = (n, o, ...old) => { if (!(PS() && PS().thing(n, o)) && old.length) fx(...old); }, chirp = up => { if (!say('hello', { semis: up * .3 })) voice('squeak', up); };
   // purring: a low hum that trembles, made on the spot

@@ -8,7 +8,7 @@
 const PACE = {
   speed: 1,
   work: 5.15, coins: 300,     // what a middling child earns in a minute with the pauses between runs (measured 29 December, 15:33, in runs: stumbling 3.7, middling 6.0, strong 8.0, guessing .6 work a minute)
-  pet: 60, more: 1.06,        // minutes for the first pet; each one after it takes that many times as long (until 30 December 1.08 with 26 pets: with 36 the last would have cost 15 hours. Now none costs more work than before, the dearest about 8 hours). The same for every egg
+  pet: 60, more: 1.06,        // minutes for the first pet; each one after it takes that many times as long (until 30 December 1.08 with 26 pets: with 36, now 37, the last would have cost 15 hours. Now none costs more work than before, the dearest about 8 hours). The same for every egg
   grow: { scarf: 50, color: 120, trick: 200, crest: 300 }, // minutes a pet has run beside the child: scarf = second age, crest = third age
   runner: { wall: 150, stomp: 480 }, // Kit and Bo
   ladder: [3, 1.95, 1.3],     // clothes from work: the k-th after a * k ^ b minutes, never closer than c
