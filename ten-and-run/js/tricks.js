@@ -57,6 +57,7 @@ const PETTRICKS = {
   ray: { id: 'ray', name: 'Ray', say: 'Clears your own lane far ahead.', do(R) { ahead(R, 45, 1).slice(0, 3).forEach(o => R.smash(o)); } },
   hang: { id: 'hang', name: 'Hang On', say: 'Clock and coins wait for you.', do(R) { const S = R.S; S.pow.freeze = Math.max(S.pow.freeze, .9); S.pow.magnet = Math.max(S.pow.magnet, 2); } },
   snack: { id: 'snack', name: 'Snack', say: 'Coins count double for a moment.', do(R) { R.S.feast = 3; } },
+  tongue: { id: 'tongue', name: 'Tongue', say: 'Snaps up the next coins from every lane.', do(R) { const S = R.S, L = S.objs.filter(o => o.k === 'coin' && !o.gone && !o.take && !o.role && !o.pay && o.s > S.s + 1 && o.s < S.s + 50).sort((a, b) => a.s - b.s).slice(0, 7); L.forEach(o => R.take(o)); if (L.length < 3) PETTRICKS.dig.do(R); } },
   peace: { id: 'peace', name: 'Peace', say: 'Turns two things into coins.', do(R) { ahead(R, 40).slice(0, 2).forEach(o => { o.gone = 1; R.add('coin', o.lane, o.s, { y: .8, tmp: 1 }); }); } },
 };
 // things that stand in the way within so many metres, the nearest first; mine: only those in the runner's own lane

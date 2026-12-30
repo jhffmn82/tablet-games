@@ -18,6 +18,7 @@ const NEST = (() => {
     pet10  cake    fish    belly  back   keep
     pup    cookie  melon   belly  feet   bring
     panda  bamboo  fish    belly  feet   roll
+    treefrog melon cheese  back   feet   watch
     pug    cake    bamboo  cheek  belly  nap
     ham    cheese  melon   cheek  belly  keep
     kip    carrot  cake    head   belly  bonk
@@ -70,7 +71,7 @@ const NEST = (() => {
   // ---- state
   const s = N.s = { t: 0, id: '', act: 'idle', at: 0, len: 0, love: 0, to: 0, x: 0, z: 0, turn: 0, say: '', ball: null, food: null, crack: 0, wob: 0, tray: '' }; let zone = null, last = null;
   const fx = (n, semis = 0, vol = 1) => { const S_ = typeof SND !== 'undefined' && SND; if (S_ && S_.fx) try { S_.fx(n, { semis, vol }); } catch (e) {} };
-  const PITCH = { panda: -2, whale: -7, turtle: -5, pet3: -4, drake: -3, snail: -2, crab: -2, unicorn: 3, axolotl: 5, redpanda: 2, otter: 3, hedgehog: 6, narwhal: -2, sloth: -5, pug: -2, capybara: -5, hummer: 8, pet6: 6, ham: 5, cater: 4, gecko: 3 }, voice = (n, up = 0) => fx(n, (PITCH[s.id] || 0) + up + (PROGRESS.stage(s.id) < 2 ? 4 : 0));
+  const PITCH = { treefrog: 1, panda: -2, whale: -7, turtle: -5, pet3: -4, drake: -3, snail: -2, crab: -2, unicorn: 3, axolotl: 5, redpanda: 2, otter: 3, hedgehog: 6, narwhal: -2, sloth: -5, pug: -2, capybara: -5, hummer: 8, pet6: 6, ham: 5, cater: 4, gecko: 3 }, voice = (n, up = 0) => fx(n, (PITCH[s.id] || 0) + up + (PROGRESS.stage(s.id) < 2 ? 4 : 0));
   // its own voice (petsnd.js); as long as that file is not there, the squeak from before
   const PS = () => (typeof PETSND !== 'undefined' && PETSND.ready() ? PETSND : null), say = (what, o) => !!(PS() && s.id && PS().say(s.id, what, o)), thing = (n, o, ...old) => { if (!(PS() && PS().thing(n, o)) && old.length) fx(...old); }, chirp = up => { if (!say('hello', { semis: up * .3 })) voice('squeak', up); };
   // purring: a low hum that trembles, made on the spot
@@ -146,7 +147,7 @@ const NEST = (() => {
   N.backdrop = (q, grab) => { const keep = { ...V.lights(), rays: { ...V.lights().rays } }, cam = { ...V.view() }, grade = { ...V.grade({}) }; V.light(LIGHT); V.grade(GRADE); V.begin(0); V.cam({ from: [0, 1.9, 6.2 * q.k], at: [0, 1.05, -1], fov: 34, roll: 0 }); room(1, { bare: 1 }); V.end(); const c = grab(q)[0]; V.light(keep); V.grade(grade); V.cam(cam); return c; };
 
   // the runner is dressed like its pet (panda hood, puppy hood)
-  N.twins = (w, id) => !!(w && w.hat && (id === 'panda' || id === 'pup') && w.hat === id + 'hood'); let met = '';
+  N.twins = (w, id) => !!(w && w.hat && (id === 'panda' || id === 'pup' || id === 'treefrog') && w.hat === id + 'hood'); let met = '';
   const pickUp = () => { const id = wear(); if (id !== s.id) { s.id = id; s.love = 0; s.told = 0; s.x = s.z = s.turn = 0; act('cheer', 1); } s.ball = s.food = null; s.face = undefined; s.crack = 0; const tw = N.twins(UI.outfit(), s.id) ? s.id : ''; if (tw && met !== tw) setTimeout(() => { if (s.id !== tw || !el('.n-say')) return; act('cheer', 1.6); hearts(12, .7); line('You look like me! Twins!'); chirp(5); }, 700); met = tw; };
   N.open = () => UI.go(() => { if (typeof PETSND !== 'undefined') PETSND.load(); UI.scene.close(); s.tray = ''; s.bits = []; s.at = s.t; act('idle', 0); pickUp(); APP.stage('nest', { step, draw }); show(); if (SND.music) SND.music('room'); if (s.id && !UI.settings().calm) act('cheer', 1); });
   N.news = () => { const e = PROGRESS.egg(), left = PROGRESS.items().some(i => i.slot === 'pet' && !PROGRESS.has(i.id)); return !!(left && (!e || e.ready)); };
