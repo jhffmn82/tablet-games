@@ -47,4 +47,16 @@ const PETTRICKS = {
   bark: { id: 'bark', name: 'Bark', say: 'Scares the next things away.', do(R) { R.shock(); } },
   zoom: { id: 'zoom', name: 'Zoom', say: 'Pulls you along, fast.', do(R) { R.S.fastT = 1.6; } },
   charge: { id: 'charge', name: 'Spark', say: 'Your own move is ready at once.', do(R) { R.charge(1); } },
+  // the ten of 30 December. Each helps another kind of runner, none is simply better than an old one
+  rainbow: { id: 'rainbow', name: 'Rainbow', say: 'Turns two coins into gems.', do(R) { const S = R.S, L = S.objs.filter(o => o.k === 'coin' && !o.gone && !o.take && !o.role && !o.pay && o.s > S.s + 8 && o.s < S.s + 60).sort((a, b) => a.s - b.s), a = L[0], b = a && L.find(o => o.s > a.s + 9); for (const o of [a, b]) if (o) { o.gone = 1; R.add('gem', o.lane, o.s, { y: o.y, tmp: 1 }); } if (!a) PETTRICKS.dig.do(R); } },
+  regrow: { id: 'regrow', name: 'Regrow', say: 'After a crash: two seconds back.', do(R) { const S = R.S, sore = S.hits > (S.healed || 0); S.healed = S.hits; if (sore) R.gain(2); else R.charge(.5); } },
+  stripes: { id: 'stripes', name: 'Stripes', say: 'Right answers in a row pay coins.', do(R) { R.cash(5 + Math.min(R.S.chain, 8) * 2); } },
+  wave: { id: 'wave', name: 'Wave', say: 'Carries you and the coins along.', do(R) { const S = R.S; S.fastT = Math.max(S.fastT, .9); S.pow.magnet = Math.max(S.pow.magnet, 1.8); } },
+  curl: { id: 'curl', name: 'Curl', say: 'Smash through things for a moment.', do(R) { R.S.safeT = Math.max(R.S.safeT || 0, 1.6); } },
+  hug: { id: 'hug', name: 'Hug', say: 'Helps most when time is short.', do(R) { if (R.S.clock < 4) R.gain(2); else R.cash(6); } },
+  ray: { id: 'ray', name: 'Ray', say: 'Clears your own lane far ahead.', do(R) { ahead(R, 45, 1).slice(0, 3).forEach(o => R.smash(o)); } },
+  hang: { id: 'hang', name: 'Hang On', say: 'Clock and coins wait for you.', do(R) { const S = R.S; S.pow.freeze = Math.max(S.pow.freeze, .9); S.pow.magnet = Math.max(S.pow.magnet, 2); } },
+  peace: { id: 'peace', name: 'Peace', say: 'Turns two things into coins.', do(R) { ahead(R, 40).slice(0, 2).forEach(o => { o.gone = 1; R.add('coin', o.lane, o.s, { y: .8, tmp: 1 }); }); } },
 };
+// things that stand in the way within so many metres, the nearest first; mine: only those in the runner's own lane
+const ahead = (R, far, mine) => R.S.objs.filter(o => !o.gone && !o.hang && !o.fall && o.s > R.S.s + 1 && o.s < R.S.s + far && (!mine || o.lane === R.S.lane) && ['low', 'high', 'wall', 'crack', 'cart', 'cross', 'drop'].includes(o.k)).sort((a, b) => a.s - b.s);

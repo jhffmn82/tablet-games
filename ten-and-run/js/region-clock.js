@@ -17,7 +17,7 @@ const TWICE = {
 TENS.twice = { id: 'twice', name: 'Twice', say: 'Take the plates. Your echo helps you!', pic: 'echo', hidden: 1, own: 1, long: 1.12, start: TWICE.begin, step: TWICE.step, wish: TWICE.wish, trouble: () => 0,
   build(R, a, b) { // stations: a plate, a little later its door
     const S = R.S, v = R.base(), n = S.step, half = (b - a) / 2, len = Math.round(half), count = n === 1 ? 2 : 3, gap = (half - v * .95) / count, turn = a + len - v * .8; S.leg.twice = { turn, len, n: count }; let l = 0;
-    const door = (k, s, id, c, z, f) => { R.add('lock', k, s, { n: id, c }); R.add(R.pick(['low', 'high']), f, s); if (z !== null) R.add('wall', z, s); R.add('tick', k, s + 2.4, { y: .8 }); for (let j = 0; j < 3; j++) R.add(j === 1 ? 'gem' : 'coin', k, s + 4.2 + j * 1.8, { y: .8, pay: 1 }); };
+    const door = (k, s, id, c, z, f) => { R.add('lock', k, s, { n: id, c }); R.add(R.pick(['low', 'high']), f, s); if (z !== null && chance(R, [.3, .3, .4, .4, .5][Math.min(4, n - 1)])) R.add('wall', z, s); /* few at first: then two ways are open beside the door */ R.add('tick', k, s + 2.4, { y: .8 }); for (let j = 0; j < 3; j++) R.add(j === 1 ? 'gem' : 'coin', k, s + 4.2 + j * 1.8, { y: .8, pay: 1 }); };
     for (let i = 0; i < count; i++) {
       const s = a + 1 + i * gap, two = n >= 3 && (n >= 5 || i % 2 === 1), p = other(R, l), q = two ? [-1, 0, 1].find(k => k !== p) : p, c = i % 3, at = s + gap * .56, s2 = s + len, at2 = at + len, r = n === 1 ? p : step1(R, p), rest = k => [-1, 0, 1].filter(q => q !== k);
       // round one: the plate off the easy line, then a row; in the first ten of all it is the door that belongs to the plate, straight ahead

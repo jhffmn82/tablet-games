@@ -24,15 +24,15 @@ const shutRow = (R, up, s, list) => list.forEach((k, i) => { if (k) (up ? hang(R
 const deck = (R, a, b, o = {}) => {
   const v = R.base(), Y = up => (up ? CEIL - .8 : .8); R.add('ceil', 0, a, { len: b - a }); let l = o.l || 0, up = 0, rows = 0, s = a + v * 1.05;
   while (s < b - v * .55) {
-    const last = s + R.room(1.02) > b - v * .55, shut = rows % (o.every || 3) === 0 && !(last && !up);
+    const last = s + R.room(1.12) > b - v * .55, shut = rows % (o.every || 3) === 0 && !(last && !up);
     if (shut) { const m = v * .52; way(R, s - m - 1, l, Y(up)); if (o.rings && chance(R, .75)) R.add('flipring', l, s - m + v * .15, { y: 3, take: 1 }); else R.add('gem', l, s - m + v * .15, { y: 3 }); shutRow(R, up, s, up ? ['wall', 'wall', 'wall'] : [0, 0, 0].map(() => R.pick(['wall', 'crack', 'wall']))); up = 1 - up; way(R, s - m + v * .3, l, Y(up)); way(R, s + 2, l, Y(up)); if (up && o.void && s + v < b - v * .6) { for (const q of [-1, 0, 1]) R.add('gap', q, s + 4, { len: v * .7 }); } }
-    else { const f = step1(R, l, .8), bad = [-1, 0, 1].filter(q => q !== f); shutRow(R, up, s, [-1, 0, 1].map(q => (q === f ? null : R.pick(up ? ['wall', 'low', 'wall'] : ['wall', 'low', 'high'])))); if (up && o.hop && chance(R, .55)) { for (const q of [-1, 0, 1]) hang(R, 'low', q, s + v * .5); way(R, s + v * .5 - 2.6, f, Y(1)); way(R, s + v * .5, f, 3.9); way(R, s + v * .5 + 2.6, f, Y(1)); }
+    else { const f = step1(R, l, .8), bad = [-1, 0, 1].filter(q => q !== f); shutRow(R, up, s, [-1, 0, 1].map(q => (q === f ? null : R.pick(up ? ['wall', 'low', 'wall'] : ['wall', 'low', 'high'])))); if (up && o.hop && chance(R, .2)) { for (const q of [-1, 0, 1]) hang(R, 'low', q, s + v * .5); way(R, s + v * .5 - 2.6, f, Y(1)); way(R, s + v * .5, f, 3.9); way(R, s + v * .5 + 2.6, f, Y(1)); }
       way(R, s - 2, f, Y(up)); way(R, s + 2, f, Y(up)); if (chance(R, .7)) { const z = R.pick(bad); shutRow(R, 1 - up, s, [-1, 0, 1].map(q => (q === z ? 'wall' : null))); } l = f; }
-    if (up && !o.void) lure(R, R.int(3) - 1, s + v * .3, .8, .6); else if (!up) lure(R, other(R, l), s + v * .35, .8, .45); rows++; s += R.room(shut ? 1.12 : 1.02);
+    if (up && !o.void) lure(R, R.int(3) - 1, s + v * .3, .8, .6); else if (!up) lure(R, other(R, l), s + v * .35, .8, .45); rows++; s += R.room(shut ? 1.24 : 1.12);
   }
   if (up) way(R, b - 1, l, Y(1)); way(R, b + v * .3, l); return l;
 };
-TENS.ceiling = { id: 'ceiling', name: 'Upside Down', say: 'Swipe up: run on the ceiling!', pic: 'flip', hidden: 1, own: 1, long: 1.2, start: UPSIDE.begin, step: UPSIDE.step, body: UPSIDE.body, rate: UPSIDE.rate, rest: UPSIDE.rest, take: UPSIDE.take,
+TENS.ceiling = { id: 'ceiling', name: 'Upside Down', say: 'Swipe up: run on the ceiling!', pic: 'flip', hidden: 1, own: 1, keep: .2, long: 1.2, start: UPSIDE.begin, step: UPSIDE.step, body: UPSIDE.body, rate: UPSIDE.rate, rest: UPSIDE.rest, take: UPSIDE.take,
   build(R, a, b) { const v = R.base(), n = R.S.step, e = b - v * .75; if (n >= 5) { const m = lerp(a, e, .5), l = deck(R, a - v * .3, m - v * .2, { every: 2, rings: 1, void: 1, hop: 1 }); deck(R, m + v * .25, e, { every: 3, rings: 1, void: 1, hop: 1, l }); } else deck(R, a - v * .3, e, { every: n === 1 ? 3 : 2, rings: n >= 3, void: n >= 3 }); } };
 TENS.race2 = { ...TENS.ceiling, id: 'race2', name: 'Race Elle', say: 'One up, one down. Catch her!', race: 1, long: 1, build(R, a, b) { deck(R, a - R.base() * .3, b - R.base() * .3, { every: 2, rings: 1, void: 1 }); } };
 // Elle takes the other floor whenever there are two

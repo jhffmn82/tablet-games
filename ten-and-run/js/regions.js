@@ -3,7 +3,7 @@
 // Each region fills its line in its own file (region-<id>.js). What is not there yet runs with the shared kinds and the old chase, so the whole journey can be played at any time.
 const REGIONS = {
   bay: { id: 'bay', name: 'Big Wave Bay', say: 'The tide is coming!', own: 'tide', shared: ['rails', 'slide', 'dash'], end: 'race', opp: 'elle', race: 1, souvenirs: ['flippers', 'lighthouse'] },
-  party: { id: 'party', name: 'Cake Street', say: 'Music stops? Onto the light!', own: 'freeze', shared: ['bounce', 'blocks', 'storm'], end: 'gift', opp: 'surprise', race: 0, souvenirs: ['popper', 'cake'] },
+  party: { id: 'party', name: 'Cake Street', say: 'Music stops? Onto the light!', own: 'freeze', shared: ['bounce', 'blocks', 'storm'], keep: .45, /* how much of what Run.calm would take away really goes: its own steps have hardly any obstacles anyway */ end: 'gift', opp: 'surprise', race: 0, souvenirs: ['popper', 'cake'] },
   cape: { id: 'cape', name: 'Countdown Cape', say: 'Swipe up: run on the ceiling!', own: 'ceiling', shared: ['jet', 'hang', 'dash'], end: 'race2', opp: 'elle', race: 1, souvenirs: ['moonboots', 'countdown'] },
   arena: { id: 'arena', name: 'Last-Shot Arena', say: 'Jump at the hoop!', own: 'shot', shared: ['dash', 'traffic', 'giant'], end: 'catch', opp: 'catch', race: 0, souvenirs: ['ball', 'jersey'] },
   pop: { id: 'pop', name: 'Mount Pop', say: 'Wait till it glows, then jump!', own: 'hot', shared: ['roll', 'bounce', 'storm'], end: 'kernel', opp: 'kernel', race: 0, souvenirs: ['sauce', 'popcorn'] },
