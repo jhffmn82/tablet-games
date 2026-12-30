@@ -1,0 +1,157 @@
+// Every spoken line. Owner: voices thread. LINES[who][moment] = [line, ...]; [words in brackets] are directions for the recording, never shown.
+// who: the runner's id (glide Juju, dash Rio, wall Kit, stomp Bo), zero, dot (the tenth Tick: counts, explains, reads the problems), elle (Elle Ven, the rival), gift (Sir Surprise), cat (Captain Catch), corn (Old Kernel). The Ticks use no words.
+// Rules: under about seven words, in a run at most 28 letters (one small line under the dial); nobody ever says a child is slow or wrong; no move names; the numbers of a problem are said only by VOICE.problem.
+// A line changed here must be recorded again: python dev/voice/gmake.py, gcheck.py, gpack.py; until then it is a caption
+const LINES = {
+  glide: {
+    pick: ['I\'m Juju. What do clouds taste like?', 'I glide. Mostly on purpose.'],
+    start: ['Okay, clouds. Here I come.', 'Ten seconds? That\'s ages.', 'Somebody hold my snack.'],
+    near: ['Hi, wall. Bye, wall.', 'I think that one waved.', 'Breezy.'],
+    hit: ['Oof. The ground again.', 'Walls are so pushy.', '[dizzy] I meant to do that.'],
+    right: ['Ooh. That fits.', 'Look, we made a bridge!', 'Like a puzzle piece.'],
+    chain: ['[amazed] I think we\'re floating.', 'Don\'t wake me. It\'s great.'],
+    wrong: ['So that\'s what that does.', 'Huh. Interesting bridge.'],
+    chase: ['He rolls so fast. No legs!', '[yelling, cheeky] Zero! You dropped a box!'],
+    strike: ['Pop goes the box.', 'Knock knock, box.'],
+    eleven: ['[amazed, whooping] Eleven. It smells new.', '[amazed] So that\'s what happens next!'],
+    zero: ['Was I flying backwards?', 'Whee. Other way.'],
+    trick: ['Ooh. This one tingles.'],
+    unlock: ['Ooh. The clouds will stare.'],
+    end: ['I was only warming up.', 'One more? I left my snack.'],
+    rush: ['[screaming with delight] Everything\'s flying! Finally!'],
+    open: ['[curious] Then let\'s go look.'],
+    burst: ['[bright, brave] Let\'s fly!', '[bright, brave] Sky, here I come!'], // cut-ins: under a second
+  },
+  dash: {
+    pick: ['Rio! That\'s me! You picked me!', 'Are we running yet? Now? Now?'],
+    start: ['First! I\'m first!', 'I had two breakfasts!', 'Go go go! Wait for me!'],
+    near: ['Ha! So close!', 'Didn\'t even touch me!', 'My scarf felt that one!'],
+    hit: ['Ow! Who put that there?', 'I\'m okay! I\'m okay!', 'That wall started it!'],
+    right: ['Yes! Next one, next one!', 'Bridge! Bridge! Bridge!', '[thrilled little kid] That\'s my new favorite!'],
+    chain: ['We can\'t stop! I tried!', '[thrilled little kid] This calls for nachos!'],
+    wrong: ['Ooh! Other one! Other one!', 'Wait, wait, I\'ve got it!'],
+    chase: ['Hey! Those are our seconds!', 'Tag! You\'re it!'],
+    strike: ['Got one! What\'s inside?', 'Is it snacks?'],
+    eleven: ['[thrilled] Eleven! Eleven! Eleven!', '[thrilled] We\'re first! First ever!'],
+    zero: ['Again! Again!', 'Hey! I was winning that!'],
+    trick: ['Ooh! What does this do?'],
+    unlock: ['Mine! Can I sleep in it?'],
+    end: ['Again! Please say again!', 'That was so fast! One more!'],
+    rush: ['Thirty seconds? I only need two!'],
+    open: ['[eager] Then let\'s go look!'],
+    burst: ['[shouting, brave] Full speed!', '[shouting, brave] Here I come!'], // cut-ins: under a second
+  },
+  wall: {
+    pick: ['Kit. Climber. Genius. Mostly climber.', 'Hands off the braid.'],
+    start: ['I have a plan. Mostly.', 'Zero\'s going to hate this.', 'Watch this. No, wait. This.'],
+    near: ['Missed me by a braid.', 'Smooth. Write that down.', 'Not even close. Okay, close.'],
+    hit: ['[battle cry] Plan B!', 'That wall moved!', '[laughing] That was plan B.'],
+    right: ['Exactly as planned.', 'Zero\'s making the face.', 'Ta-da. Bridge.'],
+    chain: ['I should sell tickets.', 'Somebody stop us. Nobody?'],
+    wrong: ['Good thing I packed spares.', 'Plan C. C is for clever.'],
+    chase: ['Oh, Zero! You\'ve got a flat!', 'Nice boxes. Can I hold one?'],
+    strike: ['Knock knock. Who\'s in there?', 'Oops. It opened.'],
+    eleven: ['I can hear Zero sulking.', '[triumphant] Eleven. Just as planned.'],
+    zero: ['He snapped. Rude.', 'Fine. Sneakier this time.'],
+    trick: ['That\'s going in the plan.'],
+    unlock: ['I\'m wearing that indoors.'],
+    end: ['[sly, grinning] I\'ve got a better plan.', 'Nobody tell Zero I tripped.'],
+    rush: ['Ooh. Target practice.'],
+    open: ['[sly, grinning] Then let\'s go look.'],
+    burst: ['[shouting, brave] Watch this!', '[shouting, sly] Gotcha!'], // cut-ins: under a second
+  },
+  stomp: {
+    pick: ['Hi. I\'m Bo. Sorry about the floor.', 'Big boots. Big hugs.'],
+    start: ['[jolly, booming] Excuse me. Coming through.', '[jolly, booming] I brought soup.', 'Everybody hold on to me.'],
+    near: ['Breathe in.', 'Sorry, wall. Next time.', '[belly laugh, relieved] Phew. I\'m not small.'],
+    hit: ['[loud, laughing] Sorry! Is the wall okay?', 'Oops. That was somebody\'s.', 'I\'ll fix that later.'],
+    right: ['Good bridge. Very sturdy.', '[big team captain] Everybody across. Careful.', 'That deserves soup.'],
+    chain: ['My heart is dancing.', 'We are really good at this.'],
+    wrong: ['That\'s okay. We have time.', 'Hm. Let\'s line them up.'],
+    chase: ['[calling, jolly] Zero! Do you want some soup?', '[calling, jolly] We just want to talk!'],
+    strike: ['Sorry, box.', 'There. All open.'],
+    eleven: ['[overwhelmed with joy] It\'s eleven. I might cry.', '[amazed] Look. A brand new second.'],
+    zero: ['[delighted] Oh good. I liked that part.', '[jolly, booming] Okay. One more time.'],
+    trick: ['Thank you. I\'ll be careful.'],
+    unlock: ['[overjoyed] For me? Really?'],
+    end: ['That was nice. Nap?', 'I\'d do that again. After soup.'],
+    rush: ['So many! I\'ll be gentle.'],
+    open: ['[kind] Then let\'s go look.'],
+    burst: ['[jolly, booming] With all my heart!', '[jolly, booming] Hold on!'], // cut-ins: under a second
+  },
+  zero: { // old theatre voice, vain and sulky, rolls his o's; never threatens
+    open: ['[grand] And back to ten!'],
+    enter: ['[booming, grand] Behold! It is I! Zero!', '[booming, grand] Tremble! ... Or wave.', '[booming] Mind the cape! It\'s new!'],
+    menu: ['Do not press play. I\'m napping.', 'Oh. It\'s you. With the legs.', 'This is my good side. Both are.', '[grumpy, bored] I can hear you thinking.'],
+    start: ['Ten seconds. Not one more!', 'Off you trot! Be back soon!', 'Nobody gets past ten!'],
+    right: ['Hmph! I liked that gap!', '[outraged] Who taught you that?', 'No, no, no. It fits!', 'Stop building things!'],
+    chain: ['Would you kindly trip?', 'I must sit! I can\'t sit!', '[pleading] Oh, do slow down!'],
+    hit: ['Careful! Fresh paint!', 'Ha! Gravity. Lovely fellow.'],
+    chase: ['You\'ll never catch a circle!', 'I don\'t run away. I roll!', 'Anything but the boxes!'],
+    strike: ['[voice cracking] Ow! My box!', 'That one was gift wrapped!'], // only when a box really opens
+    step: ['Put that second back!', 'No fair! You can count!', 'Ow! My good side!'],
+    eleven: ['[horrified] No! Not eleven!', '[small, amazed] Oh. So that\'s eleven.', '[sulking] It\'s pretty. Tell no one.'],
+    zero: ['Zero! My favorite number!', 'And back we go!', 'Once more, from ten!', 'Everybody backwards!'],
+    end: ['Same time again? I\'m always free.', '[grand, grudging] That was not terrible.', 'Finally! My nap!'],
+    rush: ['Three tens in a row? Show-off!'], hatch: ['[overjoyed, then blustering] How sweet! I mean... bah!'],
+    bay: ['That wave stays up there!'], party: ['Nobody blows out my candles!'], cape: ['That rocket is staying put!'], arena: ['Put that ball back up!'], pop: ['One pop and I faint!'], clock: ['My house! Wipe your feet!'],
+  },
+  dot: { // the tenth Tick: small, clear, warm. Explains and counts
+    open: ['Every ten seconds, he does that.', 'Nobody\'s ever seen second eleven.'],
+    menu: ['Hi! I\'m Dot. I\'m number ten.', 'Tap to run. We\'re ready!'],
+    start: ['Ten Ticks, all here!', 'Everybody hold hands. Go!'],
+    freeze: ['Time\'s asleep. Think all you like.', 'Take all the time you want.', 'No hurry. The clock\'s napping.'],
+    right: ['It fits!', 'Everybody across!', 'That\'s exactly enough!', 'We\'re a bridge!'],
+    ten: ['[proud, warm, rallying] Ten! All together!', '[proud, warm, rallying] All ten! Now!'], last: ['[shouting, thrilled] Just in time!'],
+    chain5: ['Five in a row!'], chain10: ['[thrilled] Ten in a row!'],
+    short: ['A few short. Let\'s look.', 'Look, here\'s the gap.'],
+    over: ['A few too many. Let\'s look.', 'Look, some are left over.'],
+    wrong: ['Let\'s count it out together.', 'Let\'s look again.'],
+    fork: ['Pick your next ten!', 'Which way? You choose.'],
+    chase: ['[worried] He\'s got our seconds!', 'Same on both sides. Ready?'],
+    strike: ['Both sides match. Go on!', 'What\'s hiding in the box?'],
+    step: ['It fits! Keep going!'], open_box: ['The box is open!'],
+    eleven: ['[shouting, thrilled] Second eleven!', '[amazed] It\'s really eleven!', '[amazed] Everything here is new!'],
+    zero2: ['Hold on! Two rewinds left.'], zero1: ['One rewind left.'], zero0: ['Last one. We\'ve got this.'],
+    cards: ['Pick a trick!', 'Three tricks. One\'s yours.'],
+    unlock: ['You earned that one!'], // what it is, one line for each kind; the runner answers only to things to wear
+    got_runner: ['A new runner! Say hi!'], got_place: ['A new place! Let\'s go!'], got_hair: ['New hair! Wind approved.'], got_hat: ['Hold on to that hat!'], got_top: ['Fresh from the laundry!'], got_bottom: ['Ready for big jumps!'], got_shoes: ['These know the way!'], got_back: ['Now that\'s an entrance!'], got_wings: ['Wings! Flap if you like.'], got_key: ['Wind up and go!'], got_trail: ['Run! It follows you!'], got_board: ['Hop on! Hold tight!'],
+    hatch: ['[bursting with excitement] Look! Something\'s hatching!', '[bright, delighted] Hello, you. We waited.', '[amazed] It picked you!'], // only when an egg really opens: the first after about an hour of play
+    end: ['What a run!', 'We were so far out there!'], best: ['That\'s your best ever!'],
+    rush: ['Tap to start. Thirty seconds!'], rush20: ['Second ten!'], rush10: ['Last ten!'], rushend: ['Time! That was amazing!'],
+    rest: ['Good place to stop. We\'ll wait.'],
+    ui_play: ['[cheerful] Play!'], ui_home: ['[cheerful] Home.'], ui_dress: ['Dress up!'], ui_rush: ['Thirty-second rush!'], ui_book: ['Your collection.'], ui_places: ['Places.'], ui_goals: ['[cheerful] Goals.'], ui_level: ['[cheerful] Pick your math.'], ui_parents: ['For grown-ups.'], ui_settings: ['[cheerful] Settings.'], ui_again: ['[cheerful] Again!'],
+    ui_swipe: ['Swipe left or right.'], ui_jump: ['Swipe up to jump.'], ui_roll: ['Swipe down to roll.'], ui_gate: ['Which road fits? Tap it.'], ui_surprise: ['A surprise!'], ui_bigger: ['Bigger numbers?'], ui_easier: ['Easier numbers?'],
+    rule_bay: ['Water! Switch lanes!'], rule_party: ['Find the light! Then freeze!'], rule_cape: ['Swipe up. Run upside down!'], rule_arena: ['Jump at the hoop!'], rule_pop: ['Wait for the glow, jump!'], rule_clock: ['Hit the plates! Echo helps!'], // each region's own rule, five words at most
+    bay: ['Big Wave Bay!'], party: ['Cake Street!'], cape: ['Countdown Cape!'], arena: ['Last-Shot Arena!'], pop: ['Mount Pop!'], clock: ['The Clockworks. Zero\'s home!'],
+  },
+  // The endings of the regions (docs/regions.md). enter: at the start of the ending, way: jokes on the road, strike: a right step, wrong: a second try, done: freed and happy
+  elle: { // the rival: fast, proud, funny, fair; loses badly, wins gladly, never mean
+    enter: ['Elle Ven. Try to keep up.', 'I\'ve seen eleven. Twice.', 'I have eleven Ticks. Count!'],
+    bay: ['Hope you like wet socks!', 'That wave is mine!'], cape: ['Floor? Ceiling? Both!', 'See you upside down!'],
+    friend: ['My copilot flies! And purrs.'], // her flying friend, once
+    way: ['Finally! Somebody to race!', 'I\'m only warming up.', 'I packed finish-line snacks.', 'I race my own shadow.', 'My shadow lost, by the way.'],
+    strike: ['Hey! That was my wind!', 'I\'m letting you! Stop it!', 'Now I\'m really running!'],
+    wrong: ['Go again. I\'ll hum.', 'I tried that one once, too.'],
+    lost: ['Rematch! After my nap.', 'My shoe was open. Both!', 'Fine! That was brilliant.'], won: ['That was fun! Again?', 'Good race. I mean it.'], good: ['Not bad.'],
+    help: ['Need a hand? I have eleven.', 'He\'s loud when he\'s nervous.', 'Hold on! I\'m coming!'], throw: ['Catch! My eleventh Tick!'],
+  },
+  gift: { // Sir Surprise, a proud gift box on legs who keeps all presents to himself
+    enter: ['Halt! All presents are mine!'], way: ['I wrapped myself. All day.', 'Guess what\'s inside! Don\'t!', 'It\'s MY party. Mostly.', 'Mine. Mine. Also mine.'],
+    strike: ['My ribbon! My best ribbon!', 'Who\'s pulling my bow?'], wrong: ['Still wrapped! Another go?'], done: ['Oh! Giving tickles!', 'Presents for everybody!'],
+  },
+  cat: { // Captain Catch, the big cat at the hoop
+    enter: ['Nothing passes these paws!'], way: ['I catch balls. And naps.', 'Meow is not a time-out.', 'I almost caught my tail.', 'Defense! Is there fish?'],
+    strike: ['Through my paws? Impossible!', 'Nice shot. I blinked.'], wrong: ['Rebound! Your ball again.'], won: ['Caught it! Good game! Again?'], done: ['Best game ever! Team hug!', 'Can I join your team?'],
+  },
+  corn: { // Old Kernel, a grumpy corn that never popped
+    enter: ['Nobody pops on my mountain!'], way: ['Not grumpy. Unpopped.', 'In my day, corn stayed corn.', 'Too hot. Too Tuesday.', 'Quiet. I\'m simmering.', 'I didn\'t hop. I slipped.'],
+    strike: ['Ooh. That\'s warm. Stop that.', 'My toes are tingling!'], wrong: ['Still cold. Have another go.'], done: ['Pop! Oh! I\'m fluffy!', 'Ninety years! Worth it!'],
+  },
+  ticks: { // no words: squeaks of the ten, made into a small choir by dev/voice/pack.py. Never shown
+    yay: ['[cheering happily] Yaaay!', '[cheering] Hey hey!'], whee: ['[on a roller coaster] Wheeee!', '[laughing] Woohoo!'], uhoh: ['[worried] Uh-oh!', '[startled] Eep!'], wow: ['[amazed] Oooooh!', '[amazed] Whoooa!'], giggle: ['[giggling] Hee hee hee!'], yawn: ['[yawning sleepily] Haaaah.'],
+  },
+};
+// The names and words of the tricks (tricks.js) are read by Dot too: moments trick_<id>, does_<id>
+if (typeof TRICKS === 'object') for (const id in TRICKS) { LINES.dot['trick_' + id] = [TRICKS[id].name + '.']; LINES.dot['does_' + id] = [TRICKS[id].say]; }
+if (typeof module === 'object') module.exports = LINES;
