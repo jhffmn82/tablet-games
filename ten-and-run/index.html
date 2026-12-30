@@ -4,23 +4,40 @@
 <meta name="theme-color" content="#38b6ff"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ten &amp; Run"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>html { background: #38b6ff; } #boot { --u: min(1vw, .62vh); position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(4 * var(--u)); font: 900 calc(6 * var(--u)) "Arial Rounded MT Bold", system-ui, sans-serif; color: #17134a; } #boot b { font-size: calc(15 * var(--u)); line-height: 1; -webkit-text-stroke: calc(2.4 * var(--u)) #fff; paint-order: stroke fill; } #boot p { display: flex; gap: calc(1.8 * var(--u)); margin: 0; } #boot i { width: calc(4 * var(--u)); height: calc(4 * var(--u)); border-radius: 50%; background: #ffd21f; box-shadow: 0 0 0 calc(.7 * var(--u)) #17134a; opacity: .3; animation: boot 3s infinite; animation-delay: calc(var(--n) * .2s); } @keyframes boot { 0%, 100% { opacity: .3; } 15%, 60% { opacity: 1; } } @media (prefers-reduced-motion: reduce) { #boot i { animation: none; opacity: 1; } }</style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"></head>
 <body><div id="stage"><canvas id="view"></canvas><div id="ui"><div id="boot" role="status"><b>Ten &amp; Run</b><p><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><i style="--n:4"></i><i style="--n:5"></i><i style="--n:6"></i><i style="--n:7"></i><i style="--n:8"></i><i style="--n:9"></i></p><span>Loading</span></div></div></div>
-<script>
-/* Loading never hangs without a word. Old-style JavaScript on purpose: this part must run where the game's own scripts cannot. Saved progress (localStorage) is never touched. */
+<script>/* Watches the start: never a silent Loading sign. Plain old JavaScript, so that even a very old browser can say what is wrong. Nothing here touches the saved progress. */
 (function () {
-  var errs = [], loaded = 0, t0 = +new Date(), box = null;
-  function on() { try { return typeof V !== 'undefined' && V.frame > 2 && typeof APP !== 'undefined'; } catch (e) { return false; } }
-  function sys() { var u = navigator.userAgent, m = /OS (\d+)[_.](\d+)/.exec(u) || /Version\/(\d+)\.(\d+)/.exec(u); return (/iPad|Macintosh/.test(u) ? 'iPad/Mac ' : /iPhone/.test(u) ? 'iPhone ' : '') + (m ? m[1] + '.' + m[2] : ''); }
-  function again() { function go() { location.reload(); } var n = 0, end = function () { if (!n++) go(); }; setTimeout(end, 3000);
-    try { if (navigator.onLine === false || !navigator.serviceWorker || !window.caches) return end(); navigator.serviceWorker.getRegistrations().then(function (r) { r.forEach(function (q) { if (q.scope.indexOf(location.pathname.replace(/[^\/]*$/, '')) > -1) q.unregister(); }); return caches.keys(); }).then(function (k) { return Promise.all(k.map(function (c) { return c.indexOf('ten-and-run-') === 0 ? caches.delete(c) : 0; })); }).then(end, end); } catch (e) { end(); } }
-  function tell(why) { if (box || !document.body) return; box = document.createElement('div'); box.id = 'nostart'; box.setAttribute('role', 'alert'); box.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;background:#38b6ff;color:#17134a;text-align:center;font:bold 20px/1.4 system-ui,sans-serif;padding:22vh 24px 24px;'; var h = document.createElement('div'), b = document.createElement('button'), s = document.createElement('div'); h.style.fontSize = '30px'; h.appendChild(document.createTextNode('Ten & Run did not start.')); b.appendChild(document.createTextNode('Try again')); b.style.cssText = 'display:block;margin:28px auto;padding:16px 34px;font:bold 24px system-ui,sans-serif;color:#17134a;background:#ffd21f;border:4px solid #17134a;border-radius:20px;'; b.onclick = again; s.style.cssText = 'font-size:14px;font-weight:normal;word-wrap:break-word;'; s.appendChild(document.createTextNode((sys() + ' - ' + why).slice(0, 300))); box.appendChild(h); box.appendChild(b); box.appendChild(s); document.body.appendChild(box); }
-  window.addEventListener('error', function (e) { if (e && e.message && errs.length < 5) errs.push(e.message + ' (' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0) + ')'); });
-  window.addEventListener('load', function () { loaded = +new Date(); });
-  var k = setInterval(function () { var n = +new Date(); if (on()) { clearInterval(k); if (box && box.parentNode) box.parentNode.removeChild(box); return; } if (document.hidden) { if (loaded) loaded = n; return; }
-    if (loaded && errs.length && n - loaded > 5000) tell(errs[0]); else if (loaded && n - loaded > 25000) tell('no picture' + (typeof V !== 'undefined' && V.lost ? ', graphics lost' : '')); else if (!loaded && n - t0 > 30000) { var p = document.querySelector('#boot span'); if (p) p.textContent = 'Still loading. Is the Wi-Fi good?'; } }, 500);
-})();
-</script>
+  var w = window, d = document, ua = navigator.userAgent, S = w.BOOT = { plain: 0 }, over = 0, first = '', card = null, tries = 0;
+  try { tries = +sessionStorage.getItem('ten-try') || 0; S.plain = +sessionStorage.getItem('ten-plain') || 0; } catch (e) {}
+  function has(f) { try { return f(); } catch (e) { return false; } }
+  var apple = /iPad|iPhone|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1), phone = /iPhone/.test(ua);
+  function modern() { try { new Function('a', 'return a?.b ?? 1'); return true; } catch (e) { return !(e instanceof SyntaxError); } }
+  function sort() { var m = /OS (\d+[_.]\d+)/.exec(/iPad|iPhone|iPod/.test(ua) ? ua : '') || (apple && /Version\/(\d+\.\d+)/.exec(ua)), c = /(?:Chrome|Firefox|Version)\/(\d+)/.exec(ua); if (apple) return (phone ? 'iOS ' : 'iPadOS ') + (m ? m[1].replace('_', '.') : has(function () { return new RegExp('(?<=a)b'); }) ? '16.4 or newer' : has(function () { return CSS.supports('width', '1cqw'); }) ? '16' : has(function () { return CSS.supports('selector(:has(a))'); }) ? '15.4 to 15.8' : 'before 15.4'); return (/Android/.test(ua) ? 'Android, ' : '') + (c ? c[0].replace('/', ' ') : 'unknown browser'); }
+  function el(tag, css, text) { var e = d.createElement(tag); e.style.cssText = css; if (text) e.appendChild(d.createTextNode(text)); return e; }
+  // kind: 0 it did not start, 1 the same, next try with the plain picture, 2 too old, 3 only slow (goes away by itself when the game starts)
+  function show(kind, why) {
+    if (over || (card && card.kind !== 3)) return; if (card) card.parentNode.removeChild(card);
+    var name = phone ? 'iPhone' : apple ? 'iPad' : 'device', old = kind === 2, T = window.TEN || {}, box, b, note;
+    card = el('div', 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:999;background:#38b6ff;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-justify-content:center;justify-content:center;font:700 20px/1.35 "Arial Rounded MT Bold",Helvetica,Arial,sans-serif;color:#17134a;text-align:center'); card.kind = kind; card.id = 'sorry'; card.setAttribute('role', 'alert');
+    box = el('div', 'max-width:460px;margin:16px;padding:26px 24px;background:#fff;border:5px solid #17134a;border-radius:26px'); card.appendChild(box);
+    box.appendChild(el('div', 'font-size:30px;margin-bottom:12px', old ? 'This ' + name + ' needs an update' : kind === 3 ? 'Still loading' : 'The game did not start'));
+    box.appendChild(el('div', '', old ? (apple ? 'Ten & Run needs ' + (phone ? 'iOS' : 'iPadOS') + ' 15.4 or newer. Look in Settings, General, Software Update. If no update is offered, it is too old for this game.' : 'Ten & Run needs a newer browser with 3D graphics (WebGL 2).') : kind === 3 ? 'The first time takes a while. The game starts by itself when it is ready.' : 'Your progress is safe. Please try again.'));
+    b = el('button', 'margin:20px 0 14px;padding:14px 34px;font:inherit;font-size:24px;color:#17134a;background:#ffd21f;border:5px solid #17134a;border-radius:20px;-webkit-appearance:none', 'Try again'); b.type = 'button'; b.onclick = function () { b.disabled = true; again(kind); }; box.appendChild(b);
+    note = el('div', 'font:15px/1.4 Helvetica,Arial,sans-serif;color:#4a4778;word-wrap:break-word', (tries && kind < 2 ? 'Still stuck? A photo of this page helps. ' : '') + sort() + (T.build ? ', version ' + T.build : '') + (why ? ': ' + String(why).replace(/WARNING:[^\n]*/g, '').replace(/\s+/g, ' ').slice(0, 180) : '')); note.id = 'why'; box.appendChild(note); d.body.appendChild(card);
+  }
+  function again(kind) {
+    function go() { location.reload(); } try { sessionStorage.setItem('ten-try', tries + 1); if (kind === 1 || tries) sessionStorage.setItem('ten-plain', 1); } catch (e) {}
+    // From the second time on the stored copy of the game (not the progress) is fetched anew, but only if the network answers
+    if (!tries || !('serviceWorker' in navigator) || !w.caches || !w.fetch) return go(); setTimeout(go, 8000);
+    fetch('sw.js?' + new Date().getTime(), { cache: 'no-store' }).then(function (r) { if (!r.ok) return; return navigator.serviceWorker.getRegistration().then(function (g) { return g && g.unregister(); }).then(function () { return caches.keys(); }).then(function (k) { return Promise.all(k.filter(function (n) { return n.indexOf('ten-and-run-') === 0; }).map(function (n) { return caches['delete'](n); })); }); }).then(go, go);
+  }
+  S.fail = function (why, kind) { over = 0; show(kind === 2 || !modern() ? 2 : kind || 0, why); };
+  S.done = function () { if (card && card.kind !== 3) return; over = S.on = 1; if (card) { card.parentNode.removeChild(card); card = null; } try { sessionStorage.removeItem('ten-try'); } catch (e) {} };
+  w.addEventListener('error', function (e) { if (first || over) return; var q = e.target; if (q && q.tagName === 'SCRIPT') first = 'missing ' + String(q.src).split('/').pop(); else if (e.message) first = String(e.filename || '').split('/').pop() + ':' + e.lineno + ' ' + e.message; }, true);
+  w.addEventListener('load', function () { setTimeout(function () { if (over || !d.getElementById('boot')) return; if (!modern()) S.fail(first, 2); else if (first) S.fail(first); }, 400); });
+  setTimeout(function () { if (!over) show(d.readyState === 'complete' ? 0 : 3, first || (d.readyState !== 'complete' ? 'slow network' : has(function () { return V.lost; }) ? 'graphics lost' : 'no picture after 25 s')); }, 25000);
+})();</script>
 <link rel="stylesheet" href="ui.css"><!-- after the sign, so that the sign never waits for it -->
-<script src="js/util.js"></script><script src="js/geo.js"></script><script src="js/gl.js"></script>
+<script>window.TEN = {"build": 42741, "date": "30 Dec 2026, 4:21 PM"};</script><script src="js/older.js"></script><script src="js/util.js"></script><script src="js/geo.js"></script><script src="js/gl.js"></script>
 <script src="js/save.js"></script>
 <script src="js/tens.js"></script><script src="js/tricks.js"></script><script src="js/math.js"></script><script src="js/gates.js"></script><script src="js/regions.js"></script><script src="js/region-bay.js"></script><script src="js/region-cape.js"></script><script src="js/region-party.js"></script><script src="js/region-arena.js"></script><script src="js/region-pop.js"></script><script src="js/region-clock.js"></script><script src="js/run.js"></script><script src="js/bot.js"></script>
 <script src="js/input.js"></script><script src="js/cam.js"></script>
@@ -29,4 +46,13 @@
 <script src="js/gates-look.js"></script>
 <script src="js/lines.js"></script><script src="js/audio.js"></script><script src="js/voice.js"></script>
 <script src="js/journey.js"></script><script src="js/progress.js"></script><script src="js/daily.js"></script><script src="js/lootbox.js"></script><script src="js/rush.js"></script><script src="js/parents.js"></script><script src="js/ui.js"></script><script src="js/map.js"></script>
-<script src="js/main.js"></script><script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => 0));</script></body></html>
+<script src="js/main.js"></script><script>// A new version of the web app: fetched in the background, shown at once if the child has not touched anything yet, otherwise when the game rests on the map or is put away. Never in the middle of a run. Put into index.html of the web app by tools/pack.py.
+function FRESH(reg) {
+  var sw = navigator.serviceWorker, asked = 0, touched = 0;
+  ['pointerdown', 'touchstart', 'keydown'].forEach(function (k) { addEventListener(k, function () { touched = Date.now(); }, true); });
+  function rest() { if (document.getElementById('sorry') || typeof APP === 'undefined') return true; if (APP.mode === 'menu' && !touched) return true; /* the opening, before the first tap */ if (APP.mode !== 'home') { touched = Date.now(); return false; } return !touched || document.hidden || Date.now() - touched > 20000; }
+  function look() { if (asked || !reg.active || !reg.waiting || !rest()) return; asked = 1; try { SAVE.now(); } catch (e) {} reg.waiting.postMessage('now'); }
+  sw.addEventListener('controllerchange', function () { if (asked === 1) { asked = 2; location.reload(); } });
+  setInterval(look, 1000); document.addEventListener('visibilitychange', function () { if (document.hidden) look(); else reg.update().catch(function () {}); });
+}
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(FRESH).catch(() => 0));</script></body></html>

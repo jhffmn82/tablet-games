@@ -272,3 +272,4 @@ body::before { content: ''; position: absolute; inset: -50vmax; background: radi
 #ui.calm .dslot.hot .ic, #ui.calm .drow.hot.slam .dst, #ui.calm .dt, #ui.calm .dbig { animation-name: dsoft; } #ui.calm .drow.hot.slam, #ui.calm .dring .bst, #ui.calm .dtap.on .hd { animation: none; } @keyframes dsoft { 0% { opacity: 0; } 100% { opacity: 1; } }
 /* no slant on a tall sheet of text: its corners would leave the box */ .pan::before, .pan::after { transform: none; }
 /* short stage: the sheet reaches higher */ @container (min-aspect-ratio: 58/100) { .dbig > .pcard { width: 38cqw; height: 38cqw; } .dtap .lb { bottom: 2.4cqw; } .dbig { top: 16cqh; } .dbig > div { width: 44cqw; height: 44cqw; } .dgot.bg .dtl { top: 56cqh; } .drow { height: 14.4cqw; } .dring { width: 16cqw; height: 16cqw; } .dsheet { gap: 1.9cqw; } }
+.ver { margin: 2.4cqw 0 1cqw; text-align: center; font-size: 3.4cqw; color: #fff; opacity: .85; user-select: text; -webkit-user-select: text; }
