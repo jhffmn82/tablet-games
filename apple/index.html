@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#38b6ff">
+<title>Ten &amp; Run for iPhone and iPad</title>
+<meta name="description" content="Put the math runner Ten &amp; Run on an iPhone or iPad.">
+<link rel="icon" href="../ten-and-run/icon-192.png">
+<style>
+  :root { --sky: #38b6ff; --ink: #17134a; --soft: #4a4776; --sun: #ffd21f; --card: #fff; --line: #d9e6f5; }
+  * { box-sizing: border-box; }
+  html { background: var(--sky); -webkit-text-size-adjust: 100%; }
+  body { margin: 0 auto; max-width: 1000px; padding: max(24px, env(safe-area-inset-top)) 18px 56px; color: var(--ink); font: 500 18px/1.5 ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+  .top { display: grid; gap: 22px; justify-items: center; text-align: center; }
+  .shot { width: 100%; height: auto; aspect-ratio: 16 / 11; object-fit: cover; object-position: 50% 88%; border-radius: 26px; border: 4px solid var(--ink); display: block; }
+  h1 { margin: 0; font-size: clamp(40px, 11vw, 68px); line-height: 1; font-weight: 900; letter-spacing: -.02em; }
+  .for { margin: 8px 0 0; font-size: 22px; font-weight: 800; }
+  .what { margin: 10px auto 0; max-width: 34ch; text-wrap: balance; }
+  .go { display: inline-block; margin-top: 20px; padding: 16px 30px; border-radius: 18px; border: 4px solid var(--ink); background: var(--sun); color: var(--ink); font-size: 22px; font-weight: 900; text-decoration: none; box-shadow: 0 5px 0 var(--ink); }
+  .go:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+  .go:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+  .size { margin: 14px 0 0; font-size: 16px; text-wrap: balance; }
+  .guides { display: grid; gap: 18px; margin-top: 34px; }
+  section { background: var(--card); border-radius: 24px; padding: 24px 22px; }
+  h2 { margin: 0 0 14px; font-size: 26px; line-height: 1.15; font-weight: 900; }
+  ol { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+  ol li { counter-increment: s; position: relative; padding: 0 0 16px 46px; }
+  ol li:last-child { padding-bottom: 0; }
+  ol li::before { content: counter(s); position: absolute; left: 0; top: -1px; width: 32px; height: 32px; border-radius: 50%; background: var(--sun); font-weight: 900; text-align: center; line-height: 32px; }
+  b { font-weight: 800; }
+  .hint { display: block; margin-top: 4px; font-size: 16px; color: var(--soft); }
+  svg { width: 1.25em; height: 1.25em; vertical-align: -.27em; margin: 0 .1em; }
+  .help { margin-top: 18px; }
+  .help p { margin: 0 0 12px; } .help p:last-child { margin: 0; }
+  .scan { display: none; }
+  .scan img { width: 190px; height: 190px; display: block; border-radius: 14px; }
+  .first { order: -1; }
+  @media (min-width: 760px) {
+    .top { grid-template-columns: auto 1fr; gap: 44px; align-items: center; justify-items: start; text-align: left; }
+    .shot { width: 240px; aspect-ratio: 9 / 16; }
+    .what { margin-left: 0; }
+    .guides { grid-template-columns: 1fr 1fr; align-items: start; }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .scan { display: flex; gap: 22px; align-items: center; margin-top: 34px; }
+    .scan p { margin: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <img class="shot" src="shot.jpg" width="480" height="853" alt="A runner on a beach boardwalk with coins, gems and a ten-second clock">
+  <div>
+    <h1>Ten &amp; Run</h1>
+    <p class="for">for iPhone and iPad</p>
+    <p class="what">A math runner: swipe, jump, and pick the right answer before the ten seconds run out.</p>
+    <p class="size"><b>Read the steps below first.</b> The game loads about 47 MB, so use Wi-Fi.</p>
+    <a class="go" href="../ten-and-run/">Open Ten &amp; Run</a>
+  </div>
+</header>
+
+<section class="scan"><img src="qr.png" alt="QR code for this page"><p><b>On a computer?</b> Point the iPhone or iPad camera at this code and tap the link that appears.</p></section>
+
+<main class="guides">
+  <section id="iphone">
+    <h2>Install on an iPhone</h2>
+    <ol>
+      <li>In <b>Safari</b>, tap <b>Open Ten &amp; Run</b> above and wait until the game has loaded.</li>
+      <li>Tap <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" role="img" aria-label="the three lines button"><path d="M3 6h18M3 12h18M3 18h12"/></svg> next to the web address, then <b>Share</b>.<span class="hint">No three lines? Look for the Share button <svg viewBox="0 0 24 24" fill="none" stroke="#0a7aff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="square with an arrow pointing up"><path d="M12 15V2.5M8 6l4-3.8L16 6M8 9.5H5v12h14v-12h-3"/></svg>. It may be behind the three dots.</span></li>
+      <li>Scroll down and tap <b>Add to Home Screen</b>.<span class="hint">If you don't see it, tap <b>View More</b> first.</span></li>
+      <li>Keep <b>Open as Web App</b> on and tap <b>Add</b>.<span class="hint">Older iPhones don't show that switch. Just tap Add.</span></li>
+      <li>Close Safari and open the game from its new icon.</li>
+    </ol>
+  </section>
+  <section id="ipad">
+    <h2>Install on an iPad</h2>
+    <ol>
+      <li>In <b>Safari</b>, tap <b>Open Ten &amp; Run</b> above and wait until the game has loaded.</li>
+      <li>Tap the Share button <svg viewBox="0 0 24 24" fill="none" stroke="#0a7aff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="square with an arrow pointing up"><path d="M12 15V2.5M8 6l4-3.8L16 6M8 9.5H5v12h14v-12h-3"/></svg> at the top of the screen.</li>
+      <li>Tap <b>View More</b>, then <b>Add to Home Screen</b>.<span class="hint">On older iPads, just scroll down to Add to Home Screen.</span></li>
+      <li>Keep <b>Open as Web App</b> on and tap <b>Add</b>.<span class="hint">Older iPads don't show that switch. Just tap Add.</span></li>
+      <li>Close Safari and open the game from its new icon.</li>
+    </ol>
+  </section>
+</main>
+
+<section class="help">
+  <h2>Good to know</h2>
+  <p><b>First start from the icon:</b> stay on Wi-Fi and let it load once more. After that it's made to work without internet.</p>
+  <p><b>Always play from the icon.</b> A game started in Safari keeps its own separate progress.</p>
+  <p><b>No sound?</b> Turn up the volume and check that silent mode is off.</p>
+  <p><b>Link opened in another app?</b> If there's no Add to Home Screen, copy this page's address and open it in Safari.</p>
+</section>
+<script>
+  // Puts the guide for this device first. iPads call themselves Macs, but only they have a touch screen.
+  const u = navigator.userAgent, pad = /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1);
+  if (pad) document.getElementById('ipad').classList.add('first');
+</script>
+</body>
+</html>
