@@ -30,14 +30,15 @@
     if (!tries || !('serviceWorker' in navigator) || !w.caches || !w.fetch) return go(); setTimeout(go, 8000);
     fetch('sw.js?' + new Date().getTime(), { cache: 'no-store' }).then(function (r) { if (!r.ok) return; return navigator.serviceWorker.getRegistration().then(function (g) { return g && g.unregister(); }).then(function () { return caches.keys(); }).then(function (k) { return Promise.all(k.filter(function (n) { return n.indexOf('ten-and-run-') === 0; }).map(function (n) { return caches['delete'](n); })); }); }).then(go, go);
   }
-  S.fail = function (why, kind) { over = 0; show(kind === 2 || !modern() ? 2 : kind || 0, why); };
+  S.fail = function (why, kind) { over = 0; show(!modern() || (kind === 2 && !w.WebGL2RenderingContext) ? 2 : kind === 2 ? 0 : kind || 0, why); }; // a new system that only has no graphics to give right now is not too old
   S.done = function () { if (card && card.kind !== 3) return; over = S.on = 1; if (card) { card.parentNode.removeChild(card); card = null; } try { sessionStorage.removeItem('ten-try'); } catch (e) {} };
   w.addEventListener('error', function (e) { if (first || over) return; var q = e.target; if (q && q.tagName === 'SCRIPT') first = 'missing ' + String(q.src).split('/').pop(); else if (e.message) first = String(e.filename || '').split('/').pop() + ':' + e.lineno + ' ' + e.message; }, true);
+  if (d.body && !modern()) S.fail('', 2); // too old for the game's scripts: said at once, not after everything has been fetched
   w.addEventListener('load', function () { setTimeout(function () { if (over || !d.getElementById('boot')) return; if (!modern()) S.fail(first, 2); else if (first) S.fail(first); }, 400); });
   setTimeout(function () { if (!over) show(d.readyState === 'complete' ? 0 : 3, first || (d.readyState !== 'complete' ? 'slow network' : has(function () { return V.lost; }) ? 'graphics lost' : 'no picture after 25 s')); }, 25000);
 })();</script>
 <link rel="stylesheet" href="ui.css"><!-- after the sign, so that the sign never waits for it -->
-<script>window.TEN = {"build": 42741, "date": "30 Dec 2026, 4:21 PM"};</script><script src="js/older.js"></script><script src="js/util.js"></script><script src="js/geo.js"></script><script src="js/gl.js"></script>
+<script>window.TEN = {"build": 42786, "date": "30 Dec 2026, 5:06 PM"};</script><script src="js/older.js"></script><script src="js/util.js"></script><script src="js/geo.js"></script><script src="js/gl.js"></script>
 <script src="js/save.js"></script>
 <script src="js/tens.js"></script><script src="js/tricks.js"></script><script src="js/math.js"></script><script src="js/gates.js"></script><script src="js/regions.js"></script><script src="js/region-bay.js"></script><script src="js/region-cape.js"></script><script src="js/region-party.js"></script><script src="js/region-arena.js"></script><script src="js/region-pop.js"></script><script src="js/region-clock.js"></script><script src="js/run.js"></script><script src="js/bot.js"></script>
 <script src="js/input.js"></script><script src="js/cam.js"></script>
