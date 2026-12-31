@@ -1,0 +1,65 @@
+/* Lying down (root class "lie", set in index.html): the picture fills the window. #ui is a column in the middle that only gives the unit of size (cqw = a hundredth of its width, never tiny on a phone);
+   every page, the signs over the run and the rest spread from there over the whole window. A window is at least 200 units wide and 117 to 161 high. Portrait never sees anything of this file. */
+html.lie { --U: max(62vh, min(84vh, 340px, 48vw)); } @supports (height: 1dvh) { html.lie { --U: max(62dvh, min(84dvh, 340px, 48vw)); } }
+.lie #stage { width: 100vw; container-type: normal; }
+.lie #ui { left: 50%; right: auto; width: var(--U); margin-left: calc(var(--U) / -2); container-type: size; --sl: max(3cqw, env(safe-area-inset-left)); --sr: max(3cqw, env(safe-area-inset-right)); }
+.lie #ui > .page, .lie #ui > #hud, .lie #ui > #cut, .lie #ui > #news, .lie #ui > #coach, .lie #ui > #wipe { left: calc(50% - 50vw); right: calc(50% - 50vw); width: auto; }
+/* over the run: the corners */
+.lie #hud .l { left: var(--sl); } .lie #hud .r { right: var(--sr); } .lie #hud #rd { right: var(--sr); } .lie #mv { right: var(--sr); } .lie #pt { left: var(--sl); }
+#ui .lie-only { display: none; }
+/* two halves: the figure on the left, a panel with a slanted edge on the right */
+.lie #ui { --P: min(116cqw, 54vw); }
+.lie .sheet, .lie .endbox, .lie .dsheet, .lie #nest .n-foot { left: auto; right: 0; top: 0; bottom: 0; width: var(--P); padding: calc(var(--st) + 2cqw) var(--sr) calc(var(--sb) + 2cqw) 9cqw; animation-name: fromright; display: flex; flex-direction: column; justify-content: center; }
+@keyframes fromright { 0% { transform: translateX(110%); } 65% { transform: translateX(-2%); } 100% { transform: none; } }
+.lie .sheet::before, .lie .endbox::before, .lie .dsheet::before { inset: -2cqw -8cqw -2cqw 0; clip-path: polygon(9cqw 0, 100% 0, 100% 100%, 0 100%); }
+.lie .sheet::after, .lie .endbox::after, .lie .dsheet::after { inset: -2cqw -8cqw -2cqw 1.8cqw; clip-path: polygon(9cqw 0, 100% 0, 100% 100%, 0 100%); }
+.lie #nest .n-foot::before { inset: -2cqw -8cqw -2cqw 0; clip-path: polygon(9cqw 0, 100% 0, 100% 100%, 0 100%); }
+.lie .head { left: var(--sl); right: var(--sr); } .lie .top { left: var(--sl); right: var(--sr); }
+.lie #room .head, .lie #nest:not(.n-all) .head, .lie [data-s=today] .head, .lie [data-s=rushmenu] .head, .lie #room .top, .lie [data-s=today] .top, .lie [data-s=end] .top { right: calc(var(--P) + 1cqw); }
+.lie .body { padding-left: var(--sl); padding-right: calc(var(--sr) + 1cqw); }
+
+/* choosing the math: tabs beside the title, eight grades in two rows */
+.lie [data-s=level] .head { right: calc(var(--sr) + 100cqw); } .lie .tabs { left: auto; right: calc(var(--sr) + 1cqw); width: 96cqw; top: calc(var(--st) + .6cqw); } .lie .pick { top: calc(var(--st) + 17cqw); padding-top: 3cqw; }
+.lie .grades { grid-template-columns: repeat(4, 1fr); min-height: 78cqw; max-height: 140cqw; } .lie .ex > :nth-child(3) { display: block; } .lie .ex { padding: 1.6cqw 0; } .lie .tiles { grid-template-columns: repeat(4, 1fr); }
+/* settings, book, parents, credits */
+.lie [data-s=settings] .body { display: grid; grid-template-columns: 1fr 1fr; gap: 2.8cqw 5cqw; align-content: start; } .lie .set { height: clamp(14.6cqw, 12.4cqh, 19cqw); margin: 0; } .lie .set > .ic { width: 11.6cqw; height: 11.6cqw; } .lie [data-s=settings] .warn, .lie .ver { grid-column: 1 / 3; margin: 0; }
+.lie .body .g3 { grid-template-columns: repeat(6, 1fr); } .lie #parents { columns: 2; column-gap: 4cqw; } .lie #parents .panel { break-inside: avoid; margin-bottom: 6cqw; }
+.lie .roll { left: 50%; right: auto; width: 100cqw; margin-left: -50cqw; }
+/* dress-up */
+.lie #room .sheet { height: auto; padding: calc(var(--st) + 1cqw) 0 0 5cqw; justify-content: flex-start; } .lie #room .slots { padding: 1.6cqw calc(var(--sr) + 1cqw) 2.2cqw 7cqw; } .lie #room .pots { padding: 1.4cqw calc(var(--sr) + 1cqw) 2.6cqw 6cqw; } .lie #room .grid { padding: 1.2cqw calc(var(--sr) + 1.4cqw) calc(var(--sb) + 5cqw) 4cqw; }
+.lie .pad { right: var(--P); bottom: 0; } .lie .offer { left: var(--sl); right: calc(var(--P) + 1cqw); bottom: calc(var(--sb) + 2cqw); }
+/* the nest */
+.lie #nest .n-touch { right: var(--P); bottom: 0; } .lie #nest .n-purse { right: calc(var(--P) + 1cqw); } .lie #nest .n-say { left: var(--sl); right: calc(var(--P) + 1cqw); top: calc(var(--st) + 17cqw); } .lie #nest .n-free { right: auto; left: var(--sl); top: auto; bottom: calc(var(--sb) + 3cqw); }
+.lie #nest .n-eggs { grid-template-columns: repeat(6, 1fr); } .lie #nest .n-4 { grid-template-columns: repeat(8, 1fr); } .lie #nest .n-5 { grid-template-columns: repeat(10, 1fr); } .lie #nest.n-born p { bottom: calc(var(--sb) + 4cqw); } .lie #nest.n-born .t { top: calc(var(--st) + 1cqw); }
+/* photo and album: the picture left, everything to choose from right */
+.lie #photo:not(.ph-all) { display: grid; grid-template-columns: 1fr calc(var(--P) + 2cqw); grid-template-rows: 1fr auto auto auto auto 1fr; justify-items: center; padding: 0 var(--sr) var(--sb) var(--sl); column-gap: 2cqw; } .lie #photo .head { left: 0; right: 0; width: auto; margin: 0 var(--sr) 0 var(--sl); }
+.lie #photo .ph-mid, .lie #photo.ph-one .ph-pic { grid-column: 1; grid-row: 1 / 7; margin: calc(var(--st) + 16cqw) 0 0; align-self: center; } .lie #photo .ph-pic, .lie #photo.ph-one .ph-pic { height: min(100cqh - 23cqw - var(--sb), (100vw - var(--P) - 37cqw) * 1.465); } .lie #photo .ph-mid .ph-pic { margin: 0; }
+.lie #photo .ph-name { grid-column: 2; grid-row: 2; width: 100%; } .lie #photo .ph-tabs { grid-column: 2; grid-row: 3; width: 100%; } .lie #photo .ph-strip { grid-column: 2; grid-row: 4; } .lie #photo .ph-foot { grid-column: 2; grid-row: 5; } .lie #photo .ph-strip .ph-t { height: clamp(66px, 30cqw, 190px); }
+.lie #photo.ph-one .ph-fact { grid-column: 2; grid-row: 3; } .lie #photo .ph-grid { grid-template-columns: repeat(6, 1fr); }
+/* today, the chest, the level box */
+.lie [data-s=today] .top.dpur { top: calc(var(--st) + 16cqw); } .lie .tdy:not(.lbx) .dtop { right: var(--P); top: calc(var(--st) + 1cqw); } .lie .tdy.lbx .dtop { top: calc(var(--st) + 1cqw); } .lie .tdy.away .dsheet { translate: 115% 0; } .lie .dgot .dtop { top: calc(var(--st) + 1cqw); }
+.lie .dgot .dtl { top: 30cqh; } .lie .dgot.bg .dbig { right: 48%; top: calc(var(--st) + 23cqw); } .lie .dgot.bg .dtl { left: 48%; top: 34cqh; } .lie .dbtn { bottom: calc(var(--sb) + 2.4cqw); }
+/* results */
+.lie .endbox { gap: 2.6cqw; } .lie .endtop { right: var(--P); top: calc(var(--st) + 12cqw); } .lie .endtop .n { height: 22cqw; } .lie .better { left: var(--sl); top: auto; bottom: calc(var(--sb) + 4cqw); } .lie .polar { right: calc(var(--P) + 2cqw); top: auto; bottom: calc(var(--sb) + 4cqw); }
+.lie .wn { right: var(--P); } .lie .wn .t { top: calc(var(--st) + 12cqw); } .lie .wn .t .wd { height: 13cqw; } .lie .s3 { top: calc(var(--st) + 26cqw); } .lie .s3 .st { width: 18cqw; height: 18cqw; } .lie .s3 em { width: 8cqw; height: 8cqw; margin-left: -4cqw; }
+/* signs over everything: pause, one of three, a gift, the lock for grown-ups */
+.lie .mid { gap: 2.6cqh; } .lie .mid .t .wd { height: 17cqw; } .lie .mid .row { max-width: 150cqw !important; }
+.lie #cards { flex-flow: row wrap; align-content: center; justify-content: center; align-items: stretch; gap: 2cqw 5cqw; padding: 0 var(--sr) 0 var(--sl); } .lie #cards .t { width: 100%; margin: 0; } .lie #cards .t .wd { height: 15cqw; } .lie #cards .card { width: 62cqw; height: 84cqw; margin: 0 0 1.6cqw; text-align: center; }
+.lie .card .pic { right: 2.4cqw; width: auto; height: 42cqw; bottom: auto; } .lie .card .pic .ic { left: 11%; width: 78%; } .lie .card .in { left: 2cqw; right: 2cqw; top: 45cqw; bottom: 3cqw; align-items: center; } .lie .card .wd { margin: 0 0 1.4cqw; max-width: 56cqw; }
+.lie .gift .thing { width: 50cqw; height: 50cqw; } .lie .gift .t .wd { height: 17cqw; } .lie .gift .row { margin-top: 3cqw; }
+.lie .keys { grid-template-columns: repeat(4, 1fr); width: 96cqw; } .lie .mid .panel:has(.keys) { width: 108cqw !important; } .lie .mid .panel:has(.keys) { margin-bottom: 0; }
+/* the start of a region */
+.lie .rin .nm { right: 50%; top: calc(var(--st) + 12cqh); } .lie .rin .ru { right: 50%; bottom: calc(var(--sb) + 10cqh); } .lie .rule { left: 51%; right: auto; width: 88cqw; top: calc(50cqh - 33cqw); height: 66cqw; } .lie .rin .spd { background: linear-gradient(97deg, #17134acc 47%, #fff 47.2% 48%, #17134a 48.2% 49.4%, #0000 49.6%); }
+/* over the run */
+.lie #news { top: calc(var(--st) + 21cqw); } .lie #foe { top: calc(var(--st) + 20cqw); } .lie #rw { top: calc(var(--st) + 33cqw); } .lie #ui.foeon #news, .lie #ui.foeon #rw { top: calc(var(--st) + 35cqw); } .lie #way { right: var(--sr); }
+.lie #cut img { left: calc(50% - 72cqw); } .lie #cut .wd { right: calc(50% - 66cqw); max-width: 90cqw; } .lie #coach .w { top: 34cqh; } .lie #coach.tap .w { top: calc(var(--st) + 1cqh); }
+.lie #ui > #talk { left: calc(50% - 50vw + var(--sl) + 21cqw); right: auto; max-width: 84cqw; bottom: calc(var(--sb) + 2cqw); } .lie #ui > #talk.home { top: calc(var(--st) + 15cqw); bottom: auto; } .lie #ui > #talk.end { left: calc(50% - 50vw + var(--sl)); bottom: calc(var(--sb) + 2cqw) !important; }
+/* the rush */
+.lie .doors { left: auto; right: calc(var(--sr) + 1cqw); width: calc(var(--P) - 8cqw); top: var(--st); bottom: var(--sb); align-content: center; animation-name: fromright; } .lie .rpz { left: var(--sl); } .lie #rchain { left: calc(var(--sl) + 17cqw); } .lie #rscore { left: auto; right: var(--sr); } .lie #rq { top: calc(var(--st) + 28cqw); } .lie #rturn { top: calc(var(--st) + 48cqw); } .lie #rbig { top: 28cqh; } .lie #rhint { bottom: calc(var(--sb) + 13cqw); }
+/* the map: from left to right */
+.lie .jm { background: linear-gradient(100deg, #0f6fe8 0, #2fa8ff 12%, #8fdcff 24%, #ffc27a 38%, #ff8a7a 50%, #c94fb0 62%, #6a2fc0 76%, #2a1580 90%, #150b52); } .lie .mlogo { left: 50%; } .lie .foot { height: calc(var(--sb) + 25cqw); }
+.lie .playrow { left: var(--sl); right: auto; width: calc(50vw - var(--sl) - 5cqw); bottom: calc(var(--sb) + .6cqw); } .lie .playrow .go, .lie .lvl { height: 19cqw; } .lie .nav { left: calc(50% + 1cqw); right: calc(var(--sr) + 1cqw); bottom: var(--sb); } .lie .nav .b { height: 17cqw; } .lie .tell { bottom: calc(var(--sb) + 28cqw); }
+.lie .tg { width: 33cqw; height: 33cqw; margin: -16.5cqw 0 0 -16.5cqw; } .lie .tg b { font-size: 12.5cqw; } .lie .tg b.long { font-size: 9cqw; } .lie .tg.pl { width: 46cqw; height: 20cqw; margin: -10cqw 0 0 -23cqw; } .lie .tg.pl b { font-size: 10.4cqw; } .lie .tg.pl b.long { font-size: 7.6cqw; }
+/* the rush: the task hangs close under the clock, so the clock's jump at every new ten stays small */
+.lie .only #ring.hot.beat0 .in { animation: hot4 .7s both; } .lie .only #ring.hot.beat1 .in { animation: hot5 .7s both; } @keyframes hot4 { 0% { transform: scale(1.12) rotate(-12deg); } 14% { transform: scale(1.06) rotate(5deg); } 60%, 100% { transform: none; } } @keyframes hot5 { 0% { transform: scale(1.12) rotate(-12deg); } 14% { transform: scale(1.06) rotate(5deg); } 60%, 100% { transform: none; } }
+.lie.calm .only #ring.hot .in, .lie .calm .only #ring.hot .in { animation: none; }

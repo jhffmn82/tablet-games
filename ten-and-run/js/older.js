@@ -13,7 +13,7 @@
   window.CQ = function (s) { return s; }; if (window.CSS && CSS.supports && CSS.supports('width', '1cqw')) return;
   var unit = /(-?(?:\d+\.?\d*|\.\d+))cq([wh])\b/g, cq = window.CQ = function (s) { return typeof s === 'string' && s.indexOf('cq') >= 0 ? s.replace(unit, 'calc($1 * var(--cq$2))') : s; }, sheets = [], size = document.createElement('style'), was = '';
   document.documentElement.className += ' older'; document.head.appendChild(size);
-  function box() { var s = document.getElementById('stage'), e = document.querySelector('.sd'); var r = s ? s.getBoundingClientRect() : { width: 0, height: 0 }; return { w: r.width, h: r.height, side: e ? e.clientWidth : 0 }; }
+  function box() { var s = document.getElementById('ui') || document.getElementById('stage'), e = document.querySelector('.sd'); var r = s ? s.getBoundingClientRect() : { width: 0, height: 0 }; return { w: r.width, h: r.height, side: e ? e.clientWidth : 0 }; }
   function yes(cond, b) { var m = /min-aspect-ratio:\s*([\d.]+)\s*\/\s*([\d.]+)/.exec(cond); if (m) return b.h > 0 && b.w / b.h >= m[1] / m[2]; m = /min-width:\s*([\d.]+)px/.exec(cond); return m ? b.side >= +m[1] : false; }
   function fit() { var b = box(), now, i; if (!b.w) return; size.textContent = '#stage{--cqw:' + b.w / 100 + 'px;--cqh:' + b.h / 100 + 'px}.sd{--cqw:' + b.side / 100 + 'px;--cqh:' + b.h / 100 + 'px}';
     for (i = 0; i < sheets.length; i++) { now = sheets[i].text.replace(/@container\s*([^{]*)\{/g, function (a, c) { return '@media ' + (yes(c, b) ? 'all' : 'not all') + '{'; }); if (now !== sheets[i].now) sheets[i].el.textContent = sheets[i].now = now; } }
