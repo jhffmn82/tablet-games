@@ -1,0 +1,38 @@
+// Runs before the game's own scripts, only in the Android app (Files.java puts it at the top of the page). The game itself is not changed.
+(() => {
+  // The device's voice. Android's WebView has no speechSynthesis; this is the small part of it that js/voice.js uses, spoken by Android's own TextToSpeech (Speech.java).
+  const D = window.TenVoice;
+  if (D && !('speechSynthesis' in window)) {
+    let no = 0, now = null, voices = [];
+    const end = (u, k) => { const f = u['on' + k]; if (f) f.call(u, { type: k, utterance: u }); };
+    window.SpeechSynthesisUtterance = class { constructor(text = '') { Object.assign(this, { text, lang: '', voice: null, volume: 1, rate: 1, pitch: 1, onstart: null, onend: null, onerror: null }); } };
+    window.__said = (id, ok) => { if (!now || now.id !== id) return; const u = now.u; now = null; end(u, ok ? 'end' : 'error'); };
+    const S = {
+      get speaking() { return !!now; }, pending: false, paused: false,
+      getVoices() { if (!voices.length) { const [lang, name] = D.voice().split('|'); if (lang) voices = [{ lang, name, voiceURI: name, localService: true, default: true }]; } return voices; },   // only one that lies on the device
+      speak(u) { S.cancel(); now = { id: ++no, u }; D.say(no, String(u.text), u.rate, u.pitch, u.volume); },
+      cancel() { if (!now) return; now = null; D.stop(); },
+    };
+    Object.defineProperty(window, 'speechSynthesis', { value: S });
+  }
+
+  // Room for a camera hole (in CSS pixels), also where the WebView does not tell the page itself.
+  window.__room = (top, bottom) => {
+    const id = 'app-room', s = document.getElementById(id) || document.head.appendChild(Object.assign(document.createElement('style'), { id }));
+    s.textContent = `#ui { --st: max(2.4cqw, env(safe-area-inset-top), ${top}px) !important; --sb: max(3cqw, env(safe-area-inset-bottom), ${bottom}px) !important; }`;
+  };
+
+  // May a newer version of the game take over now? Only while the page stands at home with nothing open.
+  window.__idle = () => { const over = document.getElementById('over'); return typeof UI !== 'undefined' && UI.screen === 'home' && !(over && over.innerHTML) && (SAVE.now(), true); };
+
+  // Android's Back: a run pauses, a pause goes home, a page goes home. False: nothing left to close, the app may be left.
+  window.__back = () => {
+    const over = document.getElementById('over'), has = d => over && over.querySelector(`[data-do="${d}"]`), s = UI.screen, open = !!(over && over.innerHTML);
+    const stay = over && [...over.querySelectorAll('[data-do="lvto"]')].pop(); if (stay) { stay.click(); return true; }   // the question about bigger or smaller numbers: "Stay"
+    if (s === 'run' && has('stop')) { UI.act.stop(); return true; }
+    if (s === 'rush' && has('rleave')) { UI.act.rleave(); return true; }
+    if (s === 'rush' && open) return true;   // three, two, one
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    return s !== 'home' && !(s === 'level' && UI.screen === s) || open;
+  };
+})();
