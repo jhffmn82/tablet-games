@@ -1,15 +1,16 @@
-// THE LEVEL BOX: every finished level brings one box, free and at once. A level is a region run to its end, six steps (steps of a run that was left count for the next one); on the endless road six finished tens. That is about three minutes. (One box for each single step was tried on paper: two boxes a minute, the whole wardrobe gone in a few hours.) One tap opens it. Owner: daily. Rules first, no screen (test/box.cjs opens a hundred thousand); below them the box in 3D.
+// THE LEVEL BOX: every finished level brings one box, free and at once. A level is a region run to its end (six steps), or ten steps of runs that were left; on the endless road ten finished tens. That is about five minutes. (One box for each single step was tried on paper: two boxes a minute, the whole wardrobe gone in a few hours.) One tap opens it. Owner: daily. Rules first, no screen (test/box.cjs opens a hundred thousand); below them the box in 3D.
 //   LOOT.event(e, R) called by progress.js   LOOT.n how many boxes wait   LOOT.take() opens one -> { kind: coins | small | big, coins, item, say }   LOOT.show() the boxes on the page after a run, true while there is one   LOOT.words the honest line for the parents' page
 //   LOOT.more: other areas may add what else can lie in a box: LOOT.more.push(() => [{ kind: 'small' | 'big', id, name, pic, give() {...} }, ...]), only what the child does not have yet
 // The owner of the game wants chance here (30 December). It stays kind: never sold, no keys, no waiting, no adverts, no "almost"; always something good; nothing twice (coins instead); never a pet, an egg or warmth for an egg, never what is earned another way on purpose (runners, places of the journey, gifts of the stamp card).
 //
 // ==== THE CHANCES stand here and nowhere else. The parents' page must say the same: LOOT.words
 const ODDS = {
-  level: 6,                   // so many finished steps or tens make a level
-  small: 15, big: 3,          // of 100 boxes; the rest is coins
-  sure: 25,                   // the 25th box after the last big thing is always a big one: with this about 5 of 100 are big
-  coins: [[40, 45], [70, 35], [120, 16], [250, 4]], // [coins, how often of 100]
-  instead: 100,               // coins when nothing of that kind is left
+  level: 10,                  // so many finished steps or tens make a level
+  small: 12, big: 1,          // of 100 boxes; the rest is coins
+  sure: 60, bigs: 2,          // the 60th box after the last big thing is always a big one: with this about `bigs` of 100 are big
+  near: 6, places: 600,       // a big thing is one of the six nearest, so never what a child has to save for; photo places only after so many minutes of math
+  coins: [[20, 45], [40, 35], [70, 16], [150, 4]], // [coins, how often of 100]; they follow the income (PACE.coins)
+  instead: 60,                // coins when nothing of that kind is left
 };
 const LOOT = (() => {
   const B = { more: [] }, G = n => { try { return (0, eval)(`typeof ${n} === 'undefined' ? null : ${n}`); } catch (e) { return null; } }, P = () => G('PROGRESS'), num = v => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
@@ -22,16 +23,16 @@ const LOOT = (() => {
   // ---- what may lie in it: everything the child does not have
   const NOT = { runner: 1, pet: 1, place: 1 }, POT = 6;
   // The fourteen great outfits are what a child saves for: they come out of a box only when nothing else is left
-  B.bigs = () => { const L = P().items().filter(i => !NOT[i.slot] && !P().has(i.id) && (i.get.coins || i.get.math || i.get.rush)), M = extra('big'), few = L.filter(i => !i.great), at = q => (q.length ? q : M.length ? [] : L); return at(few).map(i => ({ kind: 'big', id: i.id, name: i.name, item: i, give: () => { P().data.open[i.id] = 1; } })).concat(M); };
+  B.bigs = () => { const L = P().items().filter(i => !NOT[i.slot] && !P().has(i.id) && (i.get.coins || i.get.math || i.get.rush)), M = extra('big'), cost = i => (i.get.coins ? i.get.coins / PACE.coins : i.need ? i.need / PACE.work : 500), few = L.filter(i => !i.great).sort((a, b) => cost(a) - cost(b)).slice(0, ODDS.near), at = q => (q.length ? q : M.length ? [] : L); return at(few).map(i => ({ kind: 'big', id: i.id, name: i.name, item: i, give: () => { P().data.open[i.id] = 1; } })).concat(M); };
   // The small things of the runs keep their fixed order and are left alone; the boxes have sixteen stickers of their own and the dearer colors of the dress-up room. When all that is out, coins
   const OWN = 'stamp today egg wings shoes hat shirt trail color loop roll near chainstar foot calm home'.split(' ').map(q => ({ id: 'sticker:' + q, kind: 'sticker', what: q, box: 1, need: 1e9, say: 'New sticker!', pic: q })); { const p = typeof PROGRESS === 'undefined' ? null : PROGRESS; if (p && p.SMALL && !p.SMALL.some(q => q.box)) p.SMALL.push(...OWN); }
   B.smalls = () => { const p = P(), d = p.data, C = (G('OUTFITS') || {}).COLORS || []; return p.SMALL.filter(q => q.box && !d.small[q.id]).map(q => ({ kind: 'small', id: q.id, name: q.say, pic: q.pic, give: () => { d.small[q.id] = 1; } })).concat(C.map((c, i) => [c, i]).filter(([, i]) => i >= POT && !d.open['pot' + i]).map(([c, i]) => ({ kind: 'small', id: 'pot' + i, name: 'New color!', pic: 'color', color: c, give: () => { d.open['pot' + i] = 1; } })), extra('small')); };
   const extra = kind => B.more.flatMap(f => { try { return f() || []; } catch (e) { return []; } }).filter(q => q && q.kind === kind && q.give);
   // the places of the world for photos, but not those that a finished region gives
-  B.more.push(() => { const W = G('PLACES'); return W && P().place ? Object.keys(W.of).filter(q => !W.of[q].get.regions && !P().place(q).open).map(q => ({ kind: 'big', id: 'place:' + q, name: W.of[q].name, src: () => (G('PHOTO') && PHOTO.card ? PHOTO.card(q) : ''), give: () => { P().data.small['place:' + q] = 1; } })) : []; });
+  B.more.push(() => { const W = G('PLACES'); return W && P().place && P().data.work > ODDS.places * PACE.work ? Object.keys(W.of).filter(q => !W.of[q].get.regions && !P().place(q).open).map(q => ({ kind: 'big', id: 'place:' + q, name: W.of[q].name, src: () => (G('PHOTO') && PHOTO.card ? PHOTO.card(q) : ''), give: () => { P().data.small['place:' + q] = 1; } })) : []; });
   B.take = () => { const d = D(); if (!d.n) return null; const r = seeded((d.seed + d.no * 7919) | 0); r(); d.n--; d.no++; const v = r() * 100, want = d.dry + 1 >= ODDS.sure || v < ODDS.big ? 'big' : v < ODDS.big + ODDS.small ? 'small' : 'coins', L = want === 'big' ? B.bigs() : want === 'small' ? B.smalls() : []; d.dry = want === 'big' ? 0 : d.dry + 1; let out;
-    if (L.length) { const q = L[Math.floor(r() * L.length)]; q.give(); out = { kind: want, id: q.id, name: q.name, pic: q.pic, src: q.src ? q.src() : '', color: q.color, item: q.item || null }; } else { let c = ODDS.instead; if (want === 'coins') { let k = r() * 100; for (const [n, p] of ODDS.coins) { c = n; if ((k -= p) < 0) break; } } P().data.coins += c; out = { kind: 'coins', coins: c }; } SAVE.keep(); return out; };
-  B.words = `Every finished level brings a free box. Of 100 boxes, about ${100 - ODDS.small - 5} hold coins, ${ODDS.small} a small find, and 5 something bigger: clothes or a photo place. At least every ${ODDS.sure}th box holds something bigger. Nothing comes twice. A box never holds a pet, and boxes cannot be bought.`;
+    if (L.length) { const q = L[Math.floor(r() * L.length)]; q.give(); out = { kind: want, id: q.id, name: q.name, pic: q.pic, src: q.src ? q.src() : '', color: q.color, item: q.item || null }; } else { let c = ODDS.instead; if (want === 'coins') { let k = r() * 100; for (const [n, p] of ODDS.coins) { c = n; if ((k -= p) < 0) break; } } c = P().money(c); P().data.coins += c; out = { kind: 'coins', coins: c }; } SAVE.keep(); return out; };
+  B.words = `Finished levels bring free boxes, and so do the first silver and gold medal in each kind of rush. Of 100 boxes, about ${100 - ODDS.small - ODDS.bigs} hold coins, ${ODDS.small} a small find, and ${ODDS.bigs} something bigger: clothes or a photo place. At least every ${ODDS.sure}th box holds something bigger. Nothing comes twice. A box never holds a pet, and boxes cannot be bought.`;
 
   // ======== what one sees: a round toy box beside the runner. It leaps in, waits for a tap, shakes, opens: under two and a half seconds, a second tap jumps to the end. All boxes of a run open together
   let box = null, S = null; const INK = '#17134a', mesh = () => { if (box) return box; const g = new Geo(), l = new Geo(), gold = { color: '#ffc42e', dark: '#d4700c', spec: .8 }, star = r => Array.from({ length: 10 }, (_, i) => { const a = -i * Math.PI / 5, q = i % 2 ? r * .5 : r; return [Math.sin(a) * q, .36 + Math.cos(a) * q]; });

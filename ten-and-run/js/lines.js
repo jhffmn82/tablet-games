@@ -92,6 +92,10 @@ const LINES = {
     step: ['Put that second back!', 'No fair! You can count!', 'Ow! My good side!'],
     eleven: ['[horrified] No! Not eleven!', '[small, amazed] Oh. So that\'s eleven.', '[sulking] It\'s pretty. Tell no one.'],
     zero: ['Zero! My favorite number!', 'And back we go!', 'Once more, from ten!', 'Everybody backwards!'],
+    got: ['[triumphant] Got you! Ha!', '[gleeful] Caught you! Back to ten!', '[mischievous] Tag! You\'re it!'],
+    close: ['[booming, gleeful] I\'m right behind you!', '[gleeful, shouting] Almost got you!', '[booming, cheerful] Here comes Zero!'],
+    won: ['[triumphant, booming laugh] I win! Zero wins!'],
+    away: ['[outraged, flying away] Hey! No fair!', '[outraged] My hat! My hat!'],
     end: ['Same time again? I\'m always free.', '[grand, grudging] That was not terrible.', 'Finally! My nap!'],
     rush: ['Three tens in a row? Show-off!'], hatch: ['[overjoyed, then blustering] How sweet! I mean... bah!'],
     bay: ['That wave stays up there!'], party: ['Nobody blows out my candles!'], cape: ['That rocket is staying put!'], arena: ['Put that ball back up!'], pop: ['One pop and I faint!'], clock: ['My house! Wipe your feet!'],
@@ -112,8 +116,8 @@ const LINES = {
     strike: ['Both sides match. Go on!', 'What\'s hiding in the box?'],
     step: ['It fits! Keep going!'], open_box: ['The box is open!'],
     eleven: ['[shouting, thrilled] Second eleven!', '[amazed] It\'s really eleven!', '[amazed] Everything here is new!'],
-    zero2: ['Hold on! Two rewinds left.'], zero1: ['One rewind left.'], zero0: ['Last one. We\'ve got this.'],
-    cards: ['Pick a trick!', 'Three tricks. One\'s yours.'],
+    hearts1: ['[bright, brave] Two hearts left! Run!'], hearts0: ['[bright, brave] Last heart! We can do it!'], begin: ['[thrilled] Catch the Ticks! Run!', '[thrilled] Zero\'s coming! Go, go, go!'], power: ['[thrilled] Power is full!'], goal: ['[shouting, thrilled] We saved enough! Go!'],
+    choose: ['[cheerful] Pick a card!'],
     unlock: ['You earned that one!'], // what it is, one line for each kind; the runner answers only to things to wear
     got_runner: ['A new runner! Say hi!'], got_place: ['A new place! Let\'s go!'], got_hair: ['New hair! Wind approved.'], got_hat: ['Hold on to that hat!'], got_top: ['Fresh from the laundry!'], got_bottom: ['Ready for big jumps!'], got_shoes: ['These know the way!'], got_back: ['Now that\'s an entrance!'], got_wings: ['Wings! Flap if you like.'], got_key: ['Wind up and go!'], got_trail: ['Run! It follows you!'], got_board: ['Hop on! Hold tight!'],
     hatch: ['[bursting with excitement] Look! Something\'s hatching!', '[bright, delighted] Hello, you. We waited.', '[amazed] It picked you!'], // only when an egg really opens: the first after about an hour of play
@@ -152,6 +156,6 @@ const LINES = {
     yay: ['[cheering happily] Yaaay!', '[cheering] Hey hey!'], whee: ['[on a roller coaster] Wheeee!', '[laughing] Woohoo!'], uhoh: ['[worried] Uh-oh!', '[startled] Eep!'], wow: ['[amazed] Oooooh!', '[amazed] Whoooa!'], giggle: ['[giggling] Hee hee hee!'], yawn: ['[yawning sleepily] Haaaah.'],
   },
 };
-// The names and words of the tricks (tricks.js) are read by Dot too: moments trick_<id>, does_<id>
-if (typeof TRICKS === 'object') for (const id in TRICKS) { LINES.dot['trick_' + id] = [TRICKS[id].name + '.']; LINES.dot['does_' + id] = [TRICKS[id].say]; }
+// The names and words of the tricks (tricks.js) are read by Dot too: moments card_<id>, gives_<id> (new names on 31 Dec: the old recordings said the old rules)
+if (typeof TRICKS === 'object') for (const id in TRICKS) { LINES.dot['card_' + id] = [TRICKS[id].name + '.']; LINES.dot['gives_' + id] = [TRICKS[id].say]; }
 if (typeof module === 'object') module.exports = LINES;

@@ -42,7 +42,7 @@
   const plan = (R, floors, jump) => { const L = R.S.leg; L.floors = floors; L.jump = jump; L.dice = [R.rand(), R.rand(), R.rand(), R.rand()]; };
   // The road between the dances: only one or two rows, the dance floors clear their own place anyway. 
   const between = (R, a, b, set, k) => { if (b - a > R.base() * .7) mix(R, a, b, k, set); };
-  TENS.freeze = { ...kind, id: 'freeze', name: 'Freeze Dance', say: 'Music stops? Onto the light, hold still!', pic: 'note', long: R => [1.18, 1.2, 1.22][level(R)] * (level(R) > 1 ? felt(R, R.S.brought, .3) : 1),
+  TENS.freeze = { ...kind, id: 'freeze', name: 'Freeze Dance', say: 'Music stops? Onto the light, hold still!', pic: 'note', long: R => [1.18, 1.2, 1.22][level(R)] * (level(R) > 1 ? felt(R, R.S.spare, .3) : 1),
     build(R, a, b) { const S = R.S, v = R.base(), end = S.leg.s1 - FREEZE - 1, last = end - v * 2.05, one = S.s + v * 2, two = lerp(one, last, .53), set = ['gap', 'gap', 'hop', 'duck']; plan(R, [one, two, last], 1); between(R, one + v * .85, two - v * 1.35, set, .8); between(R, two + v * 1.05, last - v * 1.35, set, .8); way(R, end - 4, 0); }, finale() {} };
   // the road behind Sir Surprise: he stands in the light himself. Take it from him, stand like a statue, and he drops presents
   TENS.gift = { ...kind, id: 'gift', name: 'Sir Surprise', say: 'He hogs the light. Take it!', pic: 'note', build(R, a, b) { const S = R.S, v = R.base(), last = b - v * 1.5; plan(R, [S.s + v * 2, last], 0); between(R, S.s + v * 2.85, last - v * 1.35, ['gap', 'hop', 'gap', 'duck'], .8); way(R, b - 4, 0); } };
