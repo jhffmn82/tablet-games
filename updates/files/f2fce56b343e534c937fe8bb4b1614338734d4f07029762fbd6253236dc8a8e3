@@ -40,7 +40,7 @@ var UIX = window.UIX || {};
   A.forget = () => { if (!sure) { sure = true; X.redraw(); return; } sure = false; App.forget(who); X.fx('back'); X.redraw(true, true); };
 
   // --- the show book
-  let tab = 0, sel = null; const TABS = [['Powers', 'POWERS', 'Found on the floor. They last some seconds.'], ['Boons', 'BOONS', 'Rewards of rooms. They last until the show ends.'], ['Relics', 'RELICS', 'Won from surprise guests. They last until the show ends.']];
+  let tab = 0, sel = null; const TABS = [['Powers', 'POWERS', 'Found on the floor. They last some seconds.'], ['Boons', 'BOONS', 'Rewards of rooms. They last until the show ends.'], ['Relics', 'RELICS', 'Won from headliners. They last until the show ends.']];
   const list = () => Object.values(X.table(TABS[tab][1])).filter(b => !(App.solo && b.crew)).sort((a, b) => tab === 1 ? String(a.hero || '').localeCompare(String(b.hero || '')) || String(a.family).localeCompare(String(b.family)) : 0);
   const shut = b => tab > 0 && !App.save[tab === 1 ? 'boons' : 'relics'].includes(b.id), tint = b => b.color || (tab === 1 ? X.family(b.family).color : tab === 2 ? '#b79bff' : '#ffd23f');
   S.book = { color: () => ({ color: '#4fd8ff' }), show: () => 'keep', back: 'last', open() { sel = null; X.onTab = n => { tab = (tab + n + 3) % 3; sel = null; X.fx('move'); X.redraw(true, true); }; }, shut() { X.onTab = null; },

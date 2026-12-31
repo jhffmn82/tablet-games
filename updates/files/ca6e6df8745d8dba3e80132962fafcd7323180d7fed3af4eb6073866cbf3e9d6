@@ -609,3 +609,9 @@ kbd { text-shadow: none; } #ui .claps small { background: #0d0926e8; } /* never 
 #ui .opened > .more { font: 800 1.5rem/1.2 Stage, sans-serif; padding: .7rem 1rem; white-space: nowrap; }
 #ui .got small { text-wrap: balance; }
 #ui:has(.lrn.mv.free) .ldim { -webkit-mask: none; mask: none; }
+
+/* Playing together: her own firework goes up with a friend's finale from TUNE.join on (ui-hud.js: button). .tg two or more play, .tgr the bar is far enough, .tgw she waits for her turn, .tgu her firework goes up */
+.bb .w { stroke: #fff7e6; stroke-width: 4.5; visibility: hidden; } .bb .tm, .bb .go { display: none; } .bb.tg .tm { display: inline; } .bb.tgr .k { stroke-width: 19; } .bb.tgr .v { stroke: #4fd8ff; stroke-width: 12; } .bb.tgr .w { visibility: visible; } .bb.tgr.full .v { stroke: #ffd23f; } .bb.tgr .tm .m1 { fill: #ff7847; } .bb.tgr .tm .m2 { fill: #4fd8ff; } .bb.tgr .tm .m3 { stroke: #fff7e6; }
+.tm.new > * { animation: tmin .45s cubic-bezier(.1, 1.6, .4, 1); } @keyframes tmin { from { transform: scale(2.6); } }
+.bb .go { position: absolute; left: 5em; top: 5em; width: 10em; height: 10em; place-items: center; font-style: normal; z-index: 2; will-change: transform; } .bb .go svg { inset: .6em; width: auto; height: auto; position: absolute; } .go .fl { visibility: hidden; } .tgu .go .fl { visibility: visible; } .bb:is(.tgw, .tgu) .go { display: grid; } .bb:is(.tgw, .tgu) .core { background: #ffd23f; } .bb:is(.tgw, .tgu) .core .ray .bs { fill: #fff7e6; } .bb:is(.tgw, .tgu) .hi { visibility: hidden; } .bb.tgw .ray { animation: turn 4s linear infinite; }
+.bb.tgu .v { stroke: #ff7847; stroke-width: 12; transition: stroke-dasharray .75s ease-in, visibility 0s .75s; } #ui.calm .bb.tgw .ray { animation: none; } #ui.calm .bb.tgu .go { animation: goaway .9s both; } @keyframes goaway { 0%, 50% { opacity: 1; } 100% { opacity: 0; } }

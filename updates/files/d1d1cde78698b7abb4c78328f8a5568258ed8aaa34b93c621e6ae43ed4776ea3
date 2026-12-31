@@ -78,7 +78,7 @@
       if (c && c.show && S.team.finales && (p.clap || 0) < S.team.finales) { p.clap = S.team.finales; if (S.tick - S.team.lastFinale < this.secs(6)) this.applause(p, c.show); }
     }
     this.more();
-    const L = S.mem.beats || (S.mem.beats = []); for (const [p] of hits) { const near = L.some(q => q[0] !== p.k && S.tick - q[1] < 16); L.push([p.k, S.tick]); if (L.length > 6) L.shift(); if (near) bang(this, p, 12, 170); if (near) { this.tell('chord', { n: 2, p: p.k }); for (const q of this.standing) this.limit(q, 2); } }
+    const L = S.mem.beats || (S.mem.beats = []); for (const [p] of hits) { const near = L.some(q => q[0] !== p.k && S.tick - q[1] < 16); L.push([p.k, S.tick]); if (L.length > 6) L.shift(); if (near) bang(this, p, 12, 170); if (near) { this.tell('chord', { n: 2, p: p.k }); if (S.tick - (S.mem.chordT || -999) > 3.5 * P.len) { S.mem.chordT = S.tick; for (const q of this.standing) this.limit(q, TUNE.chord); } /* once a bar: with four on the beat it was three times a bar, more than all their rings together */ } }
   };
   // AN ENCORE WAVE: whoever plays the music well gets a fuller stage (TUNE.many asks showLevel too) and, when a room is nearly empty, its last wave once more; with a full groove twice. Not in rooms with a scene, a headliner or a boss. told: again { n }
   Sim.prototype.more = function () {
