@@ -40,13 +40,13 @@ const DUELTAL = (() => {
     firefly = Night Lamp | mod early2 | Its Ten-Move needs # sparks less.
     mouse = Too Small | mod dodge1 | The first hit after it hops in hurts half.
     zebra = Zigzag Kick | mod crackall1 | All its hits break shields.
-    cheetah = Head Start | mod start1 | First move after hopping in: # tick faster.
+    cheetah = Head Start | mod start1 | Its first move after hopping in is quicker.
     robopup = Firewall | mod nomark1 | No marks stick to it. No pops!
-    dragonfly = Four Wings | mod wings1 | Swapping to it or from it takes # tick.
+    dragonfly = Four Wings | mod wings1 | Swaps to it or from it are quick.
     panda = Always Snacking | turn heal1 | Every turn: heals #.
     treefrog = Sticky Tongue | dealt:strong steal1 | Strong hits take # spark.
     cater = Still Growing | turn boost1 | Every turn it waits: next hit # more.
-    koala = Holds On | mod grip1 | The foe needs # tick more to swap.
+    koala = Holds On | mod grip1 | The foe swaps slower.
     sloth = Slow but Strong | mod big3 | Slow moves: # more.
     pet4 = Lucky Fourth | mod count4x7 | Every fourth hit: # more.
     pet7 = Lucky Dots | mod lessfull3 | At full life it loses # less.
@@ -74,7 +74,7 @@ const DUELTAL = (() => {
     unicorn = All the Colors | mod colors1 | Hits # more for every other element in the team.
     lamb = So Fluffy | hurt weak2 | Whoever hits it: next hit # less.
     pet2 = Double Trouble | mod count2x3 | Every second hit: # more.
-    parrot = Once More | mod lasts8 | Its team songs last # ticks longer.
+    parrot = Once More | mod lasts8 | Its team songs last longer.
     flamingo = Good Balance | mod full3 | At full life: hits # more.
     falcon = First Look | mod nomarkhit3 | Hits # more when the foe has no mark.
     bat = Night Snack | dealt heal1 | Every hit heals it #.
@@ -83,11 +83,11 @@ const DUELTAL = (() => {
     toucan = Cheeky Beak | mod bad4 | Hits # more a foe that is weak, stung or tangled.
     wisp = Comet Rush | ko spark4 | Knocks a foe out: # sparks.
     hippocamp = Endless Tide | turn team1 | Every turn: the whole team heals #.
-    stag = In Full Bloom | support boost4 spark1 | After a helping move: next hit # more, 1 more spark.
-    griffin = Morning Glory | leave cheer2 | Swaps out: all hits of the team # more.
+    stag = In Full Bloom | support boost4 spark1 | After a helping move, its next hit is stronger (+#) and you get a spark.
+    griffin = Morning Glory | leave cheer2 | When it swaps out, your whole team hits harder (+#).
     golem = Master Builder | big tshield3 | Every slow move: a shield of # for the whole team.
     wolf = Too Hot | mod noheal1 | While it fights, the foes cannot heal.
-    wyrm = Time Bender | mod time1 | Its slow moves take # tick less.`;
+    wyrm = Time Bender | mod time1 | Its slow moves are quicker.`;
   const FIX = { heavy: 1, freshcrack: 1, keep: 1, last: 1, over: 1, late: 1, notrap: 1, slip: 1, early: 1, dodge: 1, crackall: 1, start: 1, nomark: 1, wings: 1, grip: 1, shift: 1, mirror: 1, calm: 1, nosoft: 1, lasts: 1, push: 1, spark: 1, steal: 1, markfoe: 1, guard: 1, lookout: 1, combo: 1, friends: 1, colors: 1, noheal: 1, time: 1 }; // these do not grow with the level
   for (const row of L.split('\n').map(s => s.trim()).filter(Boolean)) { const [head, rule, say] = row.split(' | '), [id, name] = head.split(' = '), w = rule.split(' '), t = { id, name, say, on: '', if: '', fx: [], mod: {}, n: 0, w: '' }, num = s => { const q = /^([a-z]+?)(?:(\d+)x)?(\d+)$/.exec(s); return [q[1], +q[3], +q[2] || 0]; }; const [on, cond] = w.shift().split(':'); for (const s of w) { const [k, n, x] = num(s); if (!t.w) { t.w = k; t.n = n; } if (on === 'mod') { t.mod[k] = n; if (x) t.mod[k + 'At'] = x; } else t.fx.push([k, n]); } if (on !== 'mod') { if (!ON.includes(on)) throw Error('talent ' + row); t.on = on; t.if = cond || ''; } T[id] = t; }
   const grow = lv => 1 + .06 * ((lv || 1) - 1), num = (k, n, lv) => FIX[k] ? n : Math.max(1, Math.round(n * grow(lv)));

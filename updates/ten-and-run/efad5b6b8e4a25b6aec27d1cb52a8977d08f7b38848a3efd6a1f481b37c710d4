@@ -25,10 +25,10 @@ const DUELGEAR = (() => {
     captain: { name: 'Captain Ribbon', say: 'The first pet starts with a shield of 5', start: 5 },
     spark: { name: 'Spark Ribbon', say: 'Start with 1 more spark', spark: 1 },
     heart: { name: 'Heart Ribbon', say: 'Everyone has 2 more life', hp: 2 },
-    cheer: { name: 'Cheer Ribbon', say: 'All hits 1 more until tick 20', cheer: 1 },
-    wall: { name: 'Castle Ribbon', say: 'Lose 1 less at every hit until tick 20', wall: 1 },
+    cheer: { name: 'Cheer Ribbon', say: 'At the start: all hits 1 more', cheer: 1 },
+    wall: { name: 'Castle Ribbon', say: 'At the start: lose 1 less at every hit', wall: 1 },
     brave: { name: 'Brave Ribbon', say: 'The last pet standing hits for 3 more', brave: 3 },
-    wind: { name: 'Swift Ribbon', say: 'The first swap takes 1 tick', swift: 1 },
+    wind: { name: 'Swift Ribbon', say: 'The first swap is quick', swift: 1 },
     star: { name: 'Star Ribbon', say: 'Every Ten-Move also heals 4', star: 4 },
   };
   for (const id in C) C[id].id = id; for (const id in R) R[id].id = id;
