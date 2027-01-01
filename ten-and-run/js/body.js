@@ -88,7 +88,7 @@ const BODY = (() => {
     const hairN = (q = {}) => { if (M.m.spec < 1 || q.normal === 0) return {}; const [x0, y0, z0] = q.mid ? HU(q.mid) : [0, hy + .1 * h, -.12 * h], k = q.round === undefined ? .62 : q.round; return { normal: (x, y, z, n) => { const r = V3.norm([x - x0, y - y0, z - z0]); return [lerp(n[0], r[0], k), lerp(n[1], r[1], k), lerp(n[2], r[2], k)]; } }; }; // hair is lit like one round mass: one light, one shadow, one band of shine
     const warpFloor = f => (f === undefined ? {} : { warp: (x, y, z) => [x, Math.max(y, hy + f * h), z] });
     // under a hood that goes all round the face (cover: 3) only the hair over the brow is made
-    const hidden = P => P.reduce((a, p) => a + p[2], 0) / P.length < .3 || P.some(p => Math.hypot(p[0], p[1] - .1) > 1.1);
+    const hidden = P => P.reduce((a, p) => a + p[2], 0) / P.length < .3 || P.some(p => Math.hypot(p[0], p[1] - .1) > 1.1 || p[1] > 1.02); // also what starts on top of the head: such a strand lay over the hood
     const X = { K, w, h, hy, o, g: null, blend, shade: shadeOf, cover: hat ? hat.cover || 0 : 0, C, flush, s: S, HU,
       again: () => {}, m: (color, q = {}) => { flush(); M = { m: { color, dark: shadeOf(color), rim: .5, ...q }, q }; g.mat(M.m); return X; },
       ball: (x, y, z, a, b = a, c = a, q = {}) => { if (q.cut) return; if (X.tuck) { const d = Math.hypot(x, y - .1, z + .2); if (d > .4 && d + Math.max(a, b, c) * .9 > 1.12) return; a = Math.min(a, 1.05); b = Math.min(b, 1.0); c = Math.min(c, 1.03); } const R = Math.max(a, b, c) * h, n = q.around || clamp(Math.round(7 + R * 38), 7, 20); g.ball(x * h, hy + y * h, z * h, a * h, b * h, c * h, { bones: 'head', around: n, rows: q.rows || Math.max(4, Math.round(n * .62)), ...hairN(q), ...warpFloor(q.floor), ...tone(q) }); },

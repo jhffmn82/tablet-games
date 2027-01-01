@@ -1,0 +1,22 @@
+// Pet battles: the computer player. Owner: battles. DUELAI.pick(S, skill 0..4, rand) -> command. It knows only what everybody sees and looks ahead: 0 plays like somebody who just started, 4 thinks several turns ahead.
+const DUELAI = (() => {
+  const D = typeof DUELDATA !== 'undefined' ? DUELDATA : require('./duel-data.js'), U = typeof DUEL !== 'undefined' ? DUEL : require('./duel.js'), A = {};
+  A.SKILL = [{ deep: 1, noise: .9, slip: .35, ten: .2, hop: .1 }, { deep: 1, noise: .4, slip: .12, ten: .4, hop: .4 }, { deep: 2, noise: .18, slip: .04, ten: .6, hop: .8 }, { deep: 3, noise: .06, slip: 0, ten: .8 }, { deep: 4, noise: 0, slip: 0, ten: 1 }];
+  const one = (S, s) => { const q = S.side[s], f = S.side[1 - s], fe = f.pets[f.on].el; let v = 0; for (let i = 0; i < q.pets.length; i++) { const p = q.pets[i]; if (p.hp <= 0) continue; const h = p.hp / p.max; v += 1 + 1.6 * h + .8 * Math.min(p.shield, 14) / p.max; if (i === q.on) { const e = U.eff(p.el, fe); v += .02 * p.boost - .02 * p.weak - (p.mark ? .06 : 0) - (p.tangle > S.t ? .1 : 0) - .025 * p.sting * p.stings + (e === 2 ? .18 : e === .5 ? -.18 : 0) + (p.thorns ? .03 : 0) + (p.guard ? .1 : 0); } } v += .038 * q.spark + (q.spark >= 10 ? .1 : 0) - .1 * (q.next - S.t) - .014 * q.trap; const left = k => Math.max(0, q[k + 'T'] - S.t) / 12; for (const [k, w] of [['cheer', .1], ['gloom', -.1], ['wall', .1], ['spring', .08]]) if (q[k + 'T'] > S.t) v += w * q[k] * left(k); if (S.field && S.fieldT > S.t) for (const p of q.pets) if (p.hp > 0 && p.el === S.field) v += .12 * (S.fieldT - S.t) / 20; for (const b of S.bombs) if (b.s === s) v += .022 * b.n * [1, .6, 1.6][U.eff(D.MOVES[b.m].el, fe) === 2 ? 2 : U.eff(D.MOVES[b.m].el, fe) === .5 ? 1 : 0]; return v; };
+  A.value = (S, s) => S.over >= 0 ? S.over === s ? 100 - S.t * .01 : S.over === 2 ? 0 : -100 + S.t * .01 : one(S, s) - one(S, 1 - s);
+  let left = 0; A.nodes = 0;
+  function look(S, me, deep, lo, hi) {
+    if (S.over >= 0 || deep <= 0 || left <= 0) return A.value(S, me); const s = S.need >= 0 ? S.need : S.who, mine = s === me, L = U.moves(S), K = [];
+    for (const c of L) { left--; A.nodes++; const n = U.copy(S); U.play(n, c); K.push([A.value(n, me), n]); } if (deep <= 1) { let b = mine ? -1e9 : 1e9; for (const k of K) b = mine ? Math.max(b, k[0]) : Math.min(b, k[0]); return b; }
+    K.sort((a, b) => mine ? b[0] - a[0] : a[0] - b[0]); let best = mine ? -1e9 : 1e9;
+    for (const k of K.slice(0, deep > 2 ? 6 : 5)) { const v = look(k[1], me, deep - (S.need >= 0 ? .5 : 1), lo, hi); if (mine) { best = Math.max(best, v); lo = Math.max(lo, v); } else { best = Math.min(best, v); hi = Math.min(hi, v); } if (lo >= hi) break; }
+    return best;
+  }
+  // every command with its worth, best first
+  A.rank = (S, deep, budget) => { const me = S.need >= 0 ? S.need : S.who; left = budget || 6000; const K = U.moves(S).map(c => { const n = U.copy(S); U.play(n, c); return { c, n, v: A.value(n, me) }; }).sort((a, b) => b.v - a.v); if (deep > 1) { let lo = -1e9; for (const k of K) { k.v = look(k.n, me, deep - 1, -1e9, 1e9); delete k.n; } } return K.sort((a, b) => b.v - a.v); };
+  // likes and dislikes on top of the thinking: no hopping back and forth, no Ten-Move kept for later, and what the trainer is fond of (style: { heal: .1, swap: .1, ten: .1, big: .1, ... })
+  A.bias = (S, c, st) => { const s = S.who, q = S.side[s], p = q.pets[q.on]; let v = 0; if (S.need >= 0) return 0; if (c[0] === 's') v -= .1 + (S.t - (q.hopAt === undefined ? -99 : q.hopAt) < 12 ? .35 : 0); if (c[0] === 't') v += .22; if (!st) return v; if (c[0] === 's') return v + (st.swap || 0); if (c[0] === 't') return v + (st.ten || 0); const m = D.MOVES[p.mv[+c[1]]]; for (const k in st) if (m[k]) v += st[k]; if (m.c > 3) v += st.big || 0; return v; };
+  A.pick = (S, skill, rand, style) => { const k = typeof skill === 'object' ? skill : A.SKILL[Math.max(0, Math.min(4, skill | 0))], r = rand || Math.random, L0 = U.moves(S), L = k.hop !== undefined && S.need < 0 && r() >= k.hop ? L0.filter(c => c[0] !== 's') : L0; if (L.length < 2) return L[0] || ''; let c; if (r() < k.slip) c = L[Math.floor(r() * L.length)]; else { const K = A.rank(S, k.deep, k.budget).filter(q => L.includes(q.c)); for (const q of K) q.v += k.noise * (r() - .5) * 2 + A.bias(S, q.c, style); K.sort((a, b) => b.v - a.v); c = K[0].c; } return c[0] === 't' && r() < k.ten ? c.replace('t', 't+') : c; };
+  return A;
+})();
+if (typeof module !== 'undefined') module.exports = DUELAI;

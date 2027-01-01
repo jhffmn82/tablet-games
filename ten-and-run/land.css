@@ -38,9 +38,12 @@ html.lie { --U: max(min(62vh, 50vw), min(84vh, 340px, 48vw)); } html.fat { --U: 
 .lie #photo .ph-mid, .lie #photo.ph-one .ph-pic { grid-column: 1; grid-row: 1 / 7; margin: calc(var(--st) + 16cqw) 0 0; align-self: center; } .lie #photo .ph-pic, .lie #photo.ph-one .ph-pic { height: min(100cqh - 23cqw - var(--sb), (100vw - var(--P) - 43cqw) * 1.465); } .lie #photo .ph-mid .ph-pic { margin: 0; }
 .lie #photo .ph-name { grid-column: 2; grid-row: 2; width: 100%; } .lie #photo .ph-tabs { grid-column: 2; grid-row: 3; width: 100%; } .lie #photo .ph-strip { grid-column: 2; grid-row: 4; } .lie #photo .ph-foot { grid-column: 2; grid-row: 5; } .lie #photo .ph-strip .ph-t { height: clamp(66px, 30cqw, 190px); }
 .lie #photo.ph-one .ph-fact { grid-column: 2; grid-row: 3; }
+/* a low window with all rows of a result at once: closer together */ @media (max-height: 460px) { .lie .endbox:has(.teamr) { gap: 1.9cqw; padding-top: calc(var(--st) + 1cqw); padding-bottom: calc(var(--sb) + 1cqw); } .lie .endbox:has(.teamr):has(.smalls) .smalls > div { width: 9cqw; height: 9cqw; } }
+/* pause: low and wide */ .lie .pz .panel { gap: 2.4cqw; padding: 2.6cqw 5cqw 4.4cqw; } .lie .pz .t .wd { height: 11cqw; } .lie .pz .go { height: 17cqw; } .lie .pz .pzt { flex-wrap: nowrap; gap: 1.8cqw; } .lie .pz .got { width: 7.6cqw; height: 7.6cqw; padding: .4cqw; } .lie .pz .pzi { height: 17cqw; } .lie .pz .pzi .ic { width: 8.6cqw; height: 8.6cqw; }
+/* a high window has room for all kinds and colours at once */ @media (min-height: 700px) { .lie #room .slots, .lie #room .pots { flex-wrap: wrap; } }
 /* today, the chest, the level box */
 .lie [data-s=today] .top.dpur { top: calc(var(--st) + 16cqw); } .lie .tdy:not(.lbx) .dtop { right: var(--P); top: calc(var(--st) + 1cqw); } .lie .tdy.lbx .dtop { top: calc(var(--st) + 1cqw); } .lie .tdy.away .dsheet { translate: 115% 0; } .lie .dgot .dtop { top: calc(var(--st) + 1cqw); }
-.lie .dgot .dtl { top: 30cqh; } .lie .dgot.bg .dbig { right: 48%; top: calc(var(--st) + 23cqw); } .lie .dgot.bg .dtl { left: 48%; top: 34cqh; } .lie .dbtn { bottom: calc(var(--sb) + 2.4cqw); }
+/* the prize beside the box, not over the runner's face */ .lie .dgot .dtl { left: 58%; right: var(--sr); top: 50%; translate: 0 -50%; padding: 0; } .lie .dgot.bg .dbig { right: 48%; top: calc(var(--st) + 23cqw); } .lie .dgot.bg .dtl { left: 48%; } .lie .dbtn { bottom: calc(var(--sb) + 2.4cqw); }
 .lie .top [data-do=goals] { min-height: 44px; }
 /* the rows of the panel share its height */
 .lie .drow { height: clamp(15.6cqw, 13.4cqh, 21.5cqw); } .lie .dring { top: calc(50% - 8.5cqw); } .lie .dsheet { gap: clamp(2.2cqw, 3.4cqh, 5.6cqw); } .lie .dcard { padding-top: clamp(2cqw, 2.4cqh, 4cqw); padding-bottom: clamp(2cqw, 2.4cqh, 4cqw); } .lie .dtx b { font-size: clamp(5cqw, 3.5cqh, 5.6cqw); }
@@ -55,7 +58,7 @@ html.lie { --U: max(min(62vh, 50vw), min(84vh, 340px, 48vw)); } html.fat { --U: 
 .lie .gift .thing { width: 50cqw; height: 50cqw; } .lie .gift .t .wd { height: 17cqw; } .lie .gift .row { margin-top: 3cqw; }
 .lie .keys { grid-template-columns: repeat(4, 1fr); width: 96cqw; } .lie .mid .panel:has(.keys) { width: 108cqw !important; } .lie .mid .panel:has(.keys) { margin-bottom: 0; }
 /* the start of a region */
-.lie .rin .nm { right: 50%; top: calc(var(--st) + 12cqh); } .lie .rin .ru { right: 50%; bottom: calc(var(--sb) + 10cqh); } .lie .rule { left: 51%; right: auto; width: 88cqw; top: calc(50cqh - 33cqw); height: 66cqw; } .lie .rin .spd { background: linear-gradient(97deg, #17134acc 47%, #fff 47.2% 48%, #17134a 48.2% 49.4%, #0000 49.6%); }
+.lie .rcol { left: var(--sl); right: var(--sr); display: grid; grid-template: 'n p' 1fr 'r g' auto 'r t' auto / 1fr 1fr; place-items: center; gap: 2cqh 4cqw; } .lie .rnm { grid-area: n; } .lie .rcol .ru { grid-area: r; } .lie .rgl { grid-area: g; } .lie .rtap { grid-area: t; } .lie .rnm .wd { height: 24cqw; max-width: min(84cqw, 40vw); } .lie .rcol .ru .wd { height: 14cqw; max-width: min(84cqw, 35vw); } .lie .rule { grid-area: p; width: min(88cqw, 94%); height: min(62cqw, 96%); } .lie .rin .spd { background: linear-gradient(97deg, #17134acc 47%, #fff 47.2% 48%, #17134a 48.2% 49.4%, #0000 49.6%); }
 /* over the run */
 .lie #news { top: calc(var(--st) + 21cqw); } .lie #foe { top: calc(var(--st) + 20cqw); } .lie #rw { top: calc(var(--st) + 33cqw); } .lie #ui.foeon #news, .lie #ui.foeon #rw { top: calc(var(--st) + 35cqw); } .lie #way { right: var(--sr); }
 .lie #cut img { left: calc(50% - 72cqw); } .lie #cut .wd { right: calc(50% - 66cqw); max-width: 90cqw; } .lie #coach .w { top: 34cqh; } .lie #coach.tap .w { top: calc(var(--st) + 1cqh); }
@@ -80,6 +83,6 @@ html.lie { --U: max(min(62vh, 50vw), min(84vh, 340px, 48vw)); } html.fat { --U: 
 .fat .grid { grid-template-columns: repeat(auto-fill, minmax(18.4cqw, 1fr)); } .fat .grid.suits { grid-template-columns: repeat(auto-fill, minmax(24cqw, 1fr)); }
 .fat #nest .n-eggs { grid-template-columns: repeat(auto-fill, minmax(23cqw, 1fr)); } .fat #nest .n-4 { grid-template-columns: repeat(auto-fill, minmax(19cqw, 1fr)); } .fat #nest .n-5 { grid-template-columns: repeat(auto-fill, minmax(15cqw, 1fr)); } .fat #nest .n-b:not(.n-low) { max-width: none; } .fat #nest .n-low { max-width: 56cqw; } .fat #nest .n-row { padding: 0 2cqw; }
  .fat #photo :is(.ph-tabs, .ph-name) { width: calc(100% - var(--sl) - var(--sr)); }
-.fat #rscore { left: auto; } .fat .rule { left: 50%; right: auto; width: 88cqw; margin-left: -44cqw; top: 41cqh; height: 49cqw; } .fat .rin .ru { bottom: calc(var(--sb) + 3cqh); }
+.fat #rscore { left: auto; } .fat .rule { width: 88cqw; height: 49cqw; }
 .fat .doors { grid-template-columns: repeat(4, 1fr); } .fat .door:last-child { grid-column: 1 / 5; } .fat .tg:not(.pl) { width: 27cqw; height: 27cqw; margin: -13.5cqw 0 0 -13.5cqw; } .fat .tg:not(.pl) b { font-size: 10cqw; } .fat .tg:not(.pl) b.long { font-size: 7.4cqw; }
 :is(.lie, .fat) .dnote { width: 100vw; }

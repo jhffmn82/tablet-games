@@ -25,6 +25,7 @@ const SND = (() => {
       const d = a.getChannelData(0), m = Math.min(d.length, Math.floor(a.sampleRate * .28)); let j = 0; for (let i = 0; i < m; i++) if (Math.abs(d[i]) > Math.abs(d[j])) j = i; off[n] = Math.abs(d[j]) > .2 ? j / a.sampleRate - CLICK : 0; buf[n] = a; busy[n] = 0; if (n !== 'fx') { const heavy = () => used.reduce((v, q) => v + (buf[q] ? buf[q].length * buf[q].numberOfChannels * 4 : 0), 0); used.push(n); while (heavy() > KEEP) { const k = used.findIndex(q => (!deck || q !== deck.name) && (!next || q !== next.name) && q !== n && q !== wait); if (k < 0) break; delete buf[used.splice(k, 1)[0]]; } } if (wait === n) { wait = null; begin(n); }
     }).catch(() => { setTimeout(() => { busy[n] = 0; }, 4000); }); return null;
   }
+  S.lean = keep => { for (let i = used.length - 1; i >= 0; i--) { const n = used[i]; if (n !== fileOf(keep) && (!deck || n !== deck.name) && (!next || n !== next.name) && n !== wait) { delete buf[n]; used.splice(i, 1); } } }; // a pet battle has songs of its own: only the one it comes back to stays unpacked
   const soon = async L => { for (const n of L) await get(n); }; // fetch one after the other, most urgent first
 
   // ---- desk
@@ -89,7 +90,7 @@ const SND = (() => {
   function burst(t) { const w = t - now(), g = N.room.gain, L = FX.dash ? FX.dash[1] : .3; if (w < .05) return; g.cancelScheduledValues(now()); g.setTargetAtTime(.1, now(), .012); g.setValueAtTime(1, t - .003); fx('dash', { when: Math.max(now(), t - L), skip: Math.max(0, L - w), vol: 1.2 }); }
   function begin(n) { if (!S.ctx) return; if (n === 'rush') return rush(rushAt); const t = deck ? snap(HALF) : Math.max(now() + .03, fanUntil); if (mode === 'menu') goSeg(n, 0, t, { fade: .25 }); else { verses = 0; drop(n, true); mark = seg && { ...seg }; } }
   S.music = name => {
-    const run = !!SONGS[name] && !['theme', 'room', 'rush', 'eleven'].includes(name), n = name && fileOf(name); if (name && S.ctx && now() < fanUntil - .25) { afterFan = name; if (n) load(n); return; } /* the fanfare plays to its end first */ want = name; if (!name) { silence(.2); return; } if (n !== 'theme' && n !== 'rush') get(n); if (!S.ctx) return; calm(); if (seg && seg.n === n && mode === (run ? 'run' : 'menu') && n !== 'rush') return; mode = run ? 'run' : 'menu'; chain = 0;
+    const run = !!SONGS[name] && !['theme', 'room', 'rush', 'eleven'].includes(name), n = name && fileOf(name); if (name && S.ctx && now() < fanUntil - .25) { afterFan = name; if (n) load(n); return; } /* the fanfare plays to its end first */ want = name; if (!name) { wait = null; silence(.2); return; } if (n !== 'theme' && n !== 'rush') get(n); if (!S.ctx) return; calm(); if (seg && seg.n === n && mode === (run ? 'run' : 'menu') && n !== 'rush') return; mode = run ? 'run' : 'menu'; chain = 0;
     if (!load(n)) { wait = n; if (n === 'rush') { rushAt = now(); silence(.05); } return; } wait = null; if (n === 'rush') rush(now()); else begin(n);
   };
   function calm() { frozen = false; tight = 0; after = 0; for (const k in loops) loop(k, false); if (N.lp) shape(.05); }
