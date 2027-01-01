@@ -3,8 +3,11 @@
 const DUELTEAMS = (() => {
   const D = typeof DUELDATA !== 'undefined' ? DUELDATA : require('./duel-data.js'), T = {};
   // four moves that go together: own move, a good hit of its own element, a hit of another element (for pops), the best helper it knows
-  const help = m => (m.team || m.heal || m.shield || m.boost || m.cheer || m.gloom || m.wall || m.spring || m.field || m.guard || m.trap || m.push || m.tangle || m.weak ? 1 : 0), worth = m => m.p / Math.max(1, m.c) + (m.d ? -.4 : 0) + help(m) * .5 + (m.tag ? .3 : 0);
-  T.moves = (id, lv) => { const K = D.knows(id, lv), p = D.PETS[id], M = K.map(k => D.MOVES[k]), out = [], put = L => { const m = L.filter(m => !out.includes(m.id)).sort((a, b) => worth(b) - worth(a))[0]; if (m && out.length < 4) out.push(m.id); }; put(M.filter(m => m.el === p.el && m.p && m.c > 1)); put(M.filter(m => /_own$/.test(m.id))); put(M.filter(m => m.p && m.el !== p.el && m.el !== 'p')); put(M.filter(m => !m.p)); for (let i = 0; i < 4; i++) put(M); return K.filter(k => out.includes(k)); };
+  const help = m => (m.team || m.mend || m.spread || m.heal || m.shield || m.boost || m.cheer || m.gloom || m.wall || m.spring || m.field || m.guard || m.trap || m.push || m.tangle || m.weak ? 1 : 0), worth = m => m.p / Math.max(1, m.c) + (m.d ? -.4 : 0) + help(m) * .5 + (m.tag ? .3 : 0);
+  // what goes with a pet's talent or own move (q quick, b slow, n does not hit, else the words of duel-data.js): such moves count more, so that even the moves nobody chose make the pet play its own way
+  const FIT = {}; 'toucan weak sting tangle|hummer q|pet8 q|cater n weak tangle|ham b|sloth b|armadillo n shield|stag n|stego shield|snail shield|manatee heal team|parrot cheer wall|tiger gust|pet3 q|pet4 q|pet2 q|pet5 spark|pet10 spark shield|squirrel spark|flamingo heal|pet7 heal shield|chick rage|cheetah q|otter shield|firefly spark|koala tangle|jellyfish weak|pug heal|calf team|puffer heal|hedgehog thorns shield|kip boost|cuckoo push|dachshund trap|mole trap|treefrog tangle|golem b|wyrm b'.split('|').forEach(q => { const [id, ...w] = q.split(' '); FIT[id] = w; });
+  const fits = (id, m) => (FIT[id] || []).some(w => (w === 'q' ? m.p && m.c <= 2 : w === 'b' ? m.c > 3 : w === 'n' ? !m.p : m[w])) ? .7 : 0;
+  T.moves = (id, lv) => { const K = D.knows(id, lv), p = D.PETS[id], M = K.map(k => D.MOVES[k]), out = [], put = L => { const m = L.filter(m => !out.includes(m.id)).sort((a, b) => worth(b) + fits(id, b) - worth(a) - fits(id, a))[0]; if (m && out.length < 4) out.push(m.id); }; put(M.filter(m => m.el === p.el && m.p && m.c > 1)); put(M.filter(m => /_own$/.test(m.id))); put(M.filter(m => m.p && m.el !== p.el && m.el !== 'p')); put(M.filter(m => !m.p)); for (let i = 0; i < 4; i++) put(M); return K.filter(k => out.includes(k)); };
   const tr = (name, body, wear, say, ...teams) => ({ name, body, wear, say, teams });
   // wear: outfit of the runner's body. teams: one line for each star
   T.GYM = {
@@ -50,18 +53,24 @@ const DUELTEAMS = (() => {
   T.final = () => ({ boss: 1, final: 1, foe: 'dot', name: 'Dot', say: T.FINAL.say, lv: T.FINAL.lv, skill: 4, team: T.make(T.FINAL.team, T.FINAL.lv, T.FINAL) });
   // teams with a plan: rivals in the practice ring, ideas for the team page, and the yardsticks of the balance (test/duel-sim.cjs teams)
   T.IDEAS = [
-    { id: 'tide', name: 'Tide Team', plan: 'Make High Tide, hop in, heal.', team: 'manatee jellyfish pet8 parrot', mv: { manatee: 's5 s2 s11 manatee_own', jellyfish: 'jellyfish_one s10 s11 z1', pet8: 's4 s6 s13 pet8_own', parrot: 'p3 w2 parrot_own f1' } },
-    { id: 'sun', name: 'Sun Squad', plan: 'Heat Wave stops all healing. Then hit!', team: 'camel tiger drake parrot', mv: { camel: 't2 camel_one f8 t7', tiger: 'z1 f9 tiger_one b2', drake: 't2 drake_own w2 f6', parrot: 'w2 f1 parrot_one parrot_own' } },
+    { id: 'tide', name: 'Tide Team', plan: 'Make High Tide, hop in, heal.', team: 'manatee jellyfish pet8 parrot', mv: { manatee: 's2 s5 s8 manatee_one', jellyfish: 'jellyfish_one s10 s11 z1', pet8: 'pet8_one s6 s13 p4', parrot: 'parrot_one w2 parrot_own f1' } },
+    { id: 'sun', name: 'Sun Squad', plan: 'Heat Wave stops all healing. Then hit!', team: 'camel tiger drake chick', mv: { camel: 't2 camel_one f8 t7', tiger: 'z1 tiger_own tiger_one f2', drake: 't2 drake_own w2 f6', chick: 'f12 chick_own p2 f9' } },
     { id: 'garden', name: 'Garden Club', plan: 'Grow, heal, tangle, wait.', team: 'treefrog fawn sloth parrot', mv: { treefrog: 'treefrog_one s9 b2 s1', fawn: 'w1 fawn_own b2 w5', sloth: 'b5 sloth_own b2 w5', parrot: 'p3 w2 parrot_own f1' } },
-    { id: 'castle', name: 'Castle Crew', plan: 'Shields and walls first.', team: 'snail armadillo monkey pet7', mv: { snail: 't5 snail_own s10 t4', armadillo: 't2 armadillo_own z1 t11', monkey: 'monkey_own p6 z1 b4', pet7: 'pet7_one b11 f1 pet7_own' } },
-    { id: 'storm', name: 'Storm Gang', plan: 'Pop marks, fill sparks, Ten-Move!', team: 'zebra stingray platypus ham', mv: { zebra: 't10 z6 z2 zebra_one', stingray: 'z7 s10 s1 z4', platypus: 't1 b8 s10 p6', ham: 'z8 t5 p1 ham_own' } },
-    { id: 'hop', name: 'Hop Hop', plan: 'Hit and hop. Never stand still.', team: 'glidesquirrel falcon seal narwhal', mv: { glidesquirrel: 'p6 glidesquirrel_one w8 glidesquirrel_own', falcon: 'w12 falcon_one z1 p8', seal: 'seal_one w8 seal_own s2', narwhal: 'z1 narwhal_own s4 z5' } },
-    { id: 'pop', name: 'Pop Stars', plan: 'Mark with one, pop with another.', team: 'chameleon pet2 fox panda', mv: { chameleon: 'z1 s1 f1 t1', pet2: 's9 w11 w2 s7', fox: 'f2 fox_one w8 p6', panda: 'b2 b5 t1 b3' } },
-    { id: 'cheer', name: 'Cheer Team', plan: 'Cheer first, then many small hits.', team: 'parrot redpanda fox snail', mv: { parrot: 'p3 parrot_one parrot_own w2', redpanda: 'b1 f2 redpanda_own f8', fox: 'f2 w1 f10 f13', snail: 't5 snail_own s1 t4' } },
-    { id: 'ouch', name: 'Prickle Pals', plan: 'Let them hit. It stings!', team: 'hedgehog symma pet9 salamander', mv: { hedgehog: 'b1 t8 hedgehog_own hedgehog_one', symma: 'w1 b8 w13 symma_one', pet9: 'p7 f7 f13 f3', salamander: 's1 f7 b8 salamander_own' } },
-    { id: 'rain', name: 'Rainbow', plan: 'Four elements: a strong one for everyone.', team: 'pup drake whale pet3', mv: { pup: 'z5 z10 f1 p9', drake: 'f9 w2 t2 f4', whale: 's3 t5 s8 s4', pet3: 'b1 pet3_own t3 t6' } },
+    { id: 'castle', name: 'Castle Crew', plan: 'Shields and walls first.', team: 'snail armadillo monkey pet7', mv: { snail: 't7 s10 t4 s1', armadillo: 't2 t7 armadillo_one t4', monkey: 'monkey_own p6 z1 b4', pet7: 'pet7_one p3 f1 pet7_own' } },
+    { id: 'storm', name: 'Storm Gang', plan: 'Pop marks, fill sparks, Ten-Move!', team: 'zebra stingray platypus pup', mv: { zebra: 't10 z13 z2 zebra_one', stingray: 'z7 s10 s1 z4', platypus: 't1 b8 s10 p6', pup: 'p1 p9 z10 pup_own' } },
+    { id: 'hop', name: 'Hop Hop', plan: 'Hit and hop. Never stand still.', team: 'glidesquirrel falcon seal narwhal', mv: { glidesquirrel: 'p6 w7 w8 glidesquirrel_own', falcon: 'w12 falcon_one z1 w2', seal: 'seal_one w8 seal_own s6', narwhal: 'z1 narwhal_own s4 z5' } },
+    { id: 'pop', name: 'Pop Stars', plan: 'Mark with one, pop with another.', team: 'chameleon pet2 fox owl', mv: { chameleon: 'z1 s1 f1 t1', pet2: 's9 w11 w2 pet2_own', fox: 'p6 fox_own f13 f2', owl: 'owl_one owl_own w4 w2' } },
+    { id: 'cheer', name: 'Cheer Team', plan: 'Cheer first, then many small hits.', team: 'parrot redpanda pet5 bat', mv: { parrot: 'p3 parrot_one w11 w2', redpanda: 'b1 redpanda_one redpanda_own f8', pet5: 'p3 pet5_own s1 f11', bat: 'w2 p7 f1 w7' } },
+    { id: 'ouch', name: 'Prickle Pals', plan: 'Let them hit. It stings!', team: 'hedgehog symma monkey salamander', mv: { hedgehog: 't11 t8 t5 b13', symma: 'b8 w1 b10 b9', monkey: 'monkey_own p6 z1 b4', salamander: 's1 f7 b8 salamander_own' } },
+    { id: 'rain', name: 'Rainbow', plan: 'Four elements: a strong one for everyone.', team: 'pup drake whale glidesquirrel', mv: { pup: 'z5 z10 f1 p9', drake: 'f9 drake_own t2 f2', whale: 't5 s8 s4 s2', glidesquirrel: 'p6 b1 w9 glidesquirrel_own' } },
   ];
   T.idea = (q, lv) => ({ pets: q.team.split(' ').map(id => { const K = D.knows(id, lv), w = q.mv && q.mv[id] ? q.mv[id].split(' ').filter(m => K.includes(m)) : []; for (const m of T.moves(id, lv)) if (w.length < 4 && !w.includes(m)) w.push(m); return { id, lv, moves: w }; }), ribbon: '' });
+  // ---- good friends (the rule and the reasons: duel-tal.js, PALS)
+  const TL_ = typeof DUELTAL !== 'undefined' ? DUELTAL : require('./duel-tal.js'); T.why = TL_.why;
+  T.cover = (a, b) => { const fear = D.RING.split('').find(e => D.EL[e].beats === D.PETS[a].el); return D.EL[D.PETS[b].el].beats === fear; };
+  // friends(id, [ids to choose from]) -> good friends, first those who also beat what this pet is afraid of. duos(team) the pairs in it
+  T.friends = (id, from) => from.map(b => { const w = T.why(id, b); return w ? { id: b, n: T.cover(id, b) ? 1 : 0, ...w } : null; }).filter(Boolean).sort((a, b) => b.n - a.n);
+  T.duos = ids => { const L = []; for (let i = 0; i < ids.length; i++) for (let j = 0; j < i; j++) { const w = T.why(ids[j], ids[i]); if (w) L.push(w); } return L; };
   T.LEND = ['seal', 'fennec', 'squirrel', 'armadillo', 'zebra', 'parrot', 'pup', 'crab', 'lamb', 'fawn', 'penguin', 'pug'];
   return T;
 })();
