@@ -158,3 +158,15 @@ html:not(.lie):not(.fat) #bt .mb:not(.hlp_) .xtr .ic { width: 5.4cqw; height: 5.
 .po.tp_:where(.bz, .bz *) { background: linear-gradient(90deg, #ff2f86, #ff8a1f); white-space: nowrap; }
 #ui .x.du:where(.bz, .bz *) { position: absolute; z-index: 3; left: -1.6cqw; bottom: -1.4cqw; width: 8cqw; height: 8cqw; } .sw_.pal:where(.bz, .bz *)::before { box-shadow: 0 0 0 .8cqw #ff8fb8, .9cqw 1.6cqw 0 .8cqw var(--o); } #ui .plr > .x:where(.bz, .bz *) { width: 7cqw; height: 7cqw; flex: none; }
 #ui .pcd .x.pl_:where(.bz, .bz *) { position: absolute; z-index: 3; right: -1.8cqw; top: 7.6cqw; width: 7.4cqw; height: 7.4cqw; }
+
+/* ==== second pass, 1 January 2027 (test/fit.cjs measures it) */
+.b.chb:where(.bz, .bz *) { padding: 0 3cqw 0 2cqw; } .chb > span:where(.bz, .bz *) { font-size: 4.4cqw; } .fat .b.chb:where(.bz, .bz *) { flex: 0 0 auto; }
+#ui .bp-hub .brow .b .ic { width: 7cqw; height: 7cqw; } .bp-hub .brow .b:not(.go) { font-size: 4.3cqw; gap: .6cqw; padding: 0 1.6cqw 0 1cqw; } .bp-hub .gt .gnm { font-size: 4.1cqw; } .fat .bp-hub .gt .gnm { font-size: 3.9cqw; }
+.fat .brw .tn_.rdy .tx:where(.bz, .bz *) { font-size: 3.9cqw; }
+.bds .bd:where(.bz, .bz *) { font-size: 4.2cqw; text-wrap-style: balance; }
+#ui .bpg .bsc { margin-left: -4cqw; margin-right: -4cqw; padding-left: 4cqw; padding-right: 4cqw; } .fat #ui .bpg .bsc { margin-left: -3cqw; margin-right: -3cqw; padding-left: 4cqw; padding-right: 4cqw; } .lie #ui .bpg .bsc { margin-right: calc(var(--sr) * -1); margin-left: -6cqw; padding-left: 6cqw; padding-right: calc(var(--sr) + 1cqw); }
+.lie .bp-pet .sheet, .lie .bp-shop .sheet, .lie .bp-team .sheet { padding-left: 13cqw; }
+.bpg .bpow:has(.none) .mpw > div { display: none; } .fat .bpg .bpow:has(.none) .mpw.none { font-size: 3.7cqw; padding: .6cqw 0; }
+/* cards, tips, words */ #bt .bcard { max-height: calc(var(--ptop, 60%) + 4cqw - var(--st)); overflow: hidden; } .lie #bt .bcard { max-height: 84%; } html:not(.lie) #bt .bcard.tall { font-size: 4.3cqw; line-height: 1.06; padding: 2cqw 4cqw 3cqw !important; } html:not(.lie) #bt .bcard.tall .ic { width: 5.6cqw; height: 5.6cqw; } html:not(.lie) #bt .bcard.tall p { margin-top: .5cqw; } html:not(.lie) #bt .bcard.tall h3 { font-size: 5.6cqw; margin: 0 0 .4cqw; }
+html:not(.lie) #bt:has(.bpan.gone) .sw.k2 { top: calc(var(--st) + 19cqw); } .lie #bt:has(.bpan.gone) .sw.k2 { top: 11%; }
+html:not(.lie) .bp-pet .mexp.stk { bottom: -1.4cqw; } .fat .bp-pet .sheet { gap: 1.8cqw; } .fat .bp-pet .bsc { padding-top: 1.6cqw; }

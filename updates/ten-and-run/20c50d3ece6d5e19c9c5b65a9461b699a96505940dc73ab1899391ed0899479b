@@ -86,3 +86,13 @@ html.lie { --U: max(min(62vh, 50vw), min(84vh, 340px, 48vw)); } html.fat { --U: 
 .fat #rscore { left: auto; } .fat .rule { width: 88cqw; height: 49cqw; }
 .fat .doors { grid-template-columns: repeat(4, 1fr); } .fat .door:last-child { grid-column: 1 / 5; } .fat .tg:not(.pl) { width: 27cqw; height: 27cqw; margin: -13.5cqw 0 0 -13.5cqw; } .fat .tg:not(.pl) b { font-size: 10cqw; } .fat .tg:not(.pl) b.long { font-size: 7.4cqw; }
 :is(.lie, .fat) .dnote { width: 100vw; }
+
+/* ==== second pass, 1 January 2027 (test/fit.cjs measures it): every word keeps clear of the edge of its button, in every window */
+.sw2 { flex: 0 0 auto; }
+.fat .pz .cr { font-size: 4.7cqw; gap: 2cqw; padding: 0 3.6cqw 0 2.6cqw !important; } .fat .pz .cr > .ic { width: 9.4cqw; height: 9.4cqw; } .fat .pz .cr .sw2 { scale: .86; margin: 0 -1.2cqw; } .fat .pz .set { height: 14cqw; }
+.fat .door small { font-size: 4cqw; gap: .3cqw; margin-top: 1.4cqw; } .fat .door:not(:last-child) small .md { width: 6.4cqw; height: 6.4cqw; margin: -.6cqw 0 -.6cqw -.6cqw; } .fat .door:last-child small { font-size: 5.6cqw; }
+.gr .ex { font-size: 4.9cqw; } .fat .gr .ex { font-size: clamp(4.9cqw, 4.6vw, 6cqw); } .gr { padding-right: 3cqw; }
+.fat .tiles:has(.sk) { grid-template-columns: repeat(auto-fill, minmax(27cqw, 1fr)); } .fat .tile.sk .fig { width: 24cqw; } .fat .tile.sk > span { font-size: 6.4cqw; } .fat .tile.sk.mid8 > span { font-size: 4.7cqw; } .tile.sk.lng > span { font-size: 5cqw; } .fat .tile.sk.lng > span { font-size: 4.3cqw; line-height: 1.1; white-space: normal; text-align: center; text-wrap-style: balance; } .fat .tiles .tile.sk small { font-size: 3.5cqw; padding: 0 1.4cqw; } .fat .tiles .tile.sk.lng > span { font-size: 3.9cqw; max-width: 25cqw; } .fat .tile.sk:has(.cx) { padding: 1.6cqw 2cqw 2.4cqw; } .fat .tile.sk:has(.cx) .fig { width: 14cqw; }
+.lie .gr .ex { font-size: clamp(5.3cqw, 2.5vw, 7.4cqw); } .lie .gr .gn { flex-basis: clamp(13.6cqw, 6.6vw, 20cqw); } .lie .gr .gn .wd { height: clamp(17cqw, 8.4vw, 25cqw); } .lie .gr .gn small { font-size: clamp(4.5cqw, 2.1vw, 6cqw); }
+/* lines that break evenly */ #page p, #over p, .bds .bd { text-wrap-style: balance; }
+.svd { width: max-content; margin: 0 auto; padding: .2cqw 3.6cqw .4cqw 2cqw; border-radius: 3cqw; background: #17134abb; white-space: nowrap; } .fat .svd { top: calc(var(--st) + 55cqw); }
